@@ -58,7 +58,7 @@ function bytes (n) {
 
 function show (name) {
   state.screen = name
-  for (const s of ['home', 'library', 'player', 'docs', 'downloads', 'soon']) $(s).hidden = s !== name
+  for (const s of ['home', 'library', 'player', 'docs', 'downloads']) $(s).hidden = s !== name
   $('back').hidden = name === 'home'
   $('brand').hidden = name !== 'home'
   $('title').hidden = name === 'home'
@@ -184,18 +184,6 @@ async function openMode (m) {
     $('title').textContent = m.key === 'music' ? 'Music' : m.key === 'documents' ? 'Documents' : m.key === 'books' ? 'Books' : 'Video'
     return
   }
-  if (m.key !== 'video') {
-    $('soonTitle').textContent = m.name
-    show('soon')
-    $('title').textContent = m.name
-    return
-  }
-  const lib = await window.seb.listLibrary()
-  state.items = lib.items; state.root = lib.root
-  $('libtitle').textContent = 'VIDEO — ' + lib.root
-  renderLibrary()
-  show('library')
-  $('title').textContent = 'Video'
 }
 
 
@@ -867,7 +855,6 @@ $('bookNext').onclick = () => {
 }
 $('errRetry').onclick = () => { if (state.current) play(state.current) }
 $('errBack').onclick = () => { show('library'); $('title').textContent = 'Video' }
-$('soonBack').onclick = () => { show('home'); $('title').textContent = '' }
 
 // seek bar: click, drag, release
 const trackEl = $('track')
@@ -1114,7 +1101,12 @@ function renderRecent () {
       (state.web ? 'No folder yet. Open Video and press “Choose folder”.' :
         'Nothing yet. Video opens the folder scan; “Open file…” takes any file.') + '</div>'
   }
-  for (const it of state.items.slice(0, 5)) r.appendChild(rowItem(it, () => play(it)))
+  const openAny = (it) => {
+    if (isDoc(it)) return openDoc(it)
+    if (isBook(it)) return openBook(it)
+    return play(it)
+  }
+  for (const it of state.items.slice(0, 5)) r.appendChild(rowItem(it, () => openAny(it)))
 
   const watching = state.items
     .map((it) => ({ it, r: state.resume[resumeKey(it)] }))
