@@ -5,6 +5,7 @@ const fs = require('fs')
 const Mpv = require('./mpv')
 
 const VIDEO_EXT = ['.mp4', '.mkv', '.webm', '.avi', '.mov', '.m4v', '.ts', '.m2ts', '.flv']
+const SUB_EXT = ['.srt', '.ass', '.ssa', '.vtt', '.sub']
 let uiWin = null
 let videoWin = null
 let mpv = null
@@ -46,6 +47,23 @@ function scan (dir, depth) {
   return out
 }
 
+// ---------- resume positions ----------
+// Stored in the app's own user-data folder, never in the repo.
+let resumePath = null
+function resumeFile () {
+  if (!resumePath) resumePath = path.join(app.getPath('userData'), 'resume.json')
+  return resumePath
+}
+function readResume () {
+  try { return JSON.parse(fs.readFileSync(resumeFile(), 'utf8')) } catch (_) { return {} }
+}
+function writeResume (data) {
+  try {
+    fs.mkdirSync(path.dirname(resumeFile()), { recursive: true })
+    fs.writeFileSync(resumeFile(), JSON.stringify(data))
+  } catch (e) { console.log('[seb] resume write failed: ' + e.message) }
+}
+
 function ensureVideoWindow () {
   if (videoWin) return videoWin
   videoWin = new BrowserWindow({
@@ -78,7 +96,10 @@ function placeVideo (rect) {
 function startMpv () {
   if (mpv) return mpv
   ensureVideoWindow()
-  if (!videoWin.isVisible()) videoWin.showInactive()
+  // A window that was hidden needs a beat to be mapped again before mpv
+  // attaches its video output to it, or the first frames draw nowhere.
+  const wasHidden = !videoWin.isVisible()
+  if (wasHidden) videoWin.showInactive()
   videoVisible = true
   mpv = new Mpv({
     bin: mpvBin(),
@@ -87,12 +108,14 @@ function startMpv () {
       if (ev.type === 'stderr' || ev.type === 'exit' || ev.type === 'ready') {
         console.log('[mpv] ' + JSON.stringify(ev).slice(0, 300))
       }
+      if (process.env.SEB_EVT_DEBUG) console.log('[evt] ' + ev.type + ' ' + (ev.name || ev.event || '') + ' ' + JSON.stringify(ev.value === undefined ? '' : ev.value).slice(0, 40))
       if (uiWin && !uiWin.isDestroyed()) uiWin.webContents.send('mpv:event', ev)
     }
   })
   console.log('[seb] mpv bin=' + mpvBin() + ' wid=' + handleOf(videoWin) +
     ' vwin=' + JSON.stringify(videoWin.getBounds()) + ' visible=' + videoWin.isVisible())
-  mpv.start()
+  if (wasHidden) setTimeout(() => { if (mpv) mpv.start() }, 250)
+  else mpv.start()
   return mpv
 }
 
@@ -117,7 +140,8 @@ function createUi () {
     }
   })
   uiWin.setMenuBarVisibility(false)
-  uiWin.loadFile(path.join(__dirname, 'renderer', 'index.html'))
+  uiWin.webContents.on('console-message', (_e, lvl, msg) => console.log('[renderer] ' + msg))
+  uiWin.loadFile(path.join(__dirname, 'index.html'))
   uiWin.on('resize', () => { if (videoVisible && videoWin) uiWin.webContents.send('ui:relayout') })
   // The video window is a separate native window: it must follow the
   // UI window when it moves, or it stays where the screen used to be.
@@ -142,6 +166,20 @@ ipcMain.handle('ui:pick-video', async () => {
     filters: [{ name: 'Video', extensions: VIDEO_EXT.map((e) => e.slice(1)) }]
   })
   return r.canceled ? null : r.filePaths[0]
+})
+
+ipcMain.handle('ui:pick-subtitle', async () => {
+  const r = await dialog.showOpenDialog(uiWin, {
+    properties: ['openFile'],
+    filters: [{ name: 'Subtitles', extensions: SUB_EXT.map((e) => e.slice(1)) }]
+  })
+  return r.canceled ? null : r.filePaths[0]
+})
+
+ipcMain.handle('ui:fullscreen', () => {
+  if (!uiWin) return false
+  uiWin.setFullScreen(!uiWin.isFullScreen())
+  return uiWin.isFullScreen()
 })
 
 ipcMain.handle('video:rect', (_e, rect) => {
@@ -169,6 +207,30 @@ ipcMain.handle('video:cmd', (_e, args) => {
   if (mpv && mpv.ready) mpv.cmd(...args)
   return true
 })
+
+ipcMain.handle('video:request', (_e, args) => {
+  if (!mpv || !mpv.ready) return Promise.resolve({ error: 'mpv not ready' })
+  return mpv.request(...args)
+})
+
+ipcMain.handle('resume:get', (_e, file) => {
+  const d = readResume()
+  return d[file] || null
+})
+ipcMain.handle('resume:set', (_e, file, pos, dur) => {
+  if (!file) return false
+  const d = readResume()
+  d[file] = { pos: Math.round(pos || 0), dur: Math.round(dur || 0), at: Date.now() }
+  writeResume(d)
+  return true
+})
+ipcMain.handle('resume:clear', (_e, file) => {
+  const d = readResume()
+  delete d[file]
+  writeResume(d)
+  return true
+})
+ipcMain.handle('resume:all', () => readResume())
 
 app.whenReady().then(createUi)
 
