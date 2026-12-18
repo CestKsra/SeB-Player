@@ -6,6 +6,7 @@ const Mpv = require('./mpv')
 
 const VIDEO_EXT = ['.mp4', '.mkv', '.webm', '.avi', '.mov', '.m4v', '.ts', '.m2ts', '.flv']
 const SUB_EXT = ['.srt', '.ass', '.ssa', '.vtt', '.sub']
+const AUDIO_EXT = ['.mp3', '.m4a', '.aac', '.flac', '.wav', '.ogg', '.opus', '.wma', '.aiff']
 let uiWin = null
 let videoWin = null
 let mpv = null
@@ -38,10 +39,13 @@ function scan (dir, depth) {
     if (e.name.startsWith('.')) continue
     const full = path.join(dir, e.name)
     if (e.isDirectory() && depth > 0) out.push(...scan(full, depth - 1))
-    else if (e.isFile() && VIDEO_EXT.includes(path.extname(e.name).toLowerCase())) {
+    else if (e.isFile()) {
+      const ext = path.extname(e.name).toLowerCase()
+      const kind = VIDEO_EXT.includes(ext) ? 'video' : (AUDIO_EXT.includes(ext) ? 'audio' : '')
+      if (!kind) continue
       let size = 0, mtime = 0
       try { const st = fs.statSync(full); size = st.size; mtime = st.mtimeMs } catch (_) {}
-      out.push({ file: full, name: e.name, size, mtime })
+      out.push({ file: full, name: e.name, size, mtime, kind })
     }
   }
   return out
@@ -209,6 +213,14 @@ ipcMain.handle('video:open', (_e, file) => {
   setTimeout(() => placeVideo(lastRect), 120)
   m.load(file) // queued inside Mpv until the IPC is up
   return true
+})
+
+// Music and other audio-only playback reuse the mpv instance but do not
+// want the video window on top of the UI.
+ipcMain.handle('video:visible', (_e, on) => {
+  if (!videoWin) return false
+  if (on) { videoWin.showInactive(); videoVisible = true } else { videoWin.hide(); videoVisible = false }
+  return !!on
 })
 
 ipcMain.handle('video:close', () => {
