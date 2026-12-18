@@ -231,9 +231,9 @@ function dlQualityOptions (info) {
     sel.appendChild(o)
   }
   const merged = info.merged
-  add('best', merged ? 'Best (video + sound merged)' : 'Best (single file)')
-  for (const h of info.heights) if (h >= 360) add(String(h), h + 'p' + (merged ? '' : ' (single file)'))
-  add('audio', merged ? 'Sound only (m4a)' : 'Sound only (m4a, no convert)')
+  add('best', merged ? 'Best quality' : 'Best (one file)')
+  for (const h of info.heights) if (h >= 360) add(String(h), h + 'p')
+  add('audio', merged ? 'Sound only' : 'Sound only (m4a)')
 }
 
 async function dlCheck () {
@@ -253,12 +253,14 @@ async function dlCheck () {
       info.duration ? fmt(info.duration * 1000) : (info.live ? 'live' : ''),
       info.extractor,
       info.heights.length ? 'up to ' + info.heights[0] + 'p' : '',
-      info.merged ? '' : 'no ffmpeg: single-file formats only'
+      info.merged ? '' : 'saved as one file, sound inside it'
     ].filter(Boolean).join(' · ')
     dlQualityOptions(info)
+    renderDlJobs()
   } catch (e) {
     $('dlInfo').hidden = true
     dlState.info = null
+    renderDlJobs()
     $('dlWhere').textContent = String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
   } finally {
     $('dlCheck').disabled = false
@@ -287,10 +289,12 @@ function renderDlJobs () {
   box.innerHTML = ''
   $('dlListHead').hidden = !dlState.jobs.length
   if (!dlState.jobs.length) {
-    if (!state.web) {
+    // Only when the page itself is empty: a checked link already says what to
+    // do next, and a queue line under it would argue with it.
+    if (!state.web && !dlState.info) {
       const e = document.createElement('div')
       e.className = 'empty'
-      e.textContent = 'Nothing downloading yet. Paste a link above and press Check.'
+      e.textContent = 'The queue is empty. Paste a link above and press Check.'
       box.appendChild(e)
     }
     return
