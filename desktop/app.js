@@ -188,6 +188,9 @@ async function openMode (m) {
     const tag = m.key === 'music' ? 'MUSIC — ' : m.key === 'documents' ? 'DOCUMENTS — ' : m.key === 'books' ? 'BOOKS — ' : 'VIDEO — '
     $('libtitle').textContent = tag + folderName(lib.root)
     $('libtitle').title = lib.root
+    // the link row opens a stream in the player, so it belongs to Video only:
+    // on the other modes it read as a stray control that did nothing useful.
+    $('linkrow').hidden = m.key !== 'video'
     renderLibrary()
     show('library')
     $('title').textContent = m.key === 'music' ? 'Music' : m.key === 'documents' ? 'Documents' : m.key === 'books' ? 'Books' : 'Video'
