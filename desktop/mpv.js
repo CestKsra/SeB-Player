@@ -1,11 +1,32 @@
 'use strict'
-// mpv engine: one mpv process per playback session, video drawn into
-// the handle of the video window, control over mpv's JSON IPC.
+// mpv engine: one mpv process per playback session, video drawn into the
+// handle of the video window, control over mpv's JSON IPC.
+//
+// PLATFORM DELTA, kept in one place on purpose: the IPC endpoint is a named
+// pipe on Windows and a unix socket everywhere else (see socketPath below).
+// That is the only platform-specific code in the engine.
+// UNTESTED ON WINDOWS: this build has only been executed on Linux. The pipe
+// name form is the one mpv documents for Windows; it has not been measured
+// here, so treat "works on Windows" as unproven until someone runs it there.
 const { spawn } = require('child_process')
 const net = require('net')
 const os = require('os')
 const path = require('path')
 const fs = require('fs')
+
+const PROPS = [
+  [1, 'time-pos'],
+  [2, 'duration'],
+  [3, 'pause'],
+  [4, 'volume'],
+  [5, 'mute'],
+  [6, 'speed'],
+  [7, 'track-list'],
+  [8, 'sid'],
+  [9, 'aid'],
+  [10, 'sub-visibility'],
+  [11, 'eof-reached']
+]
 
 class Mpv {
   constructor (opts) {
@@ -19,9 +40,13 @@ class Mpv {
     this.pending = new Map()
     this.observed = new Map()
     this.queuedLoad = null
+    // Unique per instance: a restart inside one app run must not reuse the
+    // socket that the dying mpv process still holds.
+    Mpv.instances = (Mpv.instances || 0) + 1
+    const tag = process.pid + '-' + Mpv.instances
     this.socketPath = process.platform === 'win32'
-      ? '\\\\.\\pipe\\seb-mpv-' + process.pid
-      : path.join(os.tmpdir(), 'seb-mpv-' + process.pid + '.sock')
+      ? '\\\\.\\pipe\\seb-mpv-' + tag
+      : path.join(os.tmpdir(), 'seb-mpv-' + tag + '.sock')
   }
 
   start () {
@@ -44,7 +69,14 @@ class Mpv {
       '--osd-duration=0',
       '--no-osd-bar',
       '--osd-playing-msg=',
-      '--volume=100'
+      '--volume=100',
+      '--volume-max=130',
+      '--aid=auto',
+      '--sid=auto',
+      '--sub-auto=exact',
+      '--sub-font-size=46',
+      '--sub-border-size=2.6',
+      '--sub-shadow-offset=1'
     ]
     if (this.wid) args.push('--wid=' + this.wid)
     if (process.env.SEB_MPV_CTX) args.push('--gpu-context=' + process.env.SEB_MPV_CTX)
@@ -61,9 +93,7 @@ class Mpv {
     const s = net.connect(this.socketPath)
     s.on('connect', () => {
       this.sock = s; this.ready = true
-      this._observe('time-pos', 1)
-      this._observe('duration', 2)
-      this._observe('pause', 3)
+      for (const [id, name] of PROPS) this._observe(name, id)
       if (this.queuedLoad) { const f = this.queuedLoad; this.queuedLoad = null; this.load(f) }
       this.onEvent({ type: 'ready' })
     })
@@ -78,9 +108,13 @@ class Mpv {
       if (!line.trim()) continue
       let msg
       try { msg = JSON.parse(line) } catch (_) { continue }
+      if (process.env.SEB_IPC_DEBUG) console.log('[ipc] ' + line.slice(0, 240))
       if (msg.event === 'property-change') {
         const name = this.observed.get(msg.id)
         if (name) this.onEvent({ type: 'prop', name, value: msg.data })
+      } else if (msg.event === 'end-file') {
+        // reason: eof | stop | quit | error | redirect
+        this.onEvent({ type: 'end-file', reason: msg.reason, error: msg.file_error || msg.error || '' })
       } else if (msg.event) {
         this.onEvent({ type: 'mpv', event: msg.event })
       } else if (msg.request_id && this.pending.has(msg.request_id)) {
@@ -97,10 +131,26 @@ class Mpv {
   }
 
   cmd (...args) {
-    if (!this.ready || !this.sock) return
+    if (!this.ready || !this.sock) return null
     const requestId = ++this.seq
     this.sock.write(JSON.stringify({ command: args, request_id: requestId }) + '\n')
     return requestId
+  }
+
+  // Promise form, for commands whose answer matters (track lists, errors).
+  request (...args) {
+    return new Promise((resolve) => {
+      if (!this.ready || !this.sock) return resolve({ error: 'mpv not ready' })
+      const requestId = ++this.seq
+      let done = false
+      this.pending.set(requestId, (msg) => { done = true; resolve(msg) })
+      this.sock.write(JSON.stringify({ command: args, request_id: requestId }) + '\n')
+      setTimeout(() => {
+        if (done) return
+        this.pending.delete(requestId)
+        resolve({ error: 'timeout' })
+      }, 5000)
+    })
   }
 
   load (file) {
@@ -108,8 +158,9 @@ class Mpv {
     // flush on ready. A 600ms guess was the old behaviour and it lost
     // the file whenever mpv took longer.
     if (!this.ready) { this.queuedLoad = file; return }
-    this.cmd('loadfile', file, 'replace')
-    this.cmd('set', 'pause', false)
+    console.log('[mpv] loadfile ' + file)
+    this.request('loadfile', file, 'replace').then((r) => console.log('[mpv] loadfile reply ' + JSON.stringify(r).slice(0, 300)))
+    this.cmd('set_property', 'pause', false)
   }
 
   stop () {
