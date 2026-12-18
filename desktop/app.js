@@ -17,6 +17,10 @@ const state = {
   resume: {},
   query: '',
   sort: 'mtime',
+  kind: 'video',
+  queue: [],
+  index: -1,
+  audio: false,
   web: false,
   current: null,
   pos: 0,
@@ -80,7 +84,7 @@ function rowItem (it, onClick) {
   const r = state.resume[resumeKey(it)]
   const pct = r && r.dur ? Math.min(100, (r.pos / r.dur) * 100) : 0
   d.innerHTML = `<div class="thumb">▶</div>
-    <div class="rowbody"><div class="t"></div><div class="m"></div></div>`
+    <div class="rowbody"><div class="t"></div><div class="m"></div></div><div class="row-spacer"></div>`
   d.querySelector('.t').textContent = it.name
   const partial = r && r.pos > 5 && (!r.dur || r.pos < r.dur * 0.95)
   d.querySelector('.m').textContent = [bytes(it.size), partial ? 'resume at ' + fmt(r.pos * 1000) : '']
@@ -103,9 +107,14 @@ function resumeKey (it) {
   return it.file
 }
 
+function isAudio (it) {
+  return it && (it.kind === 'audio' || /\.(mp3|m4a|aac|flac|wav|ogg|opus|wma|aiff)$/i.test(it.name || ''))
+}
+
 function libraryView () {
   const q = state.query.trim().toLowerCase()
-  const items = state.items.filter((i) => !q || i.name.toLowerCase().includes(q))
+  const items = state.items.filter((i) => (state.kind === 'audio' ? isAudio(i) : !isAudio(i)))
+    .filter((i) => !q || i.name.toLowerCase().includes(q))
   const sort = state.sort
   items.sort((a, b) => {
     if (sort === 'name') return a.name.localeCompare(b.name)
@@ -129,10 +138,21 @@ function renderLibrary () {
           'No video files in that folder. Use “Open file…”.')) + '</div>'
     return
   }
+  state.view = items
   for (const it of items) l.appendChild(rowItem(it, () => play(it)))
 }
 
 async function openMode (m) {
+  if (m.key === 'video' || m.key === 'music') {
+    state.kind = m.key === 'music' ? 'audio' : 'video'
+    const lib = await window.seb.listLibrary()
+    state.items = lib.items; state.root = lib.root
+    $('libtitle').textContent = (m.key === 'music' ? 'MUSIC — ' : 'VIDEO — ') + lib.root
+    renderLibrary()
+    show('library')
+    $('title').textContent = m.key === 'music' ? 'Music' : 'Video'
+    return
+  }
   if (m.key !== 'video') {
     $('soonTitle').textContent = m.name
     show('soon')
@@ -166,6 +186,10 @@ function closePlayer () {
 }
 
 async function play (it) {
+  const audio = isAudio(it)
+  state.audio = audio
+  state.queue = (state.view && state.view.length ? state.view : state.items).filter((x) => isAudio(x) === audio)
+  state.index = state.queue.findIndex((x) => x.name === it.name)
   state.current = it
   state.loaded = false
   state.errorShown = false
@@ -178,6 +202,12 @@ async function play (it) {
   $('title').textContent = it.name
   $('card').hidden = true
   $('picture').hidden = false
+  $('nowplaying').hidden = !audio
+  $('prev').hidden = !audio
+  $('next').hidden = !audio
+  $('npTitle').textContent = it.name
+  $('npMeta').textContent = audio ? 'audio · ' + bytes(it.size) : ''
+  if (window.seb.setVideoVisible) window.seb.setVideoVisible(!audio)
   $('shortcuts').hidden = true
   hideToast()
   closeMenus()
@@ -185,6 +215,12 @@ async function play (it) {
   requestAnimationFrame(() => {
     reportRect()
     window.seb.openVideo(it.file)
+    // Audio has no picture: the video window is hidden again after the
+    // engine starts, because starting mpv re-shows it.
+    if (audio) {
+      setTimeout(() => window.seb.setVideoVisible(false), 300)
+      setTimeout(() => window.seb.setVideoVisible(false), 1200)
+    }
     // Layout can settle a frame or two later (scrollbars, header).
     setTimeout(reportRect, 150)
     setTimeout(reportRect, 600)
@@ -414,6 +450,8 @@ window.addEventListener('keydown', (e) => {
   if (k === ']') { setSpeed(state.speed + 0.25); return }
   if (k === 's' || k === 'S') { window.seb.cmd('cycle', 'sid'); return }
   if (k === 'a' || k === 'A') { window.seb.cmd('cycle', 'aid'); return }
+  if (k === 'n' || k === 'N') { step(1); return }
+  if (k === 'p' || k === 'P') { step(-1); return }
   if (k === 'f' || k === 'F') { window.seb.setFullscreen(); return }
   if (k === '?') { toggleKeys(); return }
   if (k === 'Escape') { if (!$('shortcuts').hidden) toggleKeys(false); return }
@@ -426,6 +464,7 @@ $('back').onclick = () => {
   if (state.screen === 'player' || state.screen === 'library') {
     saveResume()
     closePlayer()
+    if (window.seb.setVideoVisible) window.seb.setVideoVisible(true)
     show('home'); $('title').textContent = ''
     setTimeout(async () => {
       try { state.resume = (await window.seb.resumeAll()) || {} } catch (_) {}
@@ -434,6 +473,13 @@ $('back').onclick = () => {
   }
 }
 $('playpause').onclick = () => window.seb.cmd('cycle', 'pause')
+function step (dir) {
+  if (!state.queue.length) return
+  const i = state.index < 0 ? 0 : (state.index + dir + state.queue.length) % state.queue.length
+  play(state.queue[i])
+}
+$('prev').onclick = () => step(-1)
+$('next').onclick = () => step(1)
 $('picklib').onclick = async () => {
   const f = await window.seb.pickVideo()
   if (!f) return
@@ -611,6 +657,18 @@ async function demoRun () {
     await play(it)
     await sleep(2500)
     console.log('DEMO: error card ready')
+  } else if (d === 'musicplay') {
+    await openMode(MODES[1])
+    await sleep(400)
+    const first = (state.view || [])[0]
+    if (!first) return console.log('DEMO: no audio file')
+    await play(first)
+    await waitLoaded()
+    await sleep(600)
+    seekTo(6)
+    await sleep(500)
+    setVolume(80)
+    console.log('DEMO: musicplay ready queue=' + state.queue.length + ' index=' + state.index)
   } else if (d === 'webplay') {
     const url = window.seb.demoUrl
     if (!url) return console.log('DEMO: no url')
