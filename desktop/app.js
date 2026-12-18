@@ -14,6 +14,10 @@ const state = {
   screen: 'home',
   items: [],
   root: '',
+  resume: {},
+  query: '',
+  sort: 'mtime',
+  web: false,
   current: null,
   pos: 0,
   duration: 0,
@@ -73,11 +77,59 @@ function renderHome () {
 function rowItem (it, onClick) {
   const d = document.createElement('div')
   d.className = 'row-item'
+  const r = state.resume[resumeKey(it)]
+  const pct = r && r.dur ? Math.min(100, (r.pos / r.dur) * 100) : 0
   d.innerHTML = `<div class="thumb">▶</div>
-    <div><div class="t"></div><div class="m">${bytes(it.size)}</div></div>`
+    <div class="rowbody"><div class="t"></div><div class="m"></div></div>`
   d.querySelector('.t').textContent = it.name
+  const partial = r && r.pos > 5 && (!r.dur || r.pos < r.dur * 0.95)
+  d.querySelector('.m').textContent = [bytes(it.size), partial ? 'resume at ' + fmt(r.pos * 1000) : '']
+    .filter(Boolean).join(' · ')
+  if (partial) {
+    const bar = document.createElement('div')
+    bar.className = 'rowbar'
+    bar.innerHTML = '<i></i>'
+    bar.querySelector('i').style.width = pct + '%'
+    d.appendChild(bar)
+  }
   d.onclick = onClick
   return d
+}
+
+function resumeKey (it) {
+  if (!it) return ''
+  if (it.url) return 'url:' + it.url
+  if (state.web) return 'file:' + it.name + ':' + (it.size || 0)
+  return it.file
+}
+
+function libraryView () {
+  const q = state.query.trim().toLowerCase()
+  const items = state.items.filter((i) => !q || i.name.toLowerCase().includes(q))
+  const sort = state.sort
+  items.sort((a, b) => {
+    if (sort === 'name') return a.name.localeCompare(b.name)
+    if (sort === 'size') return (b.size || 0) - (a.size || 0)
+    return (b.mtime || 0) - (a.mtime || 0)
+  })
+  return items
+}
+
+function renderLibrary () {
+  const items = libraryView()
+  const l = $('liblist')
+  l.innerHTML = ''
+  $('libcount').textContent = items.length
+    ? items.length + ' of ' + state.items.length + ' files'
+    : (state.items.length ? 'Nothing matches “' + state.query + '”' : '')
+  if (!items.length) {
+    l.innerHTML = '<div class="empty">' +
+      (state.items.length ? 'No file in this folder matches that search.' :
+        (state.web ? 'No folder yet. Press “Choose folder” to give the browser a folder, or “Open file…”.' :
+          'No video files in that folder. Use “Open file…”.')) + '</div>'
+    return
+  }
+  for (const it of items) l.appendChild(rowItem(it, () => play(it)))
 }
 
 async function openMode (m) {
@@ -90,10 +142,7 @@ async function openMode (m) {
   const lib = await window.seb.listLibrary()
   state.items = lib.items; state.root = lib.root
   $('libtitle').textContent = 'VIDEO — ' + lib.root
-  const l = $('liblist')
-  l.innerHTML = ''
-  if (!lib.items.length) l.innerHTML = '<div class="empty">No video files in that folder. Use “Open file…”.</div>'
-  for (const it of lib.items) l.appendChild(rowItem(it, () => play(it)))
+  renderLibrary()
   show('library')
   $('title').textContent = 'Video'
 }
@@ -378,12 +427,32 @@ $('back').onclick = () => {
     saveResume()
     closePlayer()
     show('home'); $('title').textContent = ''
+    setTimeout(async () => {
+      try { state.resume = (await window.seb.resumeAll()) || {} } catch (_) {}
+      renderRecent()
+    }, 500)
   }
 }
 $('playpause').onclick = () => window.seb.cmd('cycle', 'pause')
 $('picklib').onclick = async () => {
   const f = await window.seb.pickVideo()
-  if (f) play({ file: f, name: f.split(/[\\/]/).pop(), size: 0 })
+  if (!f) return
+  if (typeof f === 'string') play({ file: f, name: f.split(/[\\/]/).pop(), size: 0 })
+  else play({ file: f, name: f.name, size: f.size })
+}
+$('pickfolder').onclick = async () => {
+  const r = await window.seb.chooseFolder()
+  if (!r || !r.ok) { toast((r && r.reason) || 'No folder chosen'); return }
+  await openMode(MODES[0])
+}
+$('search').oninput = (e) => { state.query = e.target.value; renderLibrary() }
+$('sort').onchange = (e) => { state.sort = e.target.value; renderLibrary() }
+$('openlink').onclick = () => {
+  const raw = $('linkurl').value.trim()
+  if (!raw) return
+  let name = raw
+  try { name = decodeURIComponent(new URL(raw).pathname.split('/').filter(Boolean).pop() || raw) } catch (_) {}
+  play({ file: raw, url: raw, name, size: 0 })
 }
 $('volmute').onclick = () => { window.seb.cmd('cycle', 'mute') }
 $('volume').oninput = (e) => setVolume(Number(e.target.value))
@@ -542,6 +611,16 @@ async function demoRun () {
     await play(it)
     await sleep(2500)
     console.log('DEMO: error card ready')
+  } else if (d === 'webplay') {
+    const url = window.seb.demoUrl
+    if (!url) return console.log('DEMO: no url')
+    await play({ file: url, url, name: 'flower.mp4', size: 0 })
+    await sleep(3500)
+    seekTo(4)
+    await sleep(500)
+    setVolume(70)
+    setSpeed(1.25)
+    console.log('DEMO: webplay ready')
   } else if (d === 'shortcuts') {
     const it = find('hevc')
     if (!it) return console.log('DEMO: no hevc file')
@@ -557,16 +636,43 @@ async function demoRun () {
 
 async function boot () {
   state.demo = window.seb.demo || ''
+  state.web = window.seb.platform === 'web'
+  try { state.resume = (await window.seb.resumeAll()) || {} } catch (_) { state.resume = {} }
+  if (state.web) {
+    $('webvideo').hidden = false
+    if (window.seb.capabilities && window.seb.capabilities.folderPicker) $('pickfolder').hidden = false
+  } else {
+    $('webvideo').hidden = true
+  }
   renderHome()
   buildKeys()
   const recent = await window.seb.listLibrary()
   state.items = recent.items; state.root = recent.root
-  const r = $('recent')
-  r.innerHTML = ''
-  if (!recent.items.length) r.innerHTML = '<div class="empty">Nothing yet. Video opens the folder scan; “Open file…” takes any file.</div>'
-  for (const it of recent.items.slice(0, 5)) r.appendChild(rowItem(it, () => play(it)))
+  renderRecent()
   tick()
   if (state.demo === 'library') { await openMode(MODES[0]) }
   else if (state.demo) { await demoRun() }
+}
+
+function renderRecent () {
+  const r = $('recent')
+  r.innerHTML = ''
+  if (!state.items.length) {
+    r.innerHTML = '<div class="empty">' +
+      (state.web ? 'No folder yet. Open Video and press “Choose folder”.' :
+        'Nothing yet. Video opens the folder scan; “Open file…” takes any file.') + '</div>'
+  }
+  for (const it of state.items.slice(0, 5)) r.appendChild(rowItem(it, () => play(it)))
+
+  const watching = state.items
+    .map((it) => ({ it, r: state.resume[resumeKey(it)] }))
+    .filter((x) => x.r && x.r.pos > 5 && (!x.r.dur || x.r.pos < x.r.dur * 0.95))
+    .sort((a, b) => (b.r.at || 0) - (a.r.at || 0))
+    .slice(0, 5)
+  const head = $('continueHead')
+  const box = $('continue')
+  box.innerHTML = ''
+  head.hidden = !watching.length
+  for (const w of watching) box.appendChild(rowItem(w.it, () => play(w.it)))
 }
 boot()
