@@ -76,14 +76,13 @@ function renderHome () {
     b.onclick = () => openMode(m)
     g.appendChild(b)
   }
-  const tools = $('tools')
-  tools.innerHTML = ''
-  const dl = document.createElement('div')
-  dl.className = 'row-item'
-  dl.innerHTML = '<div class="thumb">\u2913</div><div class="rowbody"><div class="t">Downloads</div>' +
-    '<div class="m">' + (state.web ? 'desktop app only' : 'Paste a link and keep the file') + '</div></div><div class="row-spacer"></div>'
+  const dl = document.createElement('button')
+  dl.className = 'mode'
+  dl.innerHTML = '<div class="dot dot-downloads">\u2193</div>' +
+    '<div><div class="name">Downloads</div><div class="meta">' +
+    (state.web ? 'Desktop app only' : 'Paste a link, keep the file') + '</div></div>'
   dl.onclick = () => openDownloads()
-  tools.appendChild(dl)
+  g.appendChild(dl)
 }
 
 function rowItem (it, onClick) {
@@ -91,7 +90,10 @@ function rowItem (it, onClick) {
   d.className = 'row-item'
   const r = state.resume[resumeKey(it)]
   const pct = r && r.dur ? Math.min(100, (r.pos / r.dur) * 100) : 0
-  d.innerHTML = `<div class="thumb">▶</div>
+  const glyph = it.kind === 'book' ? '▤' : it.kind === 'doc' ? '▦' : it.kind === 'audio' ? '♪'
+    : (/\.(epub)$/i.test(it.name) ? '▤' : /\.(pdf|txt|md|markdown|rtf)$/i.test(it.name) ? '▦'
+      : /\.(mp3|m4a|aac|flac|wav|ogg|opus|wma|aiff)$/i.test(it.name) ? '♪' : '▶')
+  d.innerHTML = `<div class="thumb">${glyph}</div>
     <div class="rowbody"><div class="t"></div><div class="m"></div></div><div class="row-spacer"></div>`
   d.querySelector('.t').textContent = it.name
   const partial = r && r.pos > 5 && (!r.dur || r.pos < r.dur * 0.95)
@@ -1106,7 +1108,7 @@ function renderRecent () {
     if (isBook(it)) return openBook(it)
     return play(it)
   }
-  for (const it of state.items.slice(0, 5)) r.appendChild(rowItem(it, () => openAny(it)))
+  for (const it of state.items.slice(0, 8)) r.appendChild(rowItem(it, () => openAny(it)))
 
   const watching = state.items
     .map((it) => ({ it, r: state.resume[resumeKey(it)] }))

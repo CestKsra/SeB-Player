@@ -20,7 +20,7 @@ body{
 .screen{flex:1;overflow:auto;padding:0 18px 24px}
 .hello{font-size:22px;font-weight:600;margin:6px 0 18px}
 .section{font-size:11px;font-weight:700;letter-spacing:1.6px;color:var(--muted);margin:18px 0 10px}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
 .mode{
   background:var(--card); border:1px solid var(--line); border-radius:16px;
   padding:16px 14px; text-align:start; cursor:pointer; color:var(--text);
@@ -148,6 +148,7 @@ body{
 .dot-music{background:#9B7BE022;color:var(--audio)}
 .dot-books{background:#63B27A22;color:var(--books)}
 .dot-documents{background:#5B84D622;color:var(--docs)}
+.dot-downloads{background:#D9A44122;color:var(--amber)}
 #card,#toast,.menu{direction:ltr}
 
 /* ---------- stage 4: shared library ---------- */
@@ -201,8 +202,13 @@ select.field{appearance:none;padding-right:10px}
 
 .bookbar{display:flex;align-items:center;gap:12px;padding:0 18px 10px}
 .bookbar #bookPos{flex:1;text-align:center;direction:ltr}
-#docs .libhead{padding:0 18px;margin:0 0 10px}
-.dochead{display:flex;align-items:center;gap:10px;min-width:0;flex:0 1 auto;overflow:hidden}
+#docs .libhead,#downloads .libhead{
+  padding:10px 22px 12px;margin:0 0 10px;border-bottom:1px solid var(--line);
+  display:grid;grid-template-columns:minmax(0,1fr)
+}
+#downloads .libhead .grow{display:none}
+#downloads .libhead{grid-template-columns:minmax(0,1fr) auto}
+.dochead{display:flex;align-items:center;gap:10px;min-width:0;max-width:100%;overflow:hidden}
 .dochead .section{margin:0;min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #docMeta{
   direction:ltr;unicode-bidi:isolate;flex:0 0 auto;font-size:11px;letter-spacing:.4px;
