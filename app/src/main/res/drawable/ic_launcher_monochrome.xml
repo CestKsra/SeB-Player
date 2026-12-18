@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Approved logo B: gold S + circular play badge, Style C charcoal/gold. -->
+    <path android:strokeColor="#000000" android:strokeWidth="12"
+        android:strokeLineCap="butt" android:fillColor="#00000000"
+        android:pathData="M63,35 C55,30 42,31 39,39 C36,47 45,50 53,54 C61,58 66,61 64,68 C62,76 46,77 36,71" />
+    <path android:fillColor="#000000" android:fillType="evenOdd"
+        android:pathData="M57.5,72 a13.5,13.5 0 1,0 27,0 a13.5,13.5 0 1,0 -27,0 M67,65 L79,72 L67,79 Z" />
+</vector>

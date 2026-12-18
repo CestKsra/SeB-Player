@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Code53 #7: high-contrast splash icon. Gold S + play badge
+     on a dark disc (the plain gold logo on the splash screen
+     read gold-on-gold). 108dp, artwork inside the Android 12
+     splash safe zone (inner ~66dp circle) so the circular
+     mask never clips the S or the badge. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#141311" android:strokeColor="#D9A441"
+        android:strokeWidth="2"
+        android:pathData="M3,54 a51,51 0 1,0 102,0 a51,51 0 1,0 -102,0" />
+    <path android:strokeColor="#EBC27A" android:strokeWidth="9"
+        android:strokeLineCap="butt" android:fillColor="#00000000"
+        android:pathData="M62,38 C55,33 44,34 41.5,41 C39,48 46,51 53,54.5 C60,58 64,61 62.5,67 C61,74 47,75 39,70" />
+    <path android:fillColor="#EBC27A" android:strokeColor="#141311"
+        android:strokeWidth="2"
+        android:pathData="M55,68 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0" />
+    <path android:fillColor="#141311"
+        android:pathData="M62.5,62.5 L71,68 L62.5,73.5 Z" />
+</vector>

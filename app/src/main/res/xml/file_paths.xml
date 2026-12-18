@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Only cache/updates is ever shared: update APKs and the
+         backup-QR image. Vault/filesDir are NOT exposed. -->
+    <cache-path name="updates" path="updates/" />
+</paths>

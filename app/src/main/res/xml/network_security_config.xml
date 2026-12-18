@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Cleartext denied by default. Only loopback (torrent stream)
+         and mDNS .local names may use plain HTTP. -->
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="true">local</domain>
+    </domain-config>
+    <!-- No certificate pinning (code168): the root pin-set did not
+         match the live Cloudflare chain, so every update check
+         died with SSL pin verification and the popup never came.
+         HTTPS + manifest SHA-256/size verification remain. -->
+</network-security-config>

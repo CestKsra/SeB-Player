@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_continue">Continue</string>
+    <string name="shortcut_continue_long">Continue watching</string>
+    <string name="shortcut_music">Music</string>
+    <string name="shortcut_photos">Photos</string>
+</resources>

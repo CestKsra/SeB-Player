@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="continue" android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_continue"
+        android:shortcutLongLabel="@string/shortcut_continue_long">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="com.ksra.sebplayer"
+            android:targetClass="com.ksra.sebplayer.MainActivity">
+            <extra android:name="seb_shortcut" android:value="films" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut android:shortcutId="music" android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_music"
+        android:shortcutLongLabel="@string/shortcut_music">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="com.ksra.sebplayer"
+            android:targetClass="com.ksra.sebplayer.MainActivity">
+            <extra android:name="seb_shortcut" android:value="music" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut android:shortcutId="photos" android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_photos"
+        android:shortcutLongLabel="@string/shortcut_photos">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="com.ksra.sebplayer"
+            android:targetClass="com.ksra.sebplayer.MainActivity">
+            <extra android:name="seb_shortcut" android:value="photos" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>

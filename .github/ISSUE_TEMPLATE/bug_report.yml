@@ -1,0 +1,31 @@
+name: Bug report
+description: Something in SeB Player does not work as expected
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: SeB Player version
+      placeholder: "3.15 (code185)"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone and Android version
+      placeholder: "Redmi A5, Android 17"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what actually happened.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics summary (optional)
+      description: Paste the in-app diagnostics summary. It contains counts and states only — no titles, file names or paths.
