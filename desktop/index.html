@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; media-src 'self' https: blob:; img-src 'self' data: blob:; frame-src 'self' blob: file: data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; media-src 'self' https: blob:; img-src 'self' data: blob: https:; frame-src 'self' blob: file: data:">
 <title>SeB</title>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -19,6 +19,8 @@
     <div class="hello">أهلاً شهاب</div>
     <div class="section">LIBRARY</div>
     <div class="grid" id="modes"></div>
+    <div class="section">TOOLS</div>
+    <div class="list" id="tools"></div>
     <div class="section" id="continueHead" hidden>CONTINUE</div>
     <div class="list" id="continue"></div>
     <div class="section">RECENT</div>
@@ -124,6 +126,40 @@
     </div>
     <iframe id="docFrame" hidden title="Document"></iframe>
     <pre id="docText" class="doctext" hidden></pre>
+  </section>
+
+  <section id="downloads" class="screen" hidden>
+    <div class="libhead">
+      <div class="dochead">
+        <div class="section" id="dlHead">DOWNLOADS</div>
+        <span id="dlWhere" class="docchip"></span>
+      </div>
+      <div class="grow"></div>
+      <button id="dlReveal" class="ghost">Open folder</button>
+    </div>
+    <div id="dlWebNote" class="note dlweb" hidden></div>
+    <div class="linkrow">
+      <input id="dlUrl" class="field grow" type="url" placeholder="Paste a link: video, playlist or audio">
+      <button id="dlCheck" class="ghost">Check</button>
+    </div>
+    <div id="dlDest" class="note dlpath"></div>
+    <div id="dlNeed" class="dlneed" hidden>
+      <div class="dlneedtext"></div>
+      <button id="dlInstall" class="ghost">Get the downloader</button>
+    </div>
+    <div id="dlInfo" class="dlcard" hidden>
+      <img id="dlThumb" class="dlthumb" alt="">
+      <div class="dlbody">
+        <div class="dltitle" id="dlTitle"></div>
+        <div class="dlmeta" id="dlMeta"></div>
+        <div class="dlpick">
+          <select id="dlQuality" class="field"></select>
+          <button id="dlGo" class="chip on">Download</button>
+        </div>
+      </div>
+    </div>
+    <div class="section" id="dlListHead" hidden>THIS SESSION</div>
+    <div class="list" id="dlList"></div>
   </section>
 
   <section id="soon" class="screen" hidden>

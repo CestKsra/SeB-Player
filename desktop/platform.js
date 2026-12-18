@@ -261,6 +261,18 @@
     onMpv (cb) { listeners.push(cb) },
     onRelayout () {},
 
+    // Downloads: yt-dlp runs beside the desktop app. A static page cannot
+    // start a program, so the web shell says that in the UI instead of
+    // offering a button that quietly does nothing.
+    async dlStatus () { return { available: false, platform: 'web', dir: '', merged: false, downloader: '' } },
+    async dlInstall () { throw new Error('downloads need the desktop app') },
+    async dlProbe () { throw new Error('downloads need the desktop app') },
+    async dlStart () { throw new Error('downloads need the desktop app') },
+    async dlCancel () { return false },
+    async dlList () { return [] },
+    async dlReveal () { return '' },
+    onDl () {},
+
     // Web-only extras the shared UI uses when they exist.
     addSubtitleText: (name, text) => addSubtitle(name, text)
   }

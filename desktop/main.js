@@ -1,8 +1,9 @@
 'use strict'
-const { app, BrowserWindow, ipcMain, dialog, desktopCapturer } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, desktopCapturer, shell } = require('electron')
 const path = require('path')
 const fs = require('fs')
 const Mpv = require('./mpv')
+const Dl = require('./downloads')
 
 const VIDEO_EXT = ['.mp4', '.mkv', '.webm', '.avi', '.mov', '.m4v', '.ts', '.m2ts', '.flv']
 const SUB_EXT = ['.srt', '.ass', '.ssa', '.vtt', '.sub']
@@ -271,6 +272,84 @@ ipcMain.handle('resume:clear', (_e, file) => {
   return true
 })
 ipcMain.handle('resume:all', () => readResume())
+
+// ---------- downloads (yt-dlp sidecar) ----------
+// The sidecar writes into a Downloads folder inside the library root, so a
+// finished file is in the library on the next scan instead of somewhere the
+// person has to go looking for it.
+function dlDir () {
+  const dir = path.join(libraryRoot(), 'Downloads')
+  try { fs.mkdirSync(dir, { recursive: true }) } catch (_) {}
+  return dir
+}
+
+const dlJobs = new Map()
+let dlSeq = 0
+
+function dlSend (ev) {
+  if (uiWin && !uiWin.isDestroyed()) uiWin.webContents.send('dl:event', ev)
+}
+
+ipcMain.handle('dl:status', () => ({
+  available: !!Dl.binPath(app),
+  platform: process.platform,
+  dir: dlDir(),
+  merged: !!Dl.ffmpegPath(app),
+  downloader: Dl.binPath(app)
+}))
+
+ipcMain.handle('dl:install', async () => {
+  const bin = await Dl.install(app, (got, total) => dlSend({ type: 'install', got, total }))
+  dlSend({ type: 'installed', downloader: bin })
+  return { downloader: bin }
+})
+
+ipcMain.handle('dl:probe', async (_e, url) => {
+  const info = await Dl.probe(app, url)
+  return info
+})
+
+ipcMain.handle('dl:start', async (_e, opts) => {
+  const job = {
+    id: 'd' + (++dlSeq),
+    url: opts.url,
+    quality: opts.quality || 'best',
+    title: opts.title || opts.url,
+    dir: dlDir(),
+    percent: 0,
+    state: 'running',
+    file: ''
+  }
+  dlJobs.set(job.id, job)
+  Dl.start(app, job, (ev) => {
+    const j = dlJobs.get(ev.id)
+    if (j) {
+      if (ev.type === 'progress') j.percent = ev.percent
+      if (ev.type === 'file') j.file = ev.file
+      if (ev.type === 'done') { j.state = 'done'; j.percent = 100; j.file = ev.file || j.file }
+      if (ev.type === 'error') j.state = 'error'
+    }
+    dlSend(ev)
+  })
+  return { id: job.id, dir: job.dir }
+})
+
+ipcMain.handle('dl:cancel', (_e, id) => {
+  const j = dlJobs.get(id)
+  if (j && j.child) { try { j.child.kill() } catch (_) {} }
+  if (j) j.state = 'canceled'
+  return true
+})
+
+ipcMain.handle('dl:reveal', async () => {
+  const dir = dlDir()
+  const err = await shell.openPath(dir)
+  return err || dir
+})
+
+ipcMain.handle('dl:list', () => [...dlJobs.values()].map((j) => ({
+  id: j.id, url: j.url, title: j.title, quality: j.quality, percent: j.percent, state: j.state, file: j.file
+})))
 
 app.whenReady().then(createUi)
 

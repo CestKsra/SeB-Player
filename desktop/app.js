@@ -58,7 +58,7 @@ function bytes (n) {
 
 function show (name) {
   state.screen = name
-  for (const s of ['home', 'library', 'player', 'docs', 'soon']) $(s).hidden = s !== name
+  for (const s of ['home', 'library', 'player', 'docs', 'downloads', 'soon']) $(s).hidden = s !== name
   $('back').hidden = name === 'home'
   $('brand').hidden = name !== 'home'
   $('title').hidden = name === 'home'
@@ -76,6 +76,14 @@ function renderHome () {
     b.onclick = () => openMode(m)
     g.appendChild(b)
   }
+  const tools = $('tools')
+  tools.innerHTML = ''
+  const dl = document.createElement('div')
+  dl.className = 'row-item'
+  dl.innerHTML = '<div class="thumb">\u2913</div><div class="rowbody"><div class="t">Downloads</div>' +
+    '<div class="m">' + (state.web ? 'desktop app only' : 'Paste a link and keep the file') + '</div></div><div class="row-spacer"></div>'
+  dl.onclick = () => openDownloads()
+  tools.appendChild(dl)
 }
 
 function rowItem (it, onClick) {
@@ -190,6 +198,156 @@ async function openMode (m) {
   $('title').textContent = 'Video'
 }
 
+
+// ---------------- downloads (yt-dlp sidecar) ----------------
+// Desktop only: the sidecar is a separate program, so the web shell shows the
+// same screen with the reason written on it instead of a dead button.
+
+const dlState = { status: null, info: null, jobs: [] }
+
+async function openDownloads () {
+  show('downloads')
+  $('title').textContent = 'Downloads'
+  $('dlWebNote').hidden = !state.web
+  if (state.web) {
+    $('dlWebNote').textContent = 'Downloads need the desktop app. A web page cannot start the downloader that saves the file, so this screen cannot fetch anything here. Paste the link into the desktop app and it will keep the file.'
+    $('dlUrl').disabled = true
+    $('dlCheck').disabled = true
+    $('dlReveal').hidden = true
+    $('dlWhere').textContent = 'DESKTOP ONLY'
+    $('dlDest').textContent = ''
+    $('dlHead').textContent = 'DOWNLOADS'
+    renderDlJobs()
+    return
+  }
+  try { dlState.status = await window.seb.dlStatus() } catch (_) { dlState.status = { available: false } }
+  $('dlWhere').textContent = ''
+  $('dlDest').textContent = 'Saved to ' + (dlState.status.dir || '')
+  $('dlNeed').hidden = !!dlState.status.available
+  $('dlNeed').querySelector('.dlneedtext').textContent =
+    'The downloader is not installed yet. It is one program, yt-dlp, fetched from its official release page (about 20 MB), and it runs beside the app. Nothing else gets installed.'
+  $('dlCheck').disabled = !dlState.status.available
+  $('dlUrl').disabled = !dlState.status.available
+  try { dlState.jobs = await window.seb.dlList() } catch (_) {}
+  renderDlJobs()
+}
+
+function dlQualityOptions (info) {
+  const sel = $('dlQuality')
+  sel.innerHTML = ''
+  const add = (v, label) => {
+    const o = document.createElement('option')
+    o.value = v; o.textContent = label
+    sel.appendChild(o)
+  }
+  const merged = info.merged
+  add('best', merged ? 'Best (video + sound merged)' : 'Best (single file)')
+  for (const h of info.heights) if (h >= 360) add(String(h), h + 'p' + (merged ? '' : ' (single file)'))
+  add('audio', merged ? 'Sound only (m4a)' : 'Sound only (m4a, no convert)')
+}
+
+async function dlCheck () {
+  const url = $('dlUrl').value.trim()
+  if (!url) return
+  $('dlCheck').disabled = true
+  $('dlCheck').textContent = 'Reading…'
+  try {
+    const info = await window.seb.dlProbe(url)
+    dlState.info = info
+    $('dlInfo').hidden = false
+    $('dlTitle').textContent = info.title
+    $('dlThumb').src = info.thumbnail || ''
+    $('dlThumb').hidden = !info.thumbnail
+    $('dlMeta').textContent = [
+      info.uploader,
+      info.duration ? fmt(info.duration * 1000) : (info.live ? 'live' : ''),
+      info.extractor,
+      info.heights.length ? 'up to ' + info.heights[0] + 'p' : '',
+      info.merged ? '' : 'no ffmpeg: single-file formats only'
+    ].filter(Boolean).join(' · ')
+    dlQualityOptions(info)
+  } catch (e) {
+    $('dlInfo').hidden = true
+    dlState.info = null
+    $('dlWhere').textContent = String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+  } finally {
+    $('dlCheck').disabled = false
+    $('dlCheck').textContent = 'Check'
+  }
+}
+
+async function dlGo () {
+  if (!dlState.info) return
+  const quality = $('dlQuality').value
+  const opts = { url: dlState.info.url, title: dlState.info.title, quality }
+  $('dlGo').disabled = true
+  try {
+    const r = await window.seb.dlStart(opts)
+    dlState.jobs.unshift({ id: r.id, title: opts.title, quality, percent: 0, state: 'running', file: '' })
+    renderDlJobs()
+  } catch (e) {
+    $('dlWhere').textContent = String(e.message || e)
+  } finally {
+    $('dlGo').disabled = false
+  }
+}
+
+function renderDlJobs () {
+  const box = $('dlList')
+  box.innerHTML = ''
+  $('dlListHead').hidden = !dlState.jobs.length
+  if (!dlState.jobs.length) {
+    if (!state.web) {
+      const e = document.createElement('div')
+      e.className = 'empty'
+      e.textContent = 'Nothing downloading yet. Paste a link above and press Check.'
+      box.appendChild(e)
+    }
+    return
+  }
+  for (const j of dlState.jobs) {
+    const d = document.createElement('div')
+    d.className = 'row-item dlrow'
+    d.innerHTML = '<div class="thumb">' + (j.state === 'done' ? '✓' : j.state === 'error' ? '!' : '\u2913') + '</div>' +
+      '<div class="rowbody"><div class="t"></div><div class="m"></div></div><div class="row-spacer"></div>' +
+      (j.state === 'running' ? '<button class="ghost dlcancel">Stop</button>' : '')
+    d.querySelector('.t').textContent = j.title
+    const pct = Math.round(j.percent || 0)
+    d.querySelector('.m').textContent = j.state === 'done'
+      ? 'saved' + (j.file ? ' · ' + j.file.split(/[\\/]/).pop() : '')
+      : j.state === 'error' ? 'stopped' : j.state === 'canceled' ? 'canceled' : pct + '%'
+    const bar = document.createElement('div')
+    bar.className = 'rowbar'
+    bar.innerHTML = '<i></i>'
+    bar.querySelector('i').style.width = (j.state === 'done' ? 100 : pct) + '%'
+    d.appendChild(bar)
+    const cancel = d.querySelector('.dlcancel')
+    if (cancel) cancel.onclick = (ev) => { ev.stopPropagation(); window.seb.dlCancel(j.id); j.state = 'canceled'; renderDlJobs() }
+    box.appendChild(d)
+  }
+}
+
+function dlEvent (ev) {
+  if (ev.type === 'install') {
+    $('dlNeed').querySelector('.dlneedtext').textContent = 'Fetching the downloader… ' +
+      (ev.total ? Math.round((ev.got / ev.total) * 100) + '%' : bytes(ev.got))
+    return
+  }
+  if (ev.type === 'installed') {
+    dlState.status = Object.assign({}, dlState.status, { available: true })
+    $('dlNeed').hidden = true
+    $('dlUrl').disabled = false
+    $('dlCheck').disabled = false
+    return
+  }
+  const j = dlState.jobs.find((x) => x.id === ev.id)
+  if (!j) return
+  if (ev.type === 'progress') { j.percent = ev.percent; j.state = 'running' }
+  if (ev.type === 'file') j.file = ev.file
+  if (ev.type === 'done') { j.state = 'done'; j.percent = 100; j.file = ev.file || j.file }
+  if (ev.type === 'error') j.state = 'error'
+  renderDlJobs()
+}
 
 // ---------------- books (EPUB, no native module) ----------------
 
@@ -794,6 +952,20 @@ async function demoRun () {
   const d = state.demo
   if (!d) return
   const find = (needle) => state.items.find((i) => i.name.toLowerCase().includes(needle.toLowerCase()))
+  if (d === 'dlplay' || d === 'dlget') {
+    await openDownloads()
+    await sleep(400)
+    if (state.web) { console.log('DEMO: ' + d + ' ready (web)'); return }
+    $('dlUrl').value = 'https://download.samplelib.com/mp4/sample-5s.mp4'
+    await dlCheck()
+    await sleep(1200)
+    if (d === 'dlget') {
+      await dlGo()
+      await sleep(9000)
+    }
+    console.log('DEMO: ' + d + ' ready')
+    return
+  }
   if (d === 'controls') {
     const it = find('two tracks')
     if (!it) return console.log('DEMO: no hevc file')
@@ -916,6 +1088,16 @@ async function boot () {
   }
   renderHome()
   buildKeys()
+  $('dlCheck').onclick = dlCheck
+  $('dlGo').onclick = dlGo
+  $('dlUrl').onkeydown = (e) => { if (e.key === 'Enter') dlCheck() }
+  $('dlReveal').onclick = () => window.seb.dlReveal()
+  $('dlInstall').onclick = async () => {
+    $('dlInstall').disabled = true
+    try { await window.seb.dlInstall() } catch (e) { $('dlNeed').querySelector('.dlneedtext').textContent = String(e.message || e) }
+    $('dlInstall').disabled = false
+  }
+  window.seb.onDl(dlEvent)
   const recent = await window.seb.listLibrary()
   state.items = recent.items; state.root = recent.root
   renderRecent()

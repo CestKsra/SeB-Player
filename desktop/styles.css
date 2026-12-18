@@ -212,3 +212,26 @@ select.field{appearance:none;padding-right:10px}
   color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 9px;
   white-space:nowrap;font-variant-numeric:tabular-nums
 }
+
+/* ---------- stage 7: downloads ---------- */
+.dlpath{direction:ltr;unicode-bidi:plaintext;text-align:right;margin:6px 0 2px;font-size:11px;opacity:.8}
+.dlneed{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);
+  border-radius:12px;padding:12px 14px;margin:10px 0}
+.dlneedtext{flex:1;font-size:12px;color:var(--muted);line-height:1.6;direction:ltr;unicode-bidi:plaintext;text-align:right}
+.dlcard{display:flex;gap:14px;align-items:flex-start;background:var(--card);border:1px solid var(--line);
+  border-radius:14px;padding:12px;margin:10px 0}
+.dlthumb{width:132px;height:74px;object-fit:cover;border-radius:9px;flex:0 0 auto;background:#000}
+.dlbody{flex:1;min-width:0}
+.dltitle{font-size:14px;font-weight:600;color:var(--text);direction:ltr;unicode-bidi:plaintext;text-align:right;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlmeta{font-size:11px;color:var(--muted);margin-top:4px;direction:ltr;unicode-bidi:plaintext;text-align:right}
+.dlpick{display:flex;align-items:center;gap:10px;margin-top:10px}
+.dlpick select{max-width:260px;min-width:180px}
+.dlpick .chip.on{border:0}
+.dlrow .dlcancel{flex:0 0 auto;margin-inline-start:8px}
+#dlWebNote{display:block;background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:12px 14px;margin:8px 0;font-size:12px;line-height:1.7;color:var(--muted);
+  direction:ltr;unicode-bidi:plaintext;text-align:right}
+.empty{unicode-bidi:plaintext;text-align:right}
+
+.ghost:disabled,.field:disabled{opacity:.42;cursor:default}
