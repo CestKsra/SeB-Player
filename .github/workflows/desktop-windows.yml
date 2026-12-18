@@ -1,4 +1,4 @@
-name: desktop-windows
+name: desktop-and-web
 
 on:
   push:
@@ -41,5 +41,38 @@ jobs:
         with:
           name: SeB-windows-x64-${{ steps.ver.outputs.version }}
           path: desktop/dist/SeB-*-win64.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Version
+        id: ver
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # The web build is the same renderer with no shell: platform.js builds
+      # the HTML5 implementation when window.seb is absent. Static files only,
+      # so it can be served from any domain with no server behind it.
+      - name: Build static web bundle
+        run: |
+          mkdir -p dist-web
+          cp index.html app.js platform.js styles.css dist-web/
+          printf '%s\n' "$(node -p "require('./package.json').version")" > dist-web/version.txt
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SeB-web-${{ steps.ver.outputs.version }}
+          path: desktop/dist-web/**
           if-no-files-found: error
           retention-days: 30
