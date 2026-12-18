@@ -214,6 +214,9 @@ async function openDownloads () {
     $('dlUrl').disabled = true
     $('dlCheck').disabled = true
     $('dlReveal').hidden = true
+    // a dead paste box and a dead Check button under a note that says this
+    // cannot work here: hide the row instead of showing inert controls
+    $('dlLinkRow').hidden = true
     $('dlWhere').hidden = true
     $('dlDest').textContent = ''
     $('dlHead').textContent = 'DOWNLOADS'
