@@ -2,7 +2,7 @@
   "name": "seb-desktop",
   "version": "0.1.0",
   "private": true,
-  "main": "src/main.js",
+  "main": "main.js",
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win --x64 --publish never",
@@ -19,7 +19,9 @@
       "output": "dist"
     },
     "files": [
-      "src/**/*",
+      "*.js",
+      "*.html",
+      "*.css",
       "package.json"
     ],
     "extraResources": [
