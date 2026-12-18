@@ -175,6 +175,7 @@
     },
 
     setVideoRect () { return true }, // the <video> is laid out by the page
+    async setVideoVisible (on) { if (video) video.style.visibility = on ? 'visible' : 'hidden'; return !!on },
 
     async openVideo (file) {
       let url, name, key
