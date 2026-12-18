@@ -1,0 +1,275 @@
+'use strict';
+// One platform object, two shells.
+//
+// The desktop shell injects window.seb from preload.js (mpv over JSON IPC).
+// In a browser there is no preload, so this file builds the same object on
+// top of an HTML5 <video> element. app.js never knows which one it got.
+//
+// What the browser cannot do, and says so instead of hiding it:
+//   - HEVC / Main10: no decoder in Chrome or Firefox. The player reports it.
+//   - Audio track selection: no API in Chrome/Firefox (Safari has one).
+//   - Embedded subtitle tracks: same limitation.
+//   - .ass / .ssa subtitles: only WebVTT renders, so .srt is converted and
+//     .ass is refused with a message.
+//   - Folder scan: needs one click (File System Access API), or a multi-file
+//     picker where that API does not exist.
+//   - Downloads: yt-dlp is a desktop sidecar, so the web build says so.
+;(function () {
+  if (window.seb) return // desktop shell already provided it
+
+  const listeners = []
+  const emit = (ev) => { for (const cb of listeners) { try { cb(ev) } catch (e) { console.error(e) } } }
+
+  const video = document.getElementById('webvideo')
+  const supported = {
+    hevc: false,
+    audioTracks: false,
+    embeddedSubs: false,
+    folderPicker: typeof window.showDirectoryPicker === 'function',
+    downloads: false
+  }
+  // HEVC capability probe: Chrome answers "probably"/"maybe" only when the
+  // platform has a hardware decoder for it.
+  try {
+    const v = document.createElement('video')
+    supported.hevc = !!(v.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"') ||
+      v.canPlayType('video/mp4; codecs="hev1.1.6.L93.B0"'))
+  } catch (_) {}
+
+  const RESUME_KEY = 'seb.resume.v1'
+  const readResume = () => {
+    try { return JSON.parse(localStorage.getItem(RESUME_KEY) || '{}') } catch (_) { return {} }
+  }
+  const writeResume = (d) => {
+    try { localStorage.setItem(RESUME_KEY, JSON.stringify(d)) } catch (_) {}
+  }
+
+  const current = { key: '', url: '', name: '', duration: 0, subs: [] }
+
+  function prop (name, value) { emit({ type: 'prop', name, value }) }
+
+  function wireVideo () {
+    if (!video) return
+    video.addEventListener('loadedmetadata', () => {
+      current.duration = video.duration || 0
+      prop('duration', current.duration)
+      prop('pause', video.paused)
+      prop('volume', video.volume * 100)
+      prop('mute', video.muted)
+      prop('speed', video.playbackRate)
+      prop('track-list', trackList())
+      prop('sid', current.subs.length ? current.subs[current.subs.length - 1].id : null)
+      emit({ type: 'mpv', event: 'file-loaded' })
+    })
+    video.addEventListener('timeupdate', () => prop('time-pos', video.currentTime))
+    video.addEventListener('seeked', () => prop('time-pos', video.currentTime))
+    video.addEventListener('play', () => prop('pause', false))
+    video.addEventListener('pause', () => prop('pause', true))
+    video.addEventListener('volumechange', () => { prop('volume', video.volume * 100); prop('mute', video.muted) })
+    video.addEventListener('ratechange', () => prop('speed', video.playbackRate))
+    video.addEventListener('ended', () => emit({ type: 'end-file', reason: 'eof', error: '' }))
+    video.addEventListener('error', () => {
+      const e = video.error
+      const map = {
+        1: 'the file was aborted',
+        2: 'a network error stopped the file',
+        3: 'the browser could not decode this file',
+        4: 'the file format is not supported by this browser'
+      }
+      let msg = map[e && e.code] || 'the browser could not play this file'
+      if (current.name && /\.(mkv|ts|m2ts|avi|mov)$/i.test(current.name)) {
+        msg += ' (this container is often HEVC or a codec the browser has no decoder for)'
+      }
+      emit({ type: 'end-file', reason: 'error', error: msg })
+    })
+  }
+
+  function trackList () {
+    const list = []
+    if (video && video.videoWidth) list.push({ id: 1, type: 'video', codec: '', selected: true })
+    if (video && (video.mozHasAudio || video.webkitAudioDecodedByteCount || video.audioTracks)) {
+      list.push({ id: 1, type: 'audio', codec: '', selected: true })
+    }
+    for (const s of current.subs) list.push({ id: s.id, type: 'sub', codec: 'webvtt', external: true, title: s.label, selected: true })
+    return list
+  }
+
+  function toVtt (text) {
+    // SRT -> WebVTT: a header line, then commas to dots in the timecodes.
+    const body = text.replace(/\r+/g, '').replace(/^\uFEFF/, '')
+    const converted = body.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')
+    return 'WEBVTT\n\n' + converted
+  }
+
+  function addSubtitle (name, text) {
+    const id = current.subs.length + 1
+    const blob = new Blob([toVtt(text)], { type: 'text/vtt' })
+    const url = URL.createObjectURL(blob)
+    const track = document.createElement('track')
+    track.kind = 'subtitles'
+    track.label = name
+    track.src = url
+    track.default = true
+    video.appendChild(track)
+    current.subs.push({ id, label: name, url, el: track })
+    prop('track-list', trackList())
+    prop('sid', id)
+    return { id, label: name }
+  }
+
+  function pickFiles (accept, multiple) {
+    return new Promise((resolve) => {
+      const input = document.createElement('input')
+      input.type = 'file'
+      if (accept) input.accept = accept
+      input.multiple = !!multiple
+      input.onchange = () => resolve([...(input.files || [])])
+      input.click()
+    })
+  }
+
+  const VIDEO_RE = /\.(mp4|m4v|webm|mkv|mov|ogv|avi|ts|m2ts)$/i
+
+  const api = {
+    demo: new URLSearchParams(location.search).get('demo') || '',
+    demoUrl: new URLSearchParams(location.search).get('url') || '',
+    platform: 'web',
+    capabilities: supported,
+
+    async listLibrary () {
+      // The browser needs one gesture to grant a folder; after that the
+      // handle can be reused for the session.
+      if (!api._dir) return { root: 'No folder chosen yet — press “Choose folder”', items: [] }
+      const items = []
+      for await (const entry of api._dir.values()) {
+        if (entry.kind !== 'file' || !VIDEO_RE.test(entry.name)) continue
+        const file = await entry.getFile()
+        items.push({ file, name: entry.name, size: file.size, mtime: file.lastModified })
+      }
+      items.sort((a, b) => b.mtime - a.mtime)
+      return { root: api._dir.name, items }
+    },
+
+    async chooseFolder () {
+      if (!supported.folderPicker) return { ok: false, reason: 'This browser has no folder picker. Use “Open file…” instead.' }
+      try {
+        api._dir = await window.showDirectoryPicker({ mode: 'read' })
+        return { ok: true, name: api._dir.name }
+      } catch (e) { return { ok: false, reason: 'Folder not chosen' } }
+    },
+
+    async pickVideo () {
+      const files = await pickFiles('video/*', false)
+      return files.length ? files[0] : null
+    },
+
+    async pickSubtitle () {
+      const files = await pickFiles('.srt,.vtt', false)
+      return files.length ? files[0] : null
+    },
+
+    async setFullscreen () {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+      return !!document.fullscreenElement
+    },
+
+    setVideoRect () { return true }, // the <video> is laid out by the page
+
+    async openVideo (file) {
+      let url, name, key
+      if (typeof file === 'string') {
+        url = file
+        name = file.split('/').pop().split('?')[0]
+        key = 'url:' + file
+      } else {
+        url = URL.createObjectURL(file)
+        name = file.name
+        key = 'file:' + file.name + ':' + file.size
+      }
+      if (current.url) URL.revokeObjectURL(current.url)
+      for (const s of current.subs) URL.revokeObjectURL(s.url)
+      current.url = url.startsWith('blob:') ? url : ''
+      current.name = name
+      current.key = key
+      current.subs = []
+      video.querySelectorAll('track').forEach((t) => t.remove())
+      video.src = url
+      video.load()
+      video.play().catch(() => {})
+      return true
+    },
+
+    async closeVideo () {
+      if (!video) return true
+      video.pause()
+      video.removeAttribute('src')
+      video.load()
+      return true
+    },
+
+    async cmd (...args) {
+      if (!video) return true
+      const [verb, a, b] = args
+      if (verb === 'cycle') {
+        if (a === 'pause') video.paused ? video.play() : video.pause()
+        else if (a === 'mute') video.muted = !video.muted
+        else if (a === 'sid') { /* single external track: nothing to cycle */ }
+        else if (a === 'aid') emit({ type: 'notice', text: 'Audio track switching needs the desktop app' })
+        return true
+      }
+      if (verb === 'seek') {
+        const target = a === undefined ? video.currentTime : (args[2] === 'relative' ? video.currentTime + a : a)
+        video.currentTime = Math.max(0, Math.min(video.duration || 0, target))
+        return true
+      }
+      if (verb === 'set_property') {
+        if (a === 'pause') b ? video.pause() : video.play().catch(() => {})
+        else if (a === 'volume') video.volume = Math.max(0, Math.min(1, Number(b) / 100))
+        else if (a === 'mute') video.muted = !!b
+        else if (a === 'speed') video.playbackRate = Number(b)
+        else if (a === 'sid') { /* single external track */ }
+        else if (a === 'aid') emit({ type: 'notice', text: 'Audio track switching needs the desktop app' })
+        return true
+      }
+      return true
+    },
+
+    async request (...args) {
+      if (args[0] === 'sub-add') {
+        const file = args[1]
+        if (!file) return { error: 'no file' }
+        if (/\.(ass|ssa)$/i.test(file.name || '')) {
+          return { error: 'this browser renders WebVTT only, so .ass subtitles cannot be shown here' }
+        }
+        const text = await file.text()
+        const added = addSubtitle(file.name, text)
+        return { data: added }
+      }
+      return { error: 'not supported in the browser' }
+    },
+
+    async resumeGet (file) { const d = readResume(); return d[keyOf(file)] || null },
+    async resumeSet (file, pos, dur) {
+      const d = readResume(); d[keyOf(file)] = { pos: Math.round(pos || 0), dur: Math.round(dur || 0), at: Date.now() }
+      writeResume(d); return true
+    },
+    async resumeClear (file) { const d = readResume(); delete d[keyOf(file)]; writeResume(d); return true },
+    async resumeAll () { return readResume() },
+
+    onMpv (cb) { listeners.push(cb) },
+    onRelayout () {},
+
+    // Web-only extras the shared UI uses when they exist.
+    addSubtitleText: (name, text) => addSubtitle(name, text)
+  }
+
+  function keyOf (file) {
+    if (!file) return ''
+    if (typeof file === 'string') return 'url:' + file
+    return 'file:' + file.name + ':' + file.size
+  }
+
+  wireVideo()
+  window.seb = api
+})()
