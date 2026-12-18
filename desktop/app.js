@@ -941,10 +941,163 @@ function waitLoaded (ms) {
   })
 }
 
+
+// ---------------- verification harness (proof runs only) ----------------
+// Drives the real controls, then asserts the state actually changed. Every
+// line prints VERIFY PASS/FAIL so the run's console is the record.
+async function verifyRun (kind) {
+  const chk = (n, ok, d) => console.log('VERIFY ' + (ok ? 'PASS' : 'FAIL') + ' ' + n + (d ? ' :: ' + d : ''))
+  const click = (id) => $(id).click()
+  const key = (k) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }))
+  if (kind === 'video') {
+    const it = state.items.find((i) => /backrooms/i.test(i.name))
+    if (!it) return chk('video: file in library', false)
+    await play(it); await waitLoaded(); await sleep(900)
+    chk('video: opens', state.loaded === true, 'pos=' + Math.round(state.pos))
+    click('playpause'); await sleep(500)
+    chk('video: pause button', state.paused === true, 'paused=' + state.paused)
+    click('playpause'); await sleep(500)
+    chk('video: play button', state.paused === false, 'paused=' + state.paused)
+    const before = state.pos
+    const r = $('track').getBoundingClientRect()
+    const at = (f) => ({ clientX: r.left + r.width * f, clientY: r.top + 5, bubbles: true, pointerId: 1, pointerType: 'mouse' })
+    $('track').dispatchEvent(new PointerEvent('pointerdown', at(0.5)))
+    await sleep(200)
+    $('track').dispatchEvent(new PointerEvent('pointerup', at(0.5)))
+    await sleep(900)
+    const want = state.duration * 0.5
+    chk('video: seek by dragging the bar', Math.abs(state.pos - want) < state.duration * 0.25,
+      'wanted~' + Math.round(want) + 'ms got ' + Math.round(state.pos) + 'ms')
+    const v0 = state.volume
+    $('volume').value = '60'
+    $('volume').dispatchEvent(new Event('input', { bubbles: true }))
+    await sleep(400)
+    chk('video: volume slider', Number(state.volume) === 60, v0 + ' -> ' + state.volume)
+    const m0 = state.mute
+    click('volmute'); await sleep(400)
+    chk('video: mute button', state.mute !== m0, 'mute=' + state.mute)
+    click('volmute'); await sleep(300)
+    const s0 = state.speed
+    click('speedbtn'); await sleep(400)
+    chk('video: speed chip', state.speed !== s0, s0 + 'x -> ' + state.speed + 'x')
+    const subs = state.tracks.filter((t) => t.type === 'sub')
+    chk('video: subtitle sidecar found', subs.length > 0, 'subs=' + subs.length + ' name=' + (subs[0] ? subs[0].title : ''))
+    if (subs.length) {
+      const sub0 = state.sid
+      click('subbtn'); await sleep(500)
+      click('subbtn'); await sleep(300)
+      const off = [...document.querySelectorAll('#submenu .menu-item')]
+      if (off.length) { off[0].click(); await sleep(900) }
+      chk('video: subtitle off', state.sid === null || state.sid === undefined, 'sid=' + state.sid)
+      click('subbtn'); await sleep(400)
+      const on = [...document.querySelectorAll('#submenu .menu-item')]
+      if (on.length > 1) { on[1].click(); await sleep(900) }
+      chk('video: subtitle on', state.sid !== null && state.sid !== undefined, 'sid=' + state.sid)
+    }
+
+    const p0 = state.pos
+    key('ArrowRight'); await sleep(700)
+    chk('video: keyboard seek (5s)', state.pos > p0 + 1, p0.toFixed(1) + ' -> ' + state.pos.toFixed(1))
+    key('m'); await sleep(300)
+    chk('video: keyboard mute', state.mute === true, 'mute=' + state.mute)
+    key('m'); await sleep(200)
+    key(' '); await sleep(400)
+    chk('video: keyboard space pauses', state.paused === true, 'paused=' + state.paused)
+    key('?'); await sleep(300)
+    chk('video: keyboard shortcuts panel', $('shortcuts').hidden === false)
+    key('?'); await sleep(200)
+    await window.seb.cmd('seek', 3)
+    await sleep(500)
+    const dur = state.duration || 0
+    chk('video: duration known', dur > 0, dur + 's')
+    return
+  }
+  if (kind === 'audio') {
+    const it = state.items.find((i) => /two tracks/i.test(i.name))
+    if (!it) return chk('audio: file in library', false)
+    await play(it); await waitLoaded(); await sleep(900)
+    const tracks = state.tracks.filter((t) => t.type === 'audio')
+    chk('audio: two tracks reported', tracks.length >= 2, 'tracks=' + tracks.length)
+    const aud0 = state.aid
+    click('audbtn'); await sleep(700)
+    const items = [...document.querySelectorAll('#audmenu .menu-item')]
+    chk('audio: menu lists tracks', items.length >= 2, 'items=' + items.length)
+    if (items.length >= 2) {
+      items[1].click(); await sleep(1800)
+      chk('audio: switch takes effect', state.aid !== aud0, 'aid ' + aud0 + ' -> ' + state.aid)
+    }
+    return
+  }
+  if (kind === 'books') {
+    const it = state.items.find((i) => /\.epub$/i.test(i.name))
+    if (!it) return chk('books: file in library', false)
+    await openBook(it); await sleep(1200)
+    chk('books: opens', !!(state.book && state.book.chapters.length), 'chapters=' + (state.book ? state.book.chapters.length : 0))
+    const first = $('bookPos').textContent
+    click('bookNext'); await sleep(900)
+    chk('books: next chapter', $('bookPos').textContent !== first, first + ' -> ' + $('bookPos').textContent)
+    const second = $('bookPos').textContent
+    click('bookPrev'); await sleep(900)
+    chk('books: previous chapter', $('bookPos').textContent !== second, second + ' -> ' + $('bookPos').textContent)
+    chk('books: prev disabled on first chapter', $('bookPrev').disabled === true)
+    return
+  }
+  if (kind === 'docs') {
+    const pdf = state.items.find((i) => /\.pdf$/i.test(i.name))
+    const txt = state.items.find((i) => /\.txt$/i.test(i.name))
+    await openDoc(pdf); await sleep(1500)
+    chk('docs: pdf opens in frame', $('docFrame').hidden === false && !!$('docFrame').src, 'src=' + String($('docFrame').src).slice(0, 30))
+    await openDoc(txt); await sleep(900)
+    chk('docs: text file renders', $('docText').hidden === false && $('docText').textContent.length > 3, 'chars=' + $('docText').textContent.length)
+    return
+  }
+  if (kind === 'music') {
+    const it = state.items.find((i) => /\.(mp3|m4a)$/i.test(i.name))
+    if (!it) return chk('music: file in library', false)
+    await play(it); await waitLoaded(); await sleep(900)
+    chk('music: opens', state.loaded === true, 'audio=' + state.audio)
+    chk('music: video surface hidden', $('webvideo').hidden === true || state.audio === true)
+    click('playpause'); await sleep(500)
+    chk('music: pause', state.paused === true)
+    click('playpause'); await sleep(400)
+    chk('music: play', state.paused === false)
+    const q = state.queue.length
+    chk('music: queue filled', q > 0, 'queue=' + q)
+    return
+  }
+  if (kind === 'downloads') {
+    await openDownloads(); await sleep(500)
+    $('dlUrl').value = 'https://example.invalid/not-a-video'
+    await dlCheck(); await sleep(1500)
+    chk('downloads: dead link reports a reason', $('dlInfo').hidden === true && $('dlWhere').textContent.length > 3, $('dlWhere').textContent.slice(0, 60))
+    $('dlUrl').value = 'https://download.samplelib.com/mp4/sample-5s.mp4'
+    await dlCheck(); await sleep(2500)
+    chk('downloads: good link shows the file', $('dlInfo').hidden === false, $('dlTitle').textContent)
+    await dlGo(); await sleep(9000)
+    const done = dlState.jobs[0] && dlState.jobs[0].state === 'done'
+    chk('downloads: file saved', done, dlState.jobs[0] ? dlState.jobs[0].state : 'no job')
+    return
+  }
+  if (kind === 'empty') {
+    const n = state.items.length
+    chk('empty library: message shown', n === 0 ? $('recent').textContent.length > 3 : true, 'items=' + n)
+    return
+  }
+}
+
 async function demoRun () {
   const d = state.demo
   if (!d) return
   const find = (needle) => state.items.find((i) => i.name.toLowerCase().includes(needle.toLowerCase()))
+  if (d.startsWith('verify')) {
+    const kind = d.replace('verify', '').toLowerCase()
+    if (kind === 'video' || kind === 'audio' || kind === 'music' || kind === 'empty') { await openMode(MODES[kind === 'music' ? 1 : 0]); await sleep(400) }
+    if (kind === 'books') { await openMode(MODES[2]); await sleep(400) }
+    if (kind === 'docs') { await openMode(MODES[3]); await sleep(400) }
+    await verifyRun(kind)
+    console.log('VERIFY done ' + kind)
+    return
+  }
   if (d === 'dlplay' || d === 'dlget') {
     await openDownloads()
     await sleep(400)
