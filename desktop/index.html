@@ -24,19 +24,64 @@
   </section>
 
   <section id="library" class="screen" hidden>
-    <div class="section" id="libtitle">VIDEO</div>
+    <div class="libhead">
+      <div class="section" id="libtitle">VIDEO</div>
+      <div class="grow"></div>
+      <button id="picklib" class="ghost">Open file…</button>
+    </div>
     <div class="list" id="liblist"></div>
   </section>
 
   <section id="player" class="screen" hidden>
-    <div id="picture"></div>
+    <div id="stage">
+      <div id="picture"></div>
+      <div id="card" hidden>
+        <div class="err-icon">!</div>
+        <div class="err-title" id="errTitle">Playback stopped</div>
+        <div class="err-hint" id="errHint"></div>
+        <div class="err-file mono" id="errFile"></div>
+        <div class="err-raw mono" id="errDetail"></div>
+        <div class="err-actions">
+          <button class="ghost" id="errRetry">Try again</button>
+          <button class="ghost" id="errBack">Back to library</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" hidden>
+      <span id="toastText"></span>
+      <button id="toastAct" class="linkbtn" hidden></button>
+      <button id="toastX" class="icon small" title="Dismiss">✕</button>
+    </div>
+
+    <div id="menuHost" hidden>
+      <div class="menu" id="submenu" hidden></div>
+      <div class="menu" id="audmenu" hidden></div>
+    </div>
+
+    <div id="shortcuts" hidden>
+      <div class="sc-title">Keyboard</div>
+      <div class="sc-grid" id="scGrid"></div>
+    </div>
+
     <div id="controls">
-      <div class="track" id="track"><div class="fill" id="fill"></div></div>
+      <div class="track" id="track">
+        <div class="fill" id="fill"></div>
+        <div class="knob" id="knob"></div>
+        <div class="hint" id="seekhint" hidden></div>
+      </div>
       <div class="row">
-        <button id="playpause" class="icon big">▶</button>
+        <button id="playpause" class="icon big" title="Play / pause (Space)">▶</button>
         <span id="time" class="mono">0:00 / 0:00</span>
         <div class="grow"></div>
-        <button id="pick" class="ghost">Open file…</button>
+        <button id="volmute" class="icon" title="Mute (M)">◍</button>
+        <input id="volume" class="slider" type="range" min="0" max="130" step="1" value="100" title="Volume (Up / Down)">
+        <span id="vollabel" class="mono">100</span>
+        <button id="speedbtn" class="chip" title="Speed ( [ / ] )">1.0×</button>
+        <button id="subbtn" class="chip" title="Subtitles (S)">SUB</button>
+        <button id="audbtn" class="chip" title="Audio track (A)">AUD</button>
+        <button id="keysbtn" class="chip" title="Keyboard (?)">?</button>
+        <button id="fsbtn" class="icon" title="Fullscreen (F)">⛶</button>
       </div>
     </div>
   </section>
@@ -44,7 +89,7 @@
   <section id="soon" class="screen" hidden>
     <div class="soon-card">
       <div class="soon-title" id="soonTitle"></div>
-      <div class="soon-body">This mode is not in the first desktop build yet. The video engine, the shell and the home are real; Music, Books and Documents come in the next stages.</div>
+      <div class="soon-body">This mode is not in the desktop build yet. Video is real: engine, library, player. Music, Books and Documents come in the next stages.</div>
       <button class="ghost" id="soonBack">Back</button>
     </div>
   </section>
