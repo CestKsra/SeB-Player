@@ -152,3 +152,24 @@ body{
 .dot-books{background:#63B27A22;color:var(--books)}
 .dot-documents{background:#5B84D622;color:var(--docs)}
 #card,#toast,.menu{direction:ltr}
+
+/* ---------- stage 4: shared library ---------- */
+#webvideo{width:100%;height:100%;object-fit:contain;background:#000;display:block}
+.field{
+  background:var(--card);border:1px solid var(--line);color:var(--text);
+  border-radius:9px;padding:7px 10px;font-size:12px;font-family:inherit;outline:none
+}
+.field:focus{border-color:#3a352e}
+input[type="search"].field{width:170px}
+select.field{appearance:none;padding-right:10px}
+.linkrow{display:flex;align-items:center;gap:10px;margin:10px 0 4px}
+.linkrow .field{flex:1}
+.note{font-size:12px;color:var(--muted)}
+.rowbody{flex:1;min-width:0}
+.row-item{position:relative;overflow:hidden}
+.row-item .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rowbar{position:absolute;left:12px;right:12px;bottom:6px;height:3px;background:#2a2723;border-radius:2px}
+.rowbar i{display:block;height:100%;background:var(--amber);border-radius:2px}
+
+#libcount{padding-inline:4px;white-space:nowrap;overflow:visible}
+.rowbar{left:auto;width:38%;bottom:8px;opacity:.9}
