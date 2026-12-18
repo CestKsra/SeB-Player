@@ -583,8 +583,9 @@ async function play (it) {
   $('card').hidden = true
   $('picture').hidden = false
   $('nowplaying').hidden = !audio
-  $('prev').hidden = !audio
-  $('next').hidden = !audio
+  // stepping through the queue is not audio-only: video episodes use it too
+  $('prev').hidden = false
+  $('next').hidden = false
   $('subbtn').hidden = audio
   $('audbtn').hidden = audio
   $('npTitle').textContent = it.name
@@ -838,6 +839,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'n' || k === 'N') { step(1); return }
   if (k === 'p' || k === 'P') { step(-1); return }
   if (k === 'f' || k === 'F') { window.seb.setFullscreen(); return }
+  if (k === 'i' || k === 'I') { $('pipbtn').click(); return }
   if (k === '?') { toggleKeys(); return }
   if (k === 'Escape') { if (!$('shortcuts').hidden) toggleKeys(false); return }
   if (/^[0-9]$/.test(k) && state.duration) { seekTo((state.duration / 1000) * (Number(k) / 10)); return }
@@ -894,7 +896,16 @@ $('speedbtn').onclick = () => {
 $('subbtn').onclick = () => { $('submenu').hidden ? openSubMenu() : closeMenus() }
 $('audbtn').onclick = () => { $('audmenu').hidden ? openAudioMenu() : closeMenus() }
 $('keysbtn').onclick = () => toggleKeys()
+$('pipbtn').hidden = !(state.web && 'pictureInPictureEnabled' in document && document.pictureInPictureEnabled)
 $('fsbtn').onclick = () => window.seb.setFullscreen()
+$('pipbtn').onclick = async () => {
+  const v = $('webvideo')
+  if (!v || !document.pictureInPictureEnabled) { toast('Picture in picture is not available here'); return }
+  try {
+    if (document.pictureInPictureElement) await document.exitPictureInPicture()
+    else await v.requestPictureInPicture()
+  } catch (_) { toast('Picture in picture did not start for this file') }
+}
 $('toastX').onclick = () => hideToast()
 $('bookPrev').onclick = () => { if (state.book && state.book.i > 0) { state.book.i--; renderChapter() } }
 $('bookNext').onclick = () => {
@@ -1290,6 +1301,12 @@ async function boot () {
   renderRecent()
   tick()
   if (state.demo === 'library') { await openMode(MODES[0]) }
+  else if (state.demo === 'player') {
+    // proof runs only: open the player on a file the web shell can decode
+    await openMode(MODES[0])
+    const pick = state.items.find((i) => /h264/i.test(i.name) && !isAudio(i) && !isDoc(i) && !isBook(i)) || state.items[0]
+    if (pick) await play(pick)
+  }
   else if (state.demo) { await demoRun() }
 }
 
