@@ -49,7 +49,13 @@
 
   <section id="player" class="screen" hidden>
     <div id="stage">
-      <div id="picture"><video id="webvideo" playsinline preload="metadata"></video></div>
+      <div id="picture"><video id="webvideo" playsinline preload="metadata"></video>
+        <div id="nowplaying" hidden>
+          <div class="np-icon">♪</div>
+          <div class="np-title" id="npTitle"></div>
+          <div class="np-meta" id="npMeta"></div>
+        </div>
+      </div>
       <div id="card" hidden>
         <div class="err-icon">!</div>
         <div class="err-title" id="errTitle">Playback stopped</div>
@@ -87,6 +93,8 @@
       </div>
       <div class="row">
         <button id="playpause" class="icon big" title="Play / pause (Space)">▶</button>
+        <button id="prev" class="icon" hidden title="Previous (P)">⏮</button>
+        <button id="next" class="icon" hidden title="Next (N)">⏭</button>
         <span id="time" class="mono">0:00 / 0:00</span>
         <div class="grow"></div>
         <button id="volmute" class="icon" title="Mute (M)">◍</button>
