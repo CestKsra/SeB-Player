@@ -1,0 +1,45 @@
+name: desktop-windows
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop-windows.yml'
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Version
+        id: ver
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Fetch bundled mpv (Windows x64)
+        run: bash fetch-mpv-win.sh
+
+      - name: Build Windows app
+        run: npx electron-builder --win zip --x64 --publish never
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SeB-windows-x64-${{ steps.ver.outputs.version }}
+          path: desktop/dist/SeB-*-win64.zip
+          if-no-files-found: error
+          retention-days: 30
