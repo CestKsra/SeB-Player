@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('seb', {
   openVideo: (file) => ipcRenderer.invoke('video:open', file),
   closeVideo: () => ipcRenderer.invoke('video:close'),
   setVideoRect: (rect) => ipcRenderer.invoke('video:rect', rect),
+  setVideoVisible: (on) => ipcRenderer.invoke('video:visible', on),
   cmd: (...args) => ipcRenderer.invoke('video:cmd', args),
   request: (...args) => ipcRenderer.invoke('video:request', args),
   resumeGet: (file) => ipcRenderer.invoke('resume:get', file),
