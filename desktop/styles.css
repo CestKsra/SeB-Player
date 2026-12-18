@@ -210,6 +210,9 @@ select.field{appearance:none;padding-right:10px}
 #downloads .libhead{grid-template-columns:minmax(0,1fr) auto}
 .dochead{display:flex;align-items:center;gap:10px;min-width:0;max-width:100%;overflow:hidden}
 .dochead .section{margin:0;min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlerr{background:#2A1D17;border:1px solid #4A2E22;color:#E8B98F;border-radius:10px;
+  padding:9px 12px;margin:8px 0 0;font-size:12px;line-height:1.5;
+  direction:ltr;unicode-bidi:plaintext;text-align:right}
 #docMeta{
   direction:ltr;unicode-bidi:isolate;flex:0 0 auto;font-size:11px;letter-spacing:.4px;
   color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 9px;
@@ -238,3 +241,70 @@ select.field{appearance:none;padding-right:10px}
 .empty{unicode-bidi:plaintext;text-align:right}
 
 .ghost:disabled,.field:disabled{opacity:.42;cursor:default}
+
+/* ---------- narrow screens (phone browsers, small windows) ---------- */
+@media (max-width: 760px) {
+  .screen{padding:0 12px 20px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .mode{min-height:96px;gap:14px;padding:12px}
+  .mode .name{font-size:14px}
+  .libhead{flex-wrap:wrap;row-gap:8px}
+  .libhead .section{flex:1 1 100%}
+  #search{flex:1 1 100%;min-width:0}
+  .linkrow{flex-wrap:wrap}
+  .linkrow .field{flex:1 1 100%}
+  #controls .row{flex-wrap:wrap;row-gap:8px;column-gap:8px}
+  .slider{width:74px}
+  .icon.big{font-size:20px}
+  #time{font-size:11px}
+  .bookbar{padding:0 12px 8px;flex-wrap:wrap}
+  .bookbar #bookPos{flex:1 1 100%;text-align:center;order:-1}
+  #docFrame,.doctext{margin:0 12px 12px}
+  .dlcard{flex-direction:column}
+  .dlthumb{width:100%;height:150px}
+  .dlpick{flex-wrap:wrap}
+  .dlpick select{flex:1 1 100%;max-width:none}
+  .dlerr{font-size:11px}
+  #docs .libhead,#downloads .libhead{padding:8px 12px 10px}
+  .dochead .section{font-size:10px}
+}
+
+/* ---------- motion ----------
+   Short, small, and one direction only: nothing bounces, nothing loops, and
+   nothing animates under the video while a file is playing. */
+@keyframes screenIn{from{opacity:0}to{opacity:1}}
+@keyframes screenRise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes rowIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes popIn{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
+
+.screen:not([hidden]){animation:screenRise .18s ease-out both}
+/* The player only fades: its picture rect is mirrored to a native window, and
+   a moving transform would pull that window out of place for a frame. */
+#player.screen:not([hidden]){animation:screenIn .16s ease-out both}
+
+.list .row-item{animation:rowIn .2s ease-out both}
+.list .row-item:nth-child(1){animation-delay:0ms}
+.list .row-item:nth-child(2){animation-delay:16ms}
+.list .row-item:nth-child(3){animation-delay:32ms}
+.list .row-item:nth-child(4){animation-delay:48ms}
+.list .row-item:nth-child(5){animation-delay:64ms}
+.list .row-item:nth-child(6){animation-delay:80ms}
+.list .row-item:nth-child(7){animation-delay:96ms}
+.list .row-item:nth-child(n+8){animation-delay:112ms}
+
+.mode{transition:background .14s ease,border-color .14s ease,transform .16s ease}
+.mode:hover{transform:translateY(-2px)}
+.mode:active{transform:translateY(0) scale(.99)}
+
+.menu{animation:popIn .14s ease-out both;transform-origin:top right}
+#toast{animation:popIn .16s ease-out both}
+
+.ghost,.chip,.icon,.menu-item{transition:background .12s ease,color .12s ease,border-color .12s ease,transform .1s ease}
+.ghost:active,.chip:active,.icon:active{transform:scale(.97)}
+
+.dlrow .rowbar i{transition:width .35s linear}
+#docFrame.turn{animation:screenIn .18s ease-out both}
+
+@media (prefers-reduced-motion: reduce){
+  *{animation:none !important;transition:none !important}
+}

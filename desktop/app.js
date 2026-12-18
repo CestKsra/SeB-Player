@@ -65,6 +65,12 @@ function show (name) {
   if (name !== 'player') closePlayer()
 }
 
+function folderName (p) {
+  if (!p) return ''
+  const parts = String(p).split(/[\\/]/).filter(Boolean)
+  return parts.length ? parts[parts.length - 1] : p
+}
+
 function renderHome () {
   const g = $('modes')
   g.innerHTML = ''
@@ -180,7 +186,8 @@ async function openMode (m) {
     const lib = await window.seb.listLibrary()
     state.items = lib.items; state.root = lib.root
     const tag = m.key === 'music' ? 'MUSIC — ' : m.key === 'documents' ? 'DOCUMENTS — ' : m.key === 'books' ? 'BOOKS — ' : 'VIDEO — '
-    $('libtitle').textContent = tag + lib.root
+    $('libtitle').textContent = tag + folderName(lib.root)
+    $('libtitle').title = lib.root
     renderLibrary()
     show('library')
     $('title').textContent = m.key === 'music' ? 'Music' : m.key === 'documents' ? 'Documents' : m.key === 'books' ? 'Books' : 'Video'
@@ -204,15 +211,15 @@ async function openDownloads () {
     $('dlUrl').disabled = true
     $('dlCheck').disabled = true
     $('dlReveal').hidden = true
-    $('dlWhere').textContent = 'DESKTOP ONLY'
+    $('dlWhere').hidden = true
     $('dlDest').textContent = ''
     $('dlHead').textContent = 'DOWNLOADS'
     renderDlJobs()
     return
   }
   try { dlState.status = await window.seb.dlStatus() } catch (_) { dlState.status = { available: false } }
-  $('dlWhere').textContent = ''
-  $('dlDest').textContent = 'Saved to ' + (dlState.status.dir || '')
+  $('dlWhere').hidden = true
+  $('dlDest').textContent = 'Saved to ' + folderName(dlState.status.dir || '')
   $('dlNeed').hidden = !!dlState.status.available
   $('dlNeed').querySelector('.dlneedtext').textContent =
     'The downloader is not installed yet. It is one program, yt-dlp, fetched from its official release page (about 20 MB), and it runs beside the app. Nothing else gets installed.'
@@ -236,6 +243,19 @@ function dlQualityOptions (info) {
   add('audio', merged ? 'Sound only' : 'Sound only (m4a)')
 }
 
+// A link that cannot be read is one sentence for the person, not the tool's
+// own words. The full text goes to the log.
+function humanLinkError (raw) {
+  const t = raw.toLowerCase()
+  if (/unsupported url|is not a valid url/.test(t)) return 'That link is not something this can download.'
+  if (/unable to download webpage|failed to resolve|name or service not known|transport|connection|timed out|network/.test(t)) {
+    return 'Could not reach that link. Check the address and try again.'
+  }
+  if (/private|sign in|login|members/.test(t)) return 'That link needs a sign-in, so it cannot be fetched here.'
+  if (/not available|removed|deleted/.test(t)) return 'That link no longer points at a file.'
+  return 'That link could not be read. Check the address and try again.'
+}
+
 async function dlCheck () {
   const url = $('dlUrl').value.trim()
   if (!url) return
@@ -256,12 +276,16 @@ async function dlCheck () {
       info.merged ? '' : 'saved as one file, sound inside it'
     ].filter(Boolean).join(' · ')
     dlQualityOptions(info)
+    $('dlWhere').hidden = true
     renderDlJobs()
   } catch (e) {
+    const raw = String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+    console.log('[downloads] ' + raw)
     $('dlInfo').hidden = true
     dlState.info = null
     renderDlJobs()
-    $('dlWhere').textContent = String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+    $('dlWhere').textContent = humanLinkError(raw)
+    $('dlWhere').hidden = false
   } finally {
     $('dlCheck').disabled = false
     $('dlCheck').textContent = 'Check'
@@ -278,7 +302,9 @@ async function dlGo () {
     dlState.jobs.unshift({ id: r.id, title: opts.title, quality, percent: 0, state: 'running', file: '' })
     renderDlJobs()
   } catch (e) {
-    $('dlWhere').textContent = String(e.message || e)
+    console.log('[downloads] ' + String(e.message || e))
+    $('dlWhere').textContent = humanLinkError(String(e.message || e))
+    $('dlWhere').hidden = false
   } finally {
     $('dlGo').disabled = false
   }
@@ -308,7 +334,7 @@ function renderDlJobs () {
     d.querySelector('.t').textContent = j.title
     const pct = Math.round(j.percent || 0)
     d.querySelector('.m').textContent = j.state === 'done'
-      ? 'saved' + (j.file ? ' · ' + j.file.split(/[\\/]/).pop() : '')
+      ? (j.already ? 'already saved' : 'saved') + (j.file ? ' · ' + j.file.split(/[\\/]/).pop() : '')
       : j.state === 'error' ? 'stopped' : j.state === 'canceled' ? 'canceled' : pct + '%'
     const bar = document.createElement('div')
     bar.className = 'rowbar'
@@ -338,7 +364,10 @@ function dlEvent (ev) {
   if (!j) return
   if (ev.type === 'progress') { j.percent = ev.percent; j.state = 'running' }
   if (ev.type === 'file') j.file = ev.file
-  if (ev.type === 'done') { j.state = 'done'; j.percent = 100; j.file = ev.file || j.file }
+  if (ev.type === 'done') {
+    j.state = 'done'; j.percent = 100; j.file = ev.file || j.file
+    if (ev.already) j.already = true
+  }
   if (ev.type === 'error') j.state = 'error'
   renderDlJobs()
 }
@@ -457,6 +486,9 @@ async function renderChapter () {
     img.setAttribute('src', 'data:' + mime + ';base64,' + btoa(bin))
   }
   const body = doc.body ? doc.body.innerHTML : html
+  $('docFrame').classList.remove('turn')
+  void $('docFrame').offsetWidth
+  $('docFrame').classList.add('turn')
   $('docFrame').srcdoc = '<!doctype html><meta charset="utf-8"><style>' +
     'html,body{margin:0;background:#12110F;color:#F4F1EA;font:16px/1.75 Georgia,serif}' +
     'body{padding:28px 34px;max-width:46em;margin:0 auto}' +
@@ -583,9 +615,12 @@ function tick () {
   $('volmute').textContent = state.mute || state.volume === 0 ? '⊘' : '◍'
   $('speedbtn').textContent = state.speed.toFixed(2).replace(/0$/, '') + '×'
   $('speedbtn').classList.toggle('on', state.speed !== 1)
-  const sub = state.tracks.find((t) => t.type === 'sub' && t.id === state.sid)
-  $('subbtn').classList.toggle('on', !!sub)
-  $('subbtn').textContent = sub ? 'SUB ' + (sub.lang ? sub.lang.toUpperCase() : 'ON') : 'SUB'
+  // mpv reports a subtitle track id that need not match the scanned track, so
+  // the chip follows the selected id itself, not a lookup that can miss.
+  const subOn = state.sid !== null && state.sid !== undefined
+  const sub = subOn ? (state.tracks.find((t) => t.type === 'sub' && t.id === state.sid) || {}) : null
+  $('subbtn').classList.toggle('on', subOn)
+  $('subbtn').textContent = subOn ? 'SUB ' + (sub.lang ? sub.lang.toUpperCase() : 'ON') : 'SUB OFF'
   $('audbtn').textContent = 'AUD ' + (state.tracks.filter((t) => t.type === 'audio').length || 1)
 }
 

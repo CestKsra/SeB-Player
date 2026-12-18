@@ -145,11 +145,14 @@ const demoUrlArg = (() => {
 })()
 
 function createUi () {
+  // Proof runs only: a phone-sized window, so the narrow layout can be shot.
+  const winW = Number(process.env.SEB_WIN_W || 0)
+  const winH = Number(process.env.SEB_WIN_H || 0)
   uiWin = new BrowserWindow({
-    width: 1280,
-    height: 800,
-    minWidth: 900,
-    minHeight: 620,
+    width: winW || 1280,
+    height: winH || 800,
+    minWidth: winW ? 300 : 900,
+    minHeight: winH ? 400 : 620,
     backgroundColor: '#0D0D0F',
     title: 'SeB',
     webPreferences: {

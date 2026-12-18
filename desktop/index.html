@@ -36,7 +36,7 @@
         <option value="size">Size</option>
       </select>
       <button id="pickfolder" class="ghost" hidden>Choose folder</button>
-      <button id="picklib" class="ghost">Open file…</button>
+      <button id="picklib" class="ghost">Open file</button>
     </div>
     <div class="linkrow">
       <input id="linkurl" class="field grow" type="url" placeholder="Paste a video link (https://…)">
@@ -117,6 +117,8 @@
       </div>
       <div class="grow"></div>
     </div>
+    <!-- RTL order on purpose: earlier is on the right, later on the left, so
+         Previous sits right and Next sits left, the way the rest of the app reads. -->
     <div id="bookBar" class="bookbar" hidden>
       <button id="bookPrev" class="ghost">‹ Previous</button>
       <span id="bookPos" class="note"></span>
@@ -130,7 +132,6 @@
     <div class="libhead">
       <div class="dochead">
         <div class="section" id="dlHead">DOWNLOADS</div>
-        <span id="dlWhere" class="docchip"></span>
       </div>
       <div class="grow"></div>
       <button id="dlReveal" class="ghost">Open folder</button>
@@ -141,6 +142,7 @@
       <button id="dlCheck" class="ghost">Check</button>
     </div>
     <div id="dlDest" class="note dlpath"></div>
+    <div id="dlWhere" class="dlerr" hidden></div>
     <div id="dlNeed" class="dlneed" hidden>
       <div class="dlneedtext"></div>
       <button id="dlInstall" class="ghost">Get the downloader</button>

@@ -144,7 +144,7 @@ function start (app, job, onEvent) {
   fs.mkdirSync(dir, { recursive: true })
   const args = [
     '--no-playlist', '--newline', '--no-warnings', '--no-call-home',
-    '--no-part', '--restrict-filenames',
+    '--restrict-filenames',
     '-f', selector(job.quality, merged)
   ]
   if (merged && job.quality !== 'audio') args.push('--merge-output-format', 'mp4')
@@ -153,8 +153,18 @@ function start (app, job, onEvent) {
   const child = spawn(bin, args, { windowsHide: true })
   job.child = child
   let file = ''
+  let already = false
   const line = (raw) => {
     const l = raw.trim()
+    // A file that is already in the folder is the same good outcome, said
+    // plainly, not a failure.
+    const dup = /^\[download\]\s+(.+?)\s+has already been downloaded/.exec(l)
+    if (dup) {
+      already = true
+      file = dup[1]
+      onEvent({ type: 'file', id: job.id, file })
+      return
+    }
     const p = PROGRESS.exec(l)
     if (p) return onEvent({ type: 'progress', id: job.id, percent: Number(p[1]), size: p[2], speed: p[3] || '', eta: p[4] || '' })
     if (/^\[download\] Destination:/.test(l)) { file = l.replace(/^\[download\] Destination:\s*/, ''); onEvent({ type: 'file', id: job.id, file }) }
@@ -166,7 +176,7 @@ function start (app, job, onEvent) {
   child.on('error', (e) => onEvent({ type: 'error', id: job.id, message: e.message }))
   child.on('close', (code) => {
     job.child = null
-    if (code === 0) onEvent({ type: 'done', id: job.id, file })
+    if (code === 0 || already) onEvent({ type: 'done', id: job.id, file, already })
     else onEvent({ type: 'error', id: job.id, message: 'the download stopped (exit ' + code + ')' })
   })
   return child
