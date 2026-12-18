@@ -124,6 +124,15 @@ const demoArg = (() => {
   return a ? a.split('=')[1] : ''
 })()
 
+// --seb-web runs the UI with no Electron bridge, so platform.js builds the
+// browser implementation on top of <video>. It is how the web shell's code
+// path is exercised locally; the shipped web build is plain static files.
+const webMode = process.argv.includes('--seb-web')
+const demoUrlArg = (() => {
+  const a = process.argv.find((x) => x.startsWith('--seb-demo-url='))
+  return a ? a.split('=').slice(1).join('=') : ''
+})()
+
 function createUi () {
   uiWin = new BrowserWindow({
     width: 1280,
@@ -133,15 +142,21 @@ function createUi () {
     backgroundColor: '#0D0D0F',
     title: 'SeB',
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: webMode ? undefined : path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      additionalArguments: demoArg ? ['--seb-demo=' + demoArg] : []
+      additionalArguments: demoArg && !webMode ? ['--seb-demo=' + demoArg] : []
     }
   })
   uiWin.setMenuBarVisibility(false)
   uiWin.webContents.on('console-message', (_e, lvl, msg) => console.log('[renderer] ' + msg))
-  uiWin.loadFile(path.join(__dirname, 'index.html'))
+  if (webMode) {
+    uiWin.loadFile(path.join(__dirname, 'index.html'), {
+      search: 'demo=' + encodeURIComponent(demoArg) + '&url=' + encodeURIComponent(demoUrlArg)
+    })
+  } else {
+    uiWin.loadFile(path.join(__dirname, 'index.html'))
+  }
   uiWin.on('resize', () => { if (videoVisible && videoWin) uiWin.webContents.send('ui:relayout') })
   // The video window is a separate native window: it must follow the
   // UI window when it moves, or it stays where the screen used to be.
