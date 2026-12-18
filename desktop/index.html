@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; media-src 'self' https: blob:; img-src 'self' data: blob:">
 <title>SeB</title>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -19,6 +19,8 @@
     <div class="hello">أهلاً شهاب</div>
     <div class="section">LIBRARY</div>
     <div class="grid" id="modes"></div>
+    <div class="section" id="continueHead" hidden>CONTINUE</div>
+    <div class="list" id="continue"></div>
     <div class="section">RECENT</div>
     <div class="list" id="recent"></div>
   </section>
@@ -27,14 +29,27 @@
     <div class="libhead">
       <div class="section" id="libtitle">VIDEO</div>
       <div class="grow"></div>
+      <input id="search" class="field" type="search" placeholder="Search">
+      <select id="sort" class="field">
+        <option value="mtime">Recent</option>
+        <option value="name">Name</option>
+        <option value="size">Size</option>
+      </select>
+      <button id="pickfolder" class="ghost" hidden>Choose folder</button>
       <button id="picklib" class="ghost">Open file…</button>
     </div>
+    <div class="linkrow">
+      <input id="linkurl" class="field grow" type="url" placeholder="Paste a video link (https://…)">
+      <button id="openlink" class="ghost">Open link</button>
+      <span id="linknote" class="note" hidden></span>
+    </div>
+    <div class="section" id="libcount"></div>
     <div class="list" id="liblist"></div>
   </section>
 
   <section id="player" class="screen" hidden>
     <div id="stage">
-      <div id="picture"></div>
+      <div id="picture"><video id="webvideo" playsinline preload="metadata"></video></div>
       <div id="card" hidden>
         <div class="err-icon">!</div>
         <div class="err-title" id="errTitle">Playback stopped</div>
@@ -94,6 +109,7 @@
     </div>
   </section>
 </div>
+<script src="platform.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
