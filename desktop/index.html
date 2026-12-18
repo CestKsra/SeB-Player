@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; media-src 'self' https: blob:; img-src 'self' data: blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; media-src 'self' https: blob:; img-src 'self' data: blob:; frame-src 'self' blob: file: data:">
 <title>SeB</title>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -107,6 +107,23 @@
         <button id="fsbtn" class="icon" title="Fullscreen (F)">⛶</button>
       </div>
     </div>
+  </section>
+
+  <section id="docs" class="screen" hidden>
+    <div class="libhead">
+      <div class="dochead">
+        <div class="section" id="docTitle"></div>
+        <span id="docMeta" class="docchip"></span>
+      </div>
+      <div class="grow"></div>
+    </div>
+    <div id="bookBar" class="bookbar" hidden>
+      <button id="bookPrev" class="ghost">‹ Previous</button>
+      <span id="bookPos" class="note"></span>
+      <button id="bookNext" class="ghost">Next ›</button>
+    </div>
+    <iframe id="docFrame" hidden title="Document"></iframe>
+    <pre id="docText" class="doctext" hidden></pre>
   </section>
 
   <section id="soon" class="screen" hidden>

@@ -58,7 +58,7 @@ function bytes (n) {
 
 function show (name) {
   state.screen = name
-  for (const s of ['home', 'library', 'player', 'soon']) $(s).hidden = s !== name
+  for (const s of ['home', 'library', 'player', 'docs', 'soon']) $(s).hidden = s !== name
   $('back').hidden = name === 'home'
   $('brand').hidden = name !== 'home'
   $('title').hidden = name === 'home'
@@ -107,13 +107,27 @@ function resumeKey (it) {
   return it.file
 }
 
+function isDoc (it) {
+  return it && (it.kind === 'doc' || /\.(pdf|txt|md|markdown|rtf)$/i.test(it.name || ''))
+}
+function isBook (it) {
+  return it && (it.kind === 'book' || /\.epub$/i.test(it.name || ''))
+}
+
 function isAudio (it) {
   return it && (it.kind === 'audio' || /\.(mp3|m4a|aac|flac|wav|ogg|opus|wma|aiff)$/i.test(it.name || ''))
 }
 
+function kindMatch (it) {
+  if (state.kind === 'audio') return isAudio(it)
+  if (state.kind === 'doc') return isDoc(it)
+  if (state.kind === 'book') return isBook(it)
+  return !isAudio(it) && !isDoc(it) && !isBook(it)
+}
+
 function libraryView () {
   const q = state.query.trim().toLowerCase()
-  const items = state.items.filter((i) => (state.kind === 'audio' ? isAudio(i) : !isAudio(i)))
+  const items = state.items.filter(kindMatch)
     .filter((i) => !q || i.name.toLowerCase().includes(q))
   const sort = state.sort
   items.sort((a, b) => {
@@ -126,11 +140,13 @@ function libraryView () {
 
 function renderLibrary () {
   const items = libraryView()
+  const pool = state.items.filter(kindMatch)
   const l = $('liblist')
   l.innerHTML = ''
   $('libcount').textContent = items.length
-    ? items.length + ' of ' + state.items.length + ' files'
-    : (state.items.length ? 'Nothing matches “' + state.query + '”' : '')
+    ? (items.length === pool.length ? items.length + ' files'
+      : items.length + ' of ' + pool.length + ' files')
+    : (pool.length ? 'Nothing matches “' + state.query + '”' : '')
   if (!items.length) {
     l.innerHTML = '<div class="empty">' +
       (state.items.length ? 'No file in this folder matches that search.' :
@@ -139,18 +155,25 @@ function renderLibrary () {
     return
   }
   state.view = items
-  for (const it of items) l.appendChild(rowItem(it, () => play(it)))
+  for (const it of items) {
+    l.appendChild(rowItem(it, () => {
+      if (state.kind === 'doc') return openDoc(it)
+      if (state.kind === 'book') return openBook(it)
+      return play(it)
+    }))
+  }
 }
 
 async function openMode (m) {
-  if (m.key === 'video' || m.key === 'music') {
-    state.kind = m.key === 'music' ? 'audio' : 'video'
+  if (m.key === 'video' || m.key === 'music' || m.key === 'documents' || m.key === 'books') {
+    state.kind = m.key === 'music' ? 'audio' : (m.key === 'documents' ? 'doc' : (m.key === 'books' ? 'book' : 'video'))
     const lib = await window.seb.listLibrary()
     state.items = lib.items; state.root = lib.root
-    $('libtitle').textContent = (m.key === 'music' ? 'MUSIC — ' : 'VIDEO — ') + lib.root
+    const tag = m.key === 'music' ? 'MUSIC — ' : m.key === 'documents' ? 'DOCUMENTS — ' : m.key === 'books' ? 'BOOKS — ' : 'VIDEO — '
+    $('libtitle').textContent = tag + lib.root
     renderLibrary()
     show('library')
-    $('title').textContent = m.key === 'music' ? 'Music' : 'Video'
+    $('title').textContent = m.key === 'music' ? 'Music' : m.key === 'documents' ? 'Documents' : m.key === 'books' ? 'Books' : 'Video'
     return
   }
   if (m.key !== 'video') {
@@ -165,6 +188,173 @@ async function openMode (m) {
   renderLibrary()
   show('library')
   $('title').textContent = 'Video'
+}
+
+
+// ---------------- books (EPUB, no native module) ----------------
+
+// ZIP reading uses the platform's own inflate (DecompressionStream), so the
+// desktop and web builds share it and nothing has to be compiled.
+async function inflateRaw (u8) {
+  const stream = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
+  return new Uint8Array(await new Response(stream).arrayBuffer())
+}
+
+async function unzip (buf) {
+  const dv = new DataView(buf)
+  const u8 = new Uint8Array(buf)
+  let eocd = -1
+  for (let i = u8.length - 22; i >= 0 && i > Math.max(0, u8.length - 66000); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break }
+  }
+  if (eocd < 0) throw new Error('this file is not a zip archive')
+  const count = dv.getUint16(eocd + 10, true)
+  let off = dv.getUint32(eocd + 16, true)
+  const files = new Map()
+  for (let n = 0; n < count; n++) {
+    if (dv.getUint32(off, true) !== 0x02014b50) break
+    const method = dv.getUint16(off + 10, true)
+    const compSize = dv.getUint32(off + 20, true)
+    const nameLen = dv.getUint16(off + 28, true)
+    const extraLen = dv.getUint16(off + 30, true)
+    const commentLen = dv.getUint16(off + 32, true)
+    const localOff = dv.getUint32(off + 42, true)
+    const name = new TextDecoder().decode(u8.subarray(off + 46, off + 46 + nameLen))
+    const lnameLen = dv.getUint16(localOff + 26, true)
+    const lextraLen = dv.getUint16(localOff + 28, true)
+    const dataStart = localOff + 30 + lnameLen + lextraLen
+    files.set(name, { method, raw: u8.subarray(dataStart, dataStart + compSize) })
+    off += 46 + nameLen + extraLen + commentLen
+  }
+  return files
+}
+
+async function zipBytes (files, name) {
+  const f = files.get(name)
+  if (!f) return null
+  return f.method === 0 ? f.raw : await inflateRaw(f.raw)
+}
+async function zipText (files, name) {
+  const b = await zipBytes(files, name)
+  return b ? new TextDecoder().decode(b) : ''
+}
+
+function attrs (tag) {
+  const out = {}
+  for (const m of tag.matchAll(/([a-zA-Z:-]+)="([^"]*)"/g)) out[m[1]] = m[2]
+  return out
+}
+
+async function openBook (it) {
+  $('docTitle').textContent = it.name
+  $('docMeta').textContent = 'EPUB · ' + bytes(it.size)
+  $('docFrame').hidden = true
+  $('docText').hidden = false
+  $('docText').textContent = 'Opening…'
+  $('bookBar').hidden = false
+  show('docs')
+  $('title').textContent = it.name
+  try {
+    const buf = await (await docBlob(it)).arrayBuffer()
+    const files = await unzip(buf)
+    const container = await zipText(files, 'META-INF/container.xml')
+    const opfTag = (container.match(/<rootfile\b[^>]*full-path\s*=[^>]*>/) || [''])[0]
+    const opfPath = attrs(opfTag)['full-path'] || ''
+    if (!opfPath) throw new Error('no OPF found inside the EPUB')
+    const opf = await zipText(files, opfPath)
+    const base = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : ''
+    const manifest = {}
+    for (const m of opf.matchAll(/<item\b[^>]*>/g)) {
+      const a = attrs(m[0])
+      if (a.id && a.href) manifest[a.id] = { href: a.href, type: a['media-type'] || '' }
+    }
+    const spine = [...opf.matchAll(/<itemref\b[^>]*>/g)].map((m) => attrs(m[0]).idref).filter(Boolean)
+    const chapters = spine.map((id) => manifest[id]).filter((c) => c && /xhtml|html/.test(c.type || 'xhtml'))
+    if (!chapters.length) throw new Error('this EPUB has no readable chapters')
+    const title = (opf.match(/<dc:title[^>]*>([^<]*)</) || [])[1] || it.name
+    state.book = { files, base, chapters, i: 0, title }
+    $('docText').hidden = true
+    $('docFrame').hidden = false
+    await renderChapter()
+  } catch (e) {
+    $('bookBar').hidden = true
+    $('docFrame').hidden = true
+    $('docText').hidden = false
+    $('docText').textContent = 'Could not open this book: ' + e.message
+  }
+}
+
+async function renderChapter () {
+  const b = state.book
+  if (!b) return
+  const ch = b.chapters[b.i]
+  const html = await zipText(b.files, b.base + ch.href)
+  const doc = new DOMParser().parseFromString(html, 'application/xhtml+xml')
+  doc.querySelectorAll('script, style, link').forEach((n) => n.remove())
+  // Inline images as data URLs so the sandboxed frame needs no file access.
+  for (const img of doc.querySelectorAll('img[src]')) {
+    const rel = img.getAttribute('src')
+    if (/^data:|^https?:/i.test(rel)) continue
+    const path = new URL(rel, 'file:///' + b.base + ch.href).pathname.slice(1)
+    const bytes = await zipBytes(b.files, decodeURIComponent(path))
+    if (!bytes) { img.remove(); continue }
+    let bin = ''
+    for (const x of bytes) bin += String.fromCharCode(x)
+    const ext = (rel.split('.').pop() || 'png').toLowerCase()
+    const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'svg' ? 'image/svg+xml' : 'image/' + ext
+    img.setAttribute('src', 'data:' + mime + ';base64,' + btoa(bin))
+  }
+  const body = doc.body ? doc.body.innerHTML : html
+  $('docFrame').srcdoc = '<!doctype html><meta charset="utf-8"><style>' +
+    'html,body{margin:0;background:#12110F;color:#F4F1EA;font:16px/1.75 Georgia,serif}' +
+    'body{padding:28px 34px;max-width:46em;margin:0 auto}' +
+    'h1,h2,h3{font-family:Inter,system-ui,sans-serif;line-height:1.25}' +
+    'img{max-width:100%;height:auto}a{color:#D9A441}' +
+    '</style>' + body
+  $('bookPos').textContent = (b.i + 1) + ' / ' + b.chapters.length + ' · ' + b.title
+  $('bookPrev').disabled = b.i === 0
+  $('bookNext').disabled = b.i >= b.chapters.length - 1
+}
+
+// ---------------- documents ----------------
+
+
+async function docBlob (it) {
+  if (it.file instanceof Blob) return it.file // browser: the picked File
+  const r = await window.seb.docBytes(it.file) // desktop: main reads it
+  if (!r || !r.ok) throw new Error(r ? r.error : 'read failed')
+  const bin = atob(r.base64)
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return new Blob([bytes])
+}
+
+async function openDoc (it) {
+  $('docTitle').textContent = it.name
+  $('docMeta').textContent = (/\.[a-z0-9]+$/i.exec(it.name) || ['.file'])[0].slice(1).toUpperCase() + ' · ' + bytes(it.size)
+  $('docFrame').hidden = true
+  $('docText').hidden = true
+  $('bookBar').hidden = true
+  show('docs')
+  $('title').textContent = it.name
+  try {
+    const blob = await docBlob(it)
+    if (/\.(txt|md|markdown)$/i.test(it.name)) {
+      $('docText').textContent = await blob.text()
+      $('docText').hidden = false
+    } else if (/\.pdf$/i.test(it.name)) {
+      if (state.docUrl) URL.revokeObjectURL(state.docUrl)
+      state.docUrl = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }))
+      $('docFrame').src = state.docUrl
+      $('docFrame').hidden = false
+    } else {
+      $('docText').textContent = 'This build opens PDF, TXT and Markdown. ' + it.name + ' is not one of them yet.'
+      $('docText').hidden = false
+    }
+  } catch (e) {
+    $('docText').textContent = 'Could not open ' + it.name + ': ' + e.message
+    $('docText').hidden = false
+  }
 }
 
 // ---------------- player ----------------
@@ -205,6 +395,8 @@ async function play (it) {
   $('nowplaying').hidden = !audio
   $('prev').hidden = !audio
   $('next').hidden = !audio
+  $('subbtn').hidden = audio
+  $('audbtn').hidden = audio
   $('npTitle').textContent = it.name
   $('npMeta').textContent = audio ? 'audio · ' + bytes(it.size) : ''
   if (window.seb.setVideoVisible) window.seb.setVideoVisible(!audio)
@@ -511,6 +703,10 @@ $('audbtn').onclick = () => { $('audmenu').hidden ? openAudioMenu() : closeMenus
 $('keysbtn').onclick = () => toggleKeys()
 $('fsbtn').onclick = () => window.seb.setFullscreen()
 $('toastX').onclick = () => hideToast()
+$('bookPrev').onclick = () => { if (state.book && state.book.i > 0) { state.book.i--; renderChapter() } }
+$('bookNext').onclick = () => {
+  if (state.book && state.book.i < state.book.chapters.length - 1) { state.book.i++; renderChapter() }
+}
 $('errRetry').onclick = () => { if (state.current) play(state.current) }
 $('errBack').onclick = () => { show('library'); $('title').textContent = 'Video' }
 $('soonBack').onclick = () => { show('home'); $('title').textContent = '' }
@@ -657,6 +853,22 @@ async function demoRun () {
     await play(it)
     await sleep(2500)
     console.log('DEMO: error card ready')
+  } else if (d === 'bookplay') {
+    await openMode(MODES[2])
+    await sleep(300)
+    const book = (state.view || []).find((x) => /\.epub$/i.test(x.name))
+    if (!book) return console.log('DEMO: no epub')
+    await openBook(book)
+    await sleep(1500)
+    console.log('DEMO: bookplay ready chapters=' + (state.book ? state.book.chapters.length : 0))
+  } else if (d === 'docplay') {
+    await openMode(MODES[3])
+    await sleep(300)
+    const pdf = (state.view || []).find((x) => /\.pdf$/i.test(x.name))
+    if (!pdf) return console.log('DEMO: no pdf')
+    await openDoc(pdf)
+    await sleep(1500)
+    console.log('DEMO: docplay ready')
   } else if (d === 'musicplay') {
     await openMode(MODES[1])
     await sleep(400)

@@ -6,6 +6,8 @@ const Mpv = require('./mpv')
 
 const VIDEO_EXT = ['.mp4', '.mkv', '.webm', '.avi', '.mov', '.m4v', '.ts', '.m2ts', '.flv']
 const SUB_EXT = ['.srt', '.ass', '.ssa', '.vtt', '.sub']
+const DOC_EXT = ['.pdf', '.txt', '.md', '.markdown', '.rtf']
+const BOOK_EXT = ['.epub']
 const AUDIO_EXT = ['.mp3', '.m4a', '.aac', '.flac', '.wav', '.ogg', '.opus', '.wma', '.aiff']
 let uiWin = null
 let videoWin = null
@@ -41,7 +43,11 @@ function scan (dir, depth) {
     if (e.isDirectory() && depth > 0) out.push(...scan(full, depth - 1))
     else if (e.isFile()) {
       const ext = path.extname(e.name).toLowerCase()
-      const kind = VIDEO_EXT.includes(ext) ? 'video' : (AUDIO_EXT.includes(ext) ? 'audio' : '')
+      let kind = ''
+      if (VIDEO_EXT.includes(ext)) kind = 'video'
+      else if (AUDIO_EXT.includes(ext)) kind = 'audio'
+      else if (DOC_EXT.includes(ext)) kind = 'doc'
+      else if (BOOK_EXT.includes(ext)) kind = 'book'
       if (!kind) continue
       let size = 0, mtime = 0
       try { const st = fs.statSync(full); size = st.size; mtime = st.mtimeMs } catch (_) {}
@@ -217,6 +223,13 @@ ipcMain.handle('video:open', (_e, file) => {
 
 // Music and other audio-only playback reuse the mpv instance but do not
 // want the video window on top of the UI.
+// Documents: hand the bytes to the renderer so the same Blob + iframe path
+// works in both shells (the browser's own PDF viewer draws it).
+ipcMain.handle('doc:bytes', (_e, file) => {
+  try { return { ok: true, base64: fs.readFileSync(file).toString('base64') } }
+  catch (e) { return { ok: false, error: e.message } }
+})
+
 ipcMain.handle('video:visible', (_e, on) => {
   if (!videoWin) return false
   if (on) { videoWin.showInactive(); videoVisible = true } else { videoWin.hide(); videoVisible = false }

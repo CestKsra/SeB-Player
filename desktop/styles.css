@@ -192,3 +192,23 @@ select.field{appearance:none;padding-right:10px}
 .row-spacer{flex:1 1 auto}
 #picture{position:relative}
 #libcount{direction:ltr;text-align:right}
+
+/* ---------- stage 6: documents ---------- */
+#docs{display:flex;flex-direction:column;padding:0}
+#docFrame{flex:1;border:0;margin:0 18px 18px;border-radius:10px;background:#fff;min-height:0}
+.doctext{
+  flex:1;overflow:auto;margin:0 18px 18px;padding:18px 20px;background:var(--card);
+  border:1px solid var(--line);border-radius:10px;color:var(--text);font-size:14px;
+  line-height:1.7;white-space:pre-wrap;direction:ltr;text-align:left;font-family:ui-monospace,Menlo,monospace
+}
+
+.bookbar{display:flex;align-items:center;gap:12px;padding:0 18px 10px}
+.bookbar #bookPos{flex:1;text-align:center;direction:ltr}
+#docs .libhead{padding:0 18px;margin:0 0 10px}
+.dochead{display:flex;align-items:center;gap:10px;min-width:0;flex:0 1 auto;overflow:hidden}
+.dochead .section{margin:0;min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#docMeta{
+  direction:ltr;unicode-bidi:isolate;flex:0 0 auto;font-size:11px;letter-spacing:.4px;
+  color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 9px;
+  white-space:nowrap;font-variant-numeric:tabular-nums
+}
