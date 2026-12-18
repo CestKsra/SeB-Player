@@ -1,0 +1,21 @@
+# Android / Gradle
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+captures/
+
+# Signing — NEVER commit keys
+*.keystore
+*.jks
+keystore.properties
+
+# Personal / local data
+*.apk
+*.aab
+backup*.json
+seb-backup*.json
+*.hprof
