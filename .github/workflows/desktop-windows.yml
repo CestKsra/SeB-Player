@@ -6,7 +6,11 @@ on:
     paths:
       - 'desktop/**'
       - '.github/workflows/desktop-windows.yml'
+    tags: [ 'v*' ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   windows:
@@ -44,6 +48,45 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Version
+        id: ver
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: npm ci
+
+      # No mpv is bundled on Linux: the app uses the system player. The release
+      # notes say so, so nobody is surprised after unzipping.
+      - name: Build Linux app
+        run: npx electron-builder --linux dir --publish never
+
+      - name: Zip the Linux build
+        run: |
+          cd dist
+          zip -qr "SeB-${VERSION}-linux-x64.zip" linux-unpacked
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SeB-linux-x64-${{ steps.ver.outputs.version }}
+          path: desktop/dist/SeB-*-linux-x64.zip
+          if-no-files-found: error
+          retention-days: 30
+
   web:
     runs-on: ubuntu-latest
     defaults:
@@ -69,10 +112,46 @@ jobs:
           cp index.html app.js platform.js styles.css dist-web/
           printf '%s\n' "$(node -p "require('./package.json').version")" > dist-web/version.txt
 
+      - name: Zip the web build
+        run: |
+          cd dist-web
+          zip -qr "SeB-web-${VERSION}.zip" .
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: SeB-web-${{ steps.ver.outputs.version }}
-          path: desktop/dist-web/**
+          path: |
+            desktop/dist-web/**
+            desktop/dist-web/SeB-web-*.zip
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    needs: [windows, linux, web]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Collect the files
+        run: |
+          find artifacts -type f -name '*.zip' -exec cp {} . \;
+          ls -la *.zip
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: '*.zip'
+          body: |
+            SeB Player ${{ github.ref_name }}
+
+            - `SeB-*-win64.zip` - Windows x64 desktop app. Unzip and run SeB.exe. Ships its own mpv, so it plays HEVC and switches audio tracks.
+            - `SeB-linux-x64.zip` - Linux x64 desktop app. Unzip and run the `seb-desktop` binary. Does not bundle mpv: install mpv from your distribution first.
+            - `SeB-web-*.zip` - the static web build. Open `index.html` from any static host.
+
+            Known limits in the web build: HEVC files do not play, audio track switching is not available, and downloads need the desktop app. The web player says so on screen instead of hiding the controls.
