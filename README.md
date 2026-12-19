@@ -66,20 +66,31 @@ player says so on screen instead of hiding the controls.
 
 ### Android
 
-Android is still in its private trial. The APK is **not attached to
-the v0.9.30 Desktop/Web release**; trial builds are delivered through
-the in-app updater so updates install over the previous version with
-small delta patches. You never need to uninstall first.
+Android **3.15 (code185)** is in its private trial. The APKs are
+attached to the
+[**android-v3.15-code185 release**](https://github.com/CestKsra/SeB-Player/releases/tag/android-v3.15-code185)
+in this private repository, so the links below need repository access
+until the public release. Updates after that arrive through the in-app
+updater as small delta patches and install over the previous version.
+You never need to uninstall first.
 
-| Build | Who it is for | Size |
-|---|---|---:|
-| `arm64-v8a` | Most modern 64-bit phones — **start here** | ~80 MB |
-| `armeabi-v7a` | Older 32-bit phones | ~68 MB |
-| `universal` | Both ABIs in one file, if you are not sure | ~129 MB |
+| Build | Download | Who it is for | Size |
+|---|---|---|---:|
+| `arm64-v8a` | [**SeBPlayer-v3.15-code185-arm64-v8a.apk**](https://github.com/CestKsra/SeB-Player/releases/download/android-v3.15-code185/SeBPlayer-v3.15-code185-arm64-v8a.apk) | Most modern 64-bit phones — **start here** | 80.1 MiB |
+| `armeabi-v7a` | [**SeBPlayer-v3.15-code185-armeabi-v7a.apk**](https://github.com/CestKsra/SeB-Player/releases/download/android-v3.15-code185/SeBPlayer-v3.15-code185-armeabi-v7a.apk) | Older 32-bit phones | 68.5 MiB |
+| `universal` | [**SeBPlayer-v3.15-code185-universal.apk**](https://github.com/CestKsra/SeB-Player/releases/download/android-v3.15-code185/SeBPlayer-v3.15-code185-universal.apk) | Both ABIs in one file, if you are not sure | 129.1 MiB |
+
+SHA-256 checksums for the code185 APKs:
+
+```text
+3524d829627fe5eee63d18eb13937e89b812a11f7a42221730b985e9ca4120b4  SeBPlayer-v3.15-code185-arm64-v8a.apk
+c81b79f112a84d28b388a9bf0bca1a690a912ed1766ac8401fa878a8cdb027fb  SeBPlayer-v3.15-code185-armeabi-v7a.apk
+e13f43e350faa9017e625d94f9dfdfdf54382d7f6e62e6bc1615b07570cfcfdc  SeBPlayer-v3.15-code185-universal.apk
+```
 
 Only install Android builds supplied by the maintainer or, after the
 public release, from this repository's releases. Verify the SHA-256
-checksum supplied with the build before installing.
+checksum above before installing.
 
 ## Screenshots
 
