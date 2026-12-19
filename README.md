@@ -33,7 +33,7 @@ It is designed first for real, modest hardware: fast library scans,
 hardware decoding when available, and a software-decoder fallback when
 a weak chip cannot handle a format such as HEVC Main10.
 
-> **Current versions:** Android 3.20 (code190) · Desktop/Web 0.9.42 ·
+> **Current versions:** Android 3.22 (code192) · Desktop/Web 0.9.42 ·
 > English UI · Arabic + English subtitles
 >
 > Web version (live): **https://seb-player-web.ksracave.workers.dev**
@@ -45,9 +45,9 @@ All current downloads are served from **Cloudflare** — no Vercel:
 
 | Build | Download (Cloudflare) | Who it is for | Size |
 |---|---|---|---:|
-| Android `arm64-v8a` 3.20 (code190) | [**SeBPlayer-v3.20-code190-arm64-v8a.apk**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-v3.20-code190-arm64-v8a.apk) | Most modern 64-bit phones — **start here** | 80.4 MiB |
-| Android `armeabi-v7a` 3.20 (code190) | [**SeBPlayer-v3.20-code190-armeabi-v7a.apk**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-v3.20-code190-armeabi-v7a.apk) | Older 32-bit phones | 68.7 MiB |
-| Android patch 189 → 190 | [**SeBPlayer-patch-189-190.vcdiff**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-patch-189-190.vcdiff) | Small delta update used by the in-app updater | 12.7 MiB |
+| Android `arm64-v8a` 3.22 (code192) | [**SeBPlayer-v3.22-code192-arm64-v8a.apk**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-v3.22-code192-arm64-v8a.apk) | Most modern 64-bit phones — **start here** | 80.4 MiB |
+| Android `armeabi-v7a` 3.22 (code192) | [**SeBPlayer-v3.22-code192-armeabi-v7a.apk**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-v3.22-code192-armeabi-v7a.apk) | Older 32-bit phones | 68.7 MiB |
+| Android patch 190 → 192 | [**SeBPlayer-patch-190-192.vcdiff**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-patch-190-192.vcdiff) | Small delta update used by the in-app updater | 13.0 MiB |
 | Web 0.9.42 source | [**SeB-Web-0.9.42-src.zip**](https://seb-downloads.ksracave.workers.dev/SeB-Web-0.9.42-src.zip) | Web/PWA build (also live at the link above) | 2.6 MiB |
 | Desktop 0.9.42 source | [**SeB-Desktop-0.9.42-src.zip**](https://seb-downloads.ksracave.workers.dev/SeB-Desktop-0.9.42-src.zip) | Windows + Linux (Electron) | 2.6 MiB |
 
@@ -62,9 +62,9 @@ on the [GitHub releases page](https://github.com/CestKsra/SeB-Player/releases/ta
 SHA-256 checksums:
 
 ```text
-a08e95b85dee1dc27cf94c988b37d2e0363b7b5b1b49b072788a66894955155a  SeBPlayer-v3.20-code190-arm64-v8a.apk
-9ce13cb279b851fa4bb9f8c084983acbc87fe180633ac929c9d6c591aea8d51a  SeBPlayer-v3.20-code190-armeabi-v7a.apk
-602696a5617884e70e46cf5c021904bb1d1f10f8b4605e59552381c68c43b635  SeBPlayer-patch-189-190.vcdiff
+6eb1484be1bdc6364f449ce149ec982657d716fb6c0a9d137d9140ceda2322e2  SeBPlayer-v3.22-code192-arm64-v8a.apk
+6b277ca323188a0649f90b7e40f1f1708f705fd257157c346a6631bd57736dec  SeBPlayer-v3.22-code192-armeabi-v7a.apk
+0638ec91bf1df110fb13f5bad53075758768286033b6744846fe51eb06f0a4b5  SeBPlayer-patch-190-192.vcdiff
 3aa9adade1cbc84d5349acaffaff178dd4b637d7256bfc89883a94a92650b4f5  SeB-Web-0.9.42-src.zip
 abcae8250a40e44df1233d07b8b3eae89ba7f5eb96793253d0a45513f8f7f37e  SeB-Desktop-0.9.42-src.zip
 ```
