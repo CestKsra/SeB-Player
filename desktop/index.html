@@ -95,6 +95,15 @@
         <button class="chip" data-v="off">Off</button>
       </div>
     </div>
+    <div class="section">PROFILES</div>
+    <div id="profList"></div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Add a profile</div>
+        <div class="setmeta">Each profile keeps its own name, theme and settings</div>
+      </div>
+      <button id="profAdd" class="ghost">Add profile</button>
+    </div>
     <div class="section">INTRO</div>
     <div class="setrow">
       <div class="setlabel">
@@ -432,6 +441,19 @@
         <button class="primary" id="introGo">Enter</button>
       </div>
       <div class="intro-foot">Click anywhere or press Enter. Replay this from Settings.</div>
+    </div>
+  </div>
+
+  <div id="pinDlg" hidden>
+    <div class="pin-card">
+      <div class="pin-title" id="pinTitle">Enter the PIN</div>
+      <div class="pin-sub" id="pinSub">This profile is locked.</div>
+      <input id="pinInput" type="password" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="PIN">
+      <div class="pin-err" id="pinErr"></div>
+      <div class="pin-actions">
+        <button class="ghost" id="pinCancel">Cancel</button>
+        <button class="primary" id="pinOk">Unlock</button>
+      </div>
     </div>
   </div>
 

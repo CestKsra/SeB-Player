@@ -140,6 +140,149 @@ function saveProfile () {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(state.profile)) } catch (_) {}
 }
 
+// ---------------- profiles ----------------
+// Every profile keeps its own copy of the settings above. A profile can carry a
+// PIN; the PIN itself is never stored, only a SHA-256 of it salted with the id.
+const PROFILES_KEY = 'seb.profiles.v1'
+const ACTIVE_PROFILE_KEY = 'seb.profiles.active'
+let pinPending = null
+
+function loadProfileList () {
+  let list = []
+  try { list = JSON.parse(localStorage.getItem(PROFILES_KEY) || '[]') || [] } catch (_) { list = [] }
+  if (!Array.isArray(list) || !list.length) {
+    list = [{ id: 'p1', name: state.profile.name || 'Me', pin: '', profile: Object.assign({}, state.profile) }]
+    try { localStorage.setItem(ACTIVE_PROFILE_KEY, 'p1') } catch (_) {}
+  }
+  state.profiles = list
+  let active = ''
+  try { active = localStorage.getItem(ACTIVE_PROFILE_KEY) || '' } catch (_) {}
+  state.activeProfile = list.some((p) => p.id === active) ? active : list[0].id
+  return list
+}
+function saveProfileList () { try { localStorage.setItem(PROFILES_KEY, JSON.stringify(state.profiles || [])) } catch (_) {} }
+function stashActiveProfile () {
+  const e = (state.profiles || []).find((p) => p.id === state.activeProfile)
+  if (e) { e.profile = Object.assign({}, state.profile); if (state.profile.name) e.name = state.profile.name }
+  saveProfileList()
+}
+async function hashPin (pin, id) {
+  const bytes = new TextEncoder().encode('seb:' + id + ':' + pin)
+  const d = await crypto.subtle.digest('SHA-256', bytes)
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+function paintProfiles () {
+  const host = $('profList')
+  if (!host) return
+  host.innerHTML = ''
+  const list = state.profiles || []
+  for (const pr of list) {
+    const on = pr.id === state.activeProfile
+    const row = document.createElement('div')
+    row.className = 'prof-row' + (on ? ' on' : '')
+    const badge = document.createElement('div')
+    badge.className = 'prof-badge'
+    badge.textContent = (String(pr.name || 'P').trim().slice(0, 1) || 'P').toUpperCase()
+    const mid = document.createElement('div')
+    const nm = document.createElement('div'); nm.className = 'prof-name'; nm.textContent = pr.name || 'Profile'
+    const mt = document.createElement('div'); mt.className = 'prof-meta'
+    mt.textContent = (on ? 'In use' : 'Ready') + ' · ' + (pr.pin ? 'PIN set' : 'no PIN')
+    mid.append(nm, mt)
+    const acts = document.createElement('div'); acts.className = 'prof-acts'
+    if (!on) {
+      const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'Switch'
+      b.onclick = () => switchProfile(pr.id)
+      acts.appendChild(b)
+    }
+    const pb = document.createElement('button'); pb.className = 'ghost'
+    pb.textContent = pr.pin ? 'Change PIN' : 'Set PIN'
+    pb.onclick = () => askPin(pr.id, 'set')
+    acts.appendChild(pb)
+    if (list.length > 1) {
+      const db = document.createElement('button'); db.className = 'ghost'; db.textContent = 'Delete'
+      db.onclick = () => deleteProfile(pr.id)
+      acts.appendChild(db)
+    }
+    row.append(badge, mid, acts)
+    host.appendChild(row)
+  }
+}
+function applyProfileById (id) {
+  stashActiveProfile()
+  state.activeProfile = id
+  try { localStorage.setItem(ACTIVE_PROFILE_KEY, id) } catch (_) {}
+  const e = (state.profiles || []).find((p) => p.id === id)
+  state.profile = Object.assign({}, PROFILE_DEFAULTS, (e && e.profile) || {})
+  saveProfile()
+  applyProfile()
+  paintSettings()
+  paintProfiles()
+}
+function switchProfile (id) {
+  const e = (state.profiles || []).find((p) => p.id === id)
+  if (!e) return
+  if (e.pin) { askPin(id, 'unlock'); return }
+  applyProfileById(id)
+  toast('Profile: ' + (e.name || 'Profile'))
+}
+function deleteProfile (id) {
+  const list = state.profiles || []
+  if (list.length < 2) return
+  const gone = list.find((p) => p.id === id)
+  state.profiles = list.filter((p) => p.id !== id)
+  if (state.activeProfile === id) applyProfileById(state.profiles[0].id)
+  else { saveProfileList(); paintProfiles() }
+  toast('Removed ' + ((gone && gone.name) || 'profile'))
+}
+function askPin (id, mode) {
+  const e = (state.profiles || []).find((p) => p.id === id)
+  if (!e) return
+  pinPending = { id, mode }
+  $('pinTitle').textContent = mode === 'set' ? (e.pin ? 'Change the PIN' : 'Set a PIN') : 'Enter the PIN'
+  $('pinSub').textContent = mode === 'set'
+    ? 'Four to eight digits for ' + (e.name || 'this profile') + '. It is stored only as a hash.'
+    : (e.name || 'This profile') + ' is locked.'
+  $('pinOk').textContent = mode === 'set' ? 'Save' : 'Unlock'
+  $('pinErr').textContent = ''
+  $('pinInput').value = ''
+  $('pinDlg').hidden = false
+  setTimeout(() => $('pinInput').focus(), 30)
+}
+async function pinSubmit () {
+  if (!pinPending) return
+  const pin = $('pinInput').value.trim()
+  const e = (state.profiles || []).find((p) => p.id === pinPending.id)
+  if (!e) return
+  if (pinPending.mode === 'set') {
+    if (!/^\d{4,8}$/.test(pin)) { $('pinErr').textContent = 'Use four to eight digits.'; return }
+    e.pin = await hashPin(pin, e.id)
+    saveProfileList()
+    $('pinDlg').hidden = true
+    paintProfiles()
+    toast('PIN saved for ' + (e.name || 'this profile'))
+    pinPending = null
+    return
+  }
+  const h = await hashPin(pin, e.id)
+  if (h !== e.pin) { $('pinErr').textContent = 'That PIN does not match.'; $('pinInput').value = ''; return }
+  const id = e.id
+  $('pinDlg').hidden = true
+  pinPending = null
+  applyProfileById(id)
+  toast('Profile: ' + (e.name || 'Profile'))
+}
+$('pinOk').onclick = pinSubmit
+$('pinCancel').onclick = () => { $('pinDlg').hidden = true; pinPending = null }
+$('pinInput').onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); pinSubmit() } }
+$('profAdd').onclick = () => {
+  const n = (state.profiles || []).length + 1
+  const id = 'p' + Date.now().toString(36)
+  state.profiles.push({ id, name: 'Profile ' + n, pin: '', profile: Object.assign({}, PROFILE_DEFAULTS) })
+  saveProfileList()
+  paintProfiles()
+  toast('Added Profile ' + n)
+}
+
 // One line, one direction: an Arabic name reads right to left, a Latin name
 // turns the whole greeting around instead of mixing both inside one sentence.
 function applyProfile () {
@@ -302,6 +445,7 @@ async function paintDiagnostics () {
 
 function paintSettings () {
   const p = state.profile
+  paintProfiles()
   $('setName').value = p.name
   paintChips('setTheme', p.theme)
   paintChips('setAccent', p.accent)
@@ -2110,6 +2254,28 @@ async function demoRun () {
     console.log('VERIFY done ' + kind)
     return
   }
+  if (d === 'profiles') {
+    // A real second profile with a real PIN: set it, get refused with the wrong
+    // one, then get in with the right one.
+    $('profAdd').click(); await sleep(300)
+    const second = state.profiles[state.profiles.length - 1]
+    askPin(second.id, 'set'); await sleep(200)
+    $('pinInput').value = '2468'; await pinSubmit(); await sleep(400)
+    const hashed = (second.pin || '').length === 64
+    const plain = JSON.stringify(state.profiles).includes('2468')
+    switchProfile(second.id); await sleep(250)
+    const gate = !$('pinDlg').hidden
+    $('pinInput').value = '1111'; await pinSubmit(); await sleep(350)
+    const refused = state.activeProfile !== second.id
+    $('pinInput').value = '2468'; await pinSubmit(); await sleep(350)
+    const entered = state.activeProfile === second.id
+    console.log('PROFILES hashed=' + hashed + ' plaintext_stored=' + plain + ' gate_shown=' + gate + ' wrong_refused=' + refused + ' right_entered=' + entered + ' profiles=' + state.profiles.length)
+    show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(300)
+    const row = document.querySelector('.prof-row')
+    if (row) row.scrollIntoView({ block: 'center' })
+    await sleep(1200)
+    return
+  }
   if (d === 'intro' || d === 'introstill') {
     if (d === 'introstill') { state.profile.motion = false; applyProfile() }
     openIntro()
@@ -2304,6 +2470,7 @@ async function boot () {
   window.addEventListener('offline', () => toast('You are offline. Files you already have keep playing; downloads and sync wait for the network.'))
   window.addEventListener('online', () => toast('Back online.'))
   state.profile = loadProfile()
+  loadProfileList()
   state.sync = loadSync()
   applyProfile()
   applySubStyle()

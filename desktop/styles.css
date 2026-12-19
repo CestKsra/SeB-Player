@@ -609,3 +609,27 @@ body.dropping::after{
   #bar #setbtn{margin-inline-start:auto;margin-inline-end:0}
   #bar #title{font-size:13px;letter-spacing:.2px;color:var(--text)}
 }
+
+/* Profiles: a row per profile, and one PIN sheet for the lock. */
+#profList{direction:ltr}
+.prof-row{direction:ltr;text-align:left;display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:center;
+  padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card);margin-bottom:8px;
+  transition:background var(--t2) var(--ease),border-color var(--t2) var(--ease)}
+.prof-row.on{border-color:var(--amber)}
+.prof-badge{width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;
+  background:var(--card2);color:var(--amber);font-weight:600;font-size:14px}
+.prof-name{font-size:14px;font-weight:600;unicode-bidi:plaintext}
+.prof-meta{font-size:11px;color:var(--muted);margin-top:2px;unicode-bidi:plaintext}
+.prof-acts{display:flex;gap:8px}
+#pinDlg{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;
+  background:rgba(6,6,8,.62);backdrop-filter:blur(3px)}
+#pinDlg[hidden]{display:none}
+.pin-card{width:min(340px,92vw);background:var(--card);border:1px solid var(--line);border-radius:18px;
+  padding:22px;animation:introIn .22s var(--ease) both}
+.pin-title{font-size:16px;font-weight:600}
+.pin-sub{font-size:12px;color:var(--muted);margin:4px 0 14px}
+.pin-card input{width:100%;padding:11px 12px;border-radius:11px;border:1px solid var(--line);
+  background:var(--card2);color:var(--text);font:inherit;letter-spacing:.3em;text-align:center}
+.pin-card input:focus{outline:none;border-color:var(--amber)}
+.pin-err{min-height:16px;font-size:11px;color:#E0766A;margin-top:8px}
+.pin-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
