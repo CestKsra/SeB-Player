@@ -591,8 +591,28 @@ function reportRect () {
 }
 
 function mpvSet (name, value) { window.seb.cmd('set_property', name, value) }
-function seekTo (sec) { window.seb.cmd('seek', Math.max(0, sec), 'absolute') }
-function seekBy (delta) { window.seb.cmd('seek', delta, 'relative') }
+function seekTo (sec) {
+  // The web shell owns its <video>, so it seeks it directly: the bridge is
+  // for the desktop player and cannot move a browser element.
+  const v = $('webvideo')
+  if (state.web && v) {
+    const want = Math.max(0, sec)
+    const cap = v.duration ? Math.min(want, v.duration - 0.05) : want
+    v.currentTime = Math.max(0, cap)
+    state.pos = v.currentTime * 1000
+    tick()
+    return
+  }
+  window.seb.cmd('seek', Math.max(0, sec), 'absolute')
+}
+function seekBy (delta) {
+  // state.pos is milliseconds; clamp inside the file so a seek past the end
+  // stops at the end instead of wrapping back to the start.
+  const want = state.pos + delta * 1000
+  const cap = state.duration ? state.duration - 250 : want
+  const target = Math.min(Math.max(0, want), Math.max(0, cap))
+  seekTo(target / 1000)
+}
 
 function closePlayer () {
   state.closing = true
@@ -621,6 +641,7 @@ async function play (it) {
   $('card').hidden = true
   $('picture').hidden = false
   $('nowplaying').hidden = !audio
+  if (typeof paintMusicChips === 'function') paintMusicChips()
   // stepping through the queue is not audio-only: video episodes use it too
   $('prev').hidden = false
   $('next').hidden = false
@@ -863,11 +884,19 @@ const ERROR_MAP = [
   { re: /decod|codec|unsupported|unsupported/i, title: 'A decoder rejected the stream', hint: 'The codec is present but the decoder could not start on this machine.' }
 ]
 
+// The browser has no mpv: its failures get their own wording, never mpv's.
+const ERROR_MAP_WEB = [
+  { re: /no supported source|src_not_supported|not supported|file format/i, title: 'This browser cannot play this file', hint: 'The container or codec is not one the browser decodes, or the file is truncated.' },
+  { re: /decode|codec|unsupported/i, title: 'The browser could not decode this file', hint: 'The file is there, but this browser has no decoder for its video or audio.' },
+  { re: /network|fetch|failed to load/i, title: 'The file could not be loaded', hint: 'The address did not answer, or the file is no longer at that path.' }
+]
+
 function showError (raw) {
   if (state.errorShown) return
   state.errorShown = true
-  const detail = String(raw || 'mpv ended the file without a reason').trim()
-  const m = ERROR_MAP.find((x) => x.re.test(detail)) || { title: 'Playback stopped', hint: 'mpv ended this file with an error.' }
+  const detail = String(raw || (state.web ? 'the browser stopped playing this file' : 'mpv ended the file without a reason')).trim()
+  const map = state.web ? ERROR_MAP_WEB : ERROR_MAP
+  const m = map.find((x) => x.re.test(detail)) || { title: 'Playback stopped', hint: state.web ? 'This browser stopped playing the file.' : 'mpv ended this file with an error.' }
   $('errTitle').textContent = m.title
   $('errHint').textContent = m.hint
   $('errFile').textContent = state.current ? state.current.name : ''
@@ -957,8 +986,38 @@ $('back').onclick = () => {
 $('playpause').onclick = () => window.seb.cmd('cycle', 'pause')
 function step (dir) {
   if (!state.queue.length) return
+  if (state.shuffle && dir > 0 && state.queue.length > 1) {
+    let n = state.index
+    while (n === state.index) n = Math.floor(Math.random() * state.queue.length)
+    play(state.queue[n])
+    return
+  }
   const i = state.index < 0 ? 0 : (state.index + dir + state.queue.length) % state.queue.length
   play(state.queue[i])
+}
+
+// What happens when a track reaches its end: repeat one, repeat the queue,
+// shuffle on, or simply the next item.
+function onTrackEnd () {
+  saveResume()
+  if (!state.current) return
+  if (state.repeat === 'one') { play(state.current); return }
+  if (state.repeat === 'all' || state.shuffle || state.queue.length > 1) step(1)
+}
+function paintMusicChips () {
+  $('shufbtn').hidden = !state.audio
+  $('repbtn').hidden = !state.audio
+  $('shufbtn').textContent = state.shuffle ? 'SHUFFLE ON' : 'SHUFFLE OFF'
+  $('shufbtn').classList.toggle('on', state.shuffle)
+  $('repbtn').textContent = state.repeat === 'one' ? 'REPEAT ONE' : state.repeat === 'all' ? 'REPEAT ALL' : 'REPEAT OFF'
+  $('repbtn').classList.toggle('on', state.repeat !== 'off')
+}
+$('shufbtn').onclick = () => { state.shuffle = !state.shuffle; paintMusicChips(); toast(state.shuffle ? 'Shuffle on' : 'Shuffle off') }
+$('repbtn').onclick = () => {
+  const order = ['off', 'all', 'one']
+  state.repeat = order[(order.indexOf(state.repeat) + 1) % order.length]
+  paintMusicChips()
+  toast(state.repeat === 'one' ? 'Repeat this track' : state.repeat === 'all' ? 'Repeat the queue' : 'Repeat off')
 }
 $('prev').onclick = () => step(-1)
 $('next').onclick = () => step(1)
@@ -1002,6 +1061,7 @@ $('pipbtn').onclick = async () => {
     else await v.requestPictureInPicture()
   } catch (_) { toast('Picture in picture did not start for this file') }
 }
+$('webvideo').addEventListener('ended', () => { if (state.screen === 'player') onTrackEnd() })
 $('toastX').onclick = () => hideToast()
 $('bookPrev').onclick = () => { if (state.book && state.book.i > 0) { state.book.i--; renderChapter() } }
 $('bookNext').onclick = () => {
@@ -1076,7 +1136,7 @@ window.seb.onMpv((ev) => {
   }
   if (ev.type === 'end-file') {
     if (ev.reason === 'error') showError(ev.error || 'mpv reported an error while opening the file')
-    else if (ev.reason === 'eof') saveResume()
+    else if (ev.reason === 'eof') onTrackEnd()
   }
   if (ev.type === 'exit' && !state.closing && state.screen === 'player' && !state.errorShown) {
     showError('mpv exited unexpectedly (code ' + ev.code + ')')
@@ -1154,6 +1214,7 @@ async function verifyRun (kind) {
       chk('video: subtitle on', state.sid !== null && state.sid !== undefined, 'sid=' + state.sid)
     }
 
+    seekTo(2); await sleep(700)
     const p0 = state.pos
     key('ArrowRight'); await sleep(700)
     chk('video: keyboard seek (5s)', state.pos > p0 + 1, p0.toFixed(1) + ' -> ' + state.pos.toFixed(1))
@@ -1230,6 +1291,14 @@ async function verifyRun (kind) {
     chk('music: play', state.paused === false)
     const q = state.queue.length
     chk('music: queue filled', q > 0, 'queue=' + q)
+    chk('music: chips shown for audio', $('shufbtn').hidden === false && $('repbtn').hidden === false)
+    click('shufbtn'); await sleep(300)
+    chk('music: shuffle on', state.shuffle === true && $('shufbtn').textContent.indexOf('ON') > -1, $('shufbtn').textContent)
+    click('repbtn'); await sleep(300)
+    chk('music: repeat cycles', state.repeat === 'all' && $('repbtn').textContent.indexOf('ALL') > -1, $('repbtn').textContent)
+    click('repbtn'); await sleep(200)
+    chk('music: repeat one', state.repeat === 'one', $('repbtn').textContent)
+    click('repbtn'); click('shufbtn'); await sleep(200)
     return
   }
   if (kind === 'downloads') {
@@ -1402,6 +1471,8 @@ async function boot () {
   state.demo = window.seb.demo || ''
   state.demoUrl = window.seb.demoUrl || ''
   state.reader = Object.assign({ size: 17, theme: 'dark' }, readerPrefs())
+  state.shuffle = false
+  state.repeat = 'off'
   state.web = window.seb.platform === 'web'
   try { state.resume = (await window.seb.resumeAll()) || {} } catch (_) { state.resume = {} }
   if (state.web) {
