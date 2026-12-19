@@ -59,7 +59,7 @@ function bytes (n) {
 
 function show (name) {
   state.screen = name
-  for (const s of ['home', 'library', 'player', 'docs', 'downloads']) $(s).hidden = s !== name
+  for (const s of ['home', 'library', 'player', 'docs', 'downloads', 'settings']) $(s).hidden = s !== name
   $('back').hidden = name === 'home'
   $('brand').hidden = name !== 'home'
   $('title').hidden = name === 'home'
@@ -70,6 +70,65 @@ function folderName (p) {
   if (!p) return ''
   const parts = String(p).split(/[\\/]/).filter(Boolean)
   return parts.length ? parts[parts.length - 1] : p
+}
+
+// ---------------- profile and settings ----------------
+
+const PROFILE_KEY = 'seb.profile.v1'
+const ACCENTS = { amber: '#D9A441', blue: '#5B84D6', green: '#63B27A', rose: '#D97A9B' }
+const PROFILE_DEFAULTS = { name: 'شهاب', theme: 'dark', accent: 'amber', speed: 1, resume: true }
+
+function loadProfile () {
+  try { return Object.assign({}, PROFILE_DEFAULTS, JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}') || {}) } catch (_) { return Object.assign({}, PROFILE_DEFAULTS) }
+}
+function saveProfile () {
+  try { localStorage.setItem(PROFILE_KEY, JSON.stringify(state.profile)) } catch (_) {}
+}
+
+// One line, one direction: an Arabic name reads right to left, a Latin name
+// turns the whole greeting around instead of mixing both inside one sentence.
+function applyProfile () {
+  const p = state.profile
+  document.documentElement.dataset.theme = p.theme
+  document.documentElement.dataset.accent = p.accent
+  document.documentElement.style.setProperty('--amber', ACCENTS[p.accent] || ACCENTS.amber)
+  const name = String(p.name || '').trim()
+  const latin = /[A-Za-z]/.test(name) && !/[\u0600-\u06FF]/.test(name)
+  const hello = $('hello')
+  hello.textContent = name ? (latin ? 'Hello ' + name : 'أهلاً ' + name) : 'أهلاً'
+  hello.dir = latin ? 'ltr' : 'rtl'
+  hello.style.textAlign = latin ? 'left' : 'right'
+}
+
+function paintChips (hostId, value) {
+  for (const b of document.querySelectorAll('#' + hostId + ' .chip')) {
+    b.setAttribute('aria-pressed', String(String(b.dataset.v) === String(value)))
+  }
+}
+
+function paintSettings () {
+  const p = state.profile
+  $('setName').value = p.name
+  paintChips('setTheme', p.theme)
+  paintChips('setAccent', p.accent)
+  paintChips('setSpeed', String(p.speed))
+  paintChips('setResume', p.resume ? 'on' : 'off')
+}
+
+function wireSettings () {
+  $('setName').oninput = () => {
+    state.profile.name = $('setName').value.slice(0, 24)
+    saveProfile(); applyProfile()
+  }
+  const chipSet = (hostId, apply) => {
+    for (const b of document.querySelectorAll('#' + hostId + ' .chip')) {
+      b.onclick = () => { apply(b.dataset.v); saveProfile(); applyProfile(); paintSettings() }
+    }
+  }
+  chipSet('setTheme', (v) => { state.profile.theme = v })
+  chipSet('setAccent', (v) => { state.profile.accent = v })
+  chipSet('setSpeed', (v) => { state.profile.speed = Number(v) })
+  chipSet('setResume', (v) => { state.profile.resume = v === 'on' })
 }
 
 function renderHome () {
@@ -1012,6 +1071,7 @@ window.addEventListener('keydown', (e) => {
 // ---------------- wiring ----------------
 
 $('back').onclick = () => {
+  if (state.screen === 'settings') { show('home'); $('title').textContent = ''; return }
   if (state.screen === 'player' || state.screen === 'library') {
     saveResume()
     closePlayer()
@@ -1102,6 +1162,7 @@ $('pipbtn').onclick = async () => {
   } catch (_) { toast('Picture in picture did not start for this file') }
 }
 $('webvideo').addEventListener('ended', () => { if (state.screen === 'player') onTrackEnd() })
+$('setbtn').onclick = () => { show('settings'); $('title').textContent = 'Settings'; paintSettings() }
 $('toastX').onclick = () => hideToast()
 $('bookPrev').onclick = () => { if (state.book && state.book.i > 0) { state.book.i--; renderChapter() } }
 $('bookNext').onclick = () => {
@@ -1316,6 +1377,23 @@ async function verifyRun (kind) {
     chk('books: position saved', localStorage.getItem('seb.bookpos.' + it.name) !== null, 'key=' + it.name + ' at=' + localStorage.getItem('seb.bookpos.' + it.name))
     return
   }
+  if (kind === 'settings') {
+    show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(300)
+    const chip = (host, v) => document.querySelector('#' + host + ' .chip[data-v="' + v + '"]')
+    chip('setTheme', 'light').click(); await sleep(300)
+    chk('settings: theme applies', document.documentElement.dataset.theme === 'light', 'theme=' + document.documentElement.dataset.theme)
+    chip('setAccent', 'blue').click(); await sleep(300)
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--amber').trim()
+    chk('settings: accent applies', accent.toLowerCase() === '#5b84d6', 'accent=' + accent)
+    $('setName').value = 'Shehab'
+    $('setName').dispatchEvent(new Event('input', { bubbles: true })); await sleep(300)
+    chk('settings: greeting follows the name', $('hello').textContent === 'Hello Shehab' && $('hello').dir === 'ltr', $('hello').textContent + ' dir=' + $('hello').dir)
+    chk('settings: profile saved', JSON.parse(localStorage.getItem('seb.profile.v1') || '{}').name === 'Shehab', localStorage.getItem('seb.profile.v1'))
+    chip('setTheme', 'dark').click(); chip('setAccent', 'amber').click()
+    $('setName').value = 'شهاب'; $('setName').dispatchEvent(new Event('input', { bubbles: true }))
+    await sleep(300)
+    return
+  }
   if (kind === 'docs') {
     const pdf = state.items.find((i) => /\.pdf$/i.test(i.name))
     const txt = state.items.find((i) => /\.txt$/i.test(i.name))
@@ -1376,6 +1454,7 @@ async function demoRun () {
     if (kind === 'video' || kind === 'audio' || kind === 'music' || kind === 'empty') { await openMode(MODES[kind === 'music' ? 1 : 0]); await sleep(400) }
     if (kind === 'books') { await openMode(MODES[2]); await sleep(400) }
     if (kind === 'docs') { await openMode(MODES[3]); await sleep(400) }
+    if (kind === 'settings') { /* no library needed */ }
     await verifyRun(kind)
     console.log('VERIFY done ' + kind)
     return
@@ -1500,6 +1579,11 @@ async function demoRun () {
     await sleep(1200)
     openQueueMenu()
     console.log('DEMO: queue ready n=' + state.userQueue.length)
+  } else if (d === 'settings') {
+    show('settings')
+    $('title').textContent = 'Settings'
+    paintSettings()
+    console.log('DEMO: settings ready')
   } else if (d === 'shortcuts') {
     const it = find('hevc')
     if (!it) return console.log('DEMO: no hevc file')
@@ -1517,6 +1601,10 @@ async function boot () {
   state.demo = window.seb.demo || ''
   state.demoUrl = window.seb.demoUrl || ''
   state.reader = Object.assign({ size: 17, theme: 'dark' }, readerPrefs())
+  state.profile = loadProfile()
+  applyProfile()
+  paintSettings()
+  wireSettings()
   state.shuffle = false
   state.repeat = 'off'
   state.web = window.seb.platform === 'web'
