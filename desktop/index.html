@@ -95,6 +95,24 @@
         <button class="chip" data-v="off">Off</button>
       </div>
     </div>
+    <div class="section">INTRO</div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Show the intro</div>
+        <div class="setmeta">The full-screen welcome when the app opens for the first time</div>
+      </div>
+      <div class="chips" id="setIntro">
+        <button class="chip" data-v="on">On</button>
+        <button class="chip" data-v="off">Off</button>
+      </div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Replay the intro</div>
+        <div class="setmeta">See it again without losing anything</div>
+      </div>
+      <button id="introReplay" class="ghost">Replay</button>
+    </div>
     <div class="section">PLAYBACK</div>
     <div class="setrow">
       <div class="setlabel">
@@ -396,20 +414,24 @@
   </section>
 
 
-  <div id="intro" hidden>
-    <div class="intro-card">
+  <div id="intro" hidden data-intro-theme="0">
+    <video id="introVid" class="intro-bg" src="assets/intro.mp4" muted loop playsinline preload="auto"></video>
+    <audio id="introMusic" src="assets/intro.m4a" loop preload="auto"></audio>
+    <div class="intro-veil"></div>
+    <div class="intro-body">
       <div class="intro-mark">SeB</div>
       <div class="intro-title">A player that gets out of the way</div>
+      <div class="intro-sub">Video, music, books and documents in one window.</div>
       <div class="intro-points">
-        <div class="intro-point"><span>▶</span><div><b>Everything plays.</b> Video, music, books and documents in one window, with mpv under the hood so HEVC and dual audio work.</div></div>
+        <div class="intro-point"><span>▶</span><div><b>Everything plays.</b> HEVC, dual audio and subtitles in any script, with mpv under the hood.</div></div>
         <div class="intro-point"><span>⌨</span><div><b>Built for the keyboard.</b> Space, arrows, J and L, and a shortcuts sheet on the ? key.</div></div>
-        <div class="intro-point"><span>↺</span><div><b>It remembers.</b> Every file resumes where you stopped, and the queue keeps the folder you dropped on it.</div></div>
+        <div class="intro-point"><span>↺</span><div><b>It remembers.</b> Every file resumes where you stopped.</div></div>
       </div>
       <div class="intro-actions">
-        <button class="ghost" id="introTour">Take the tour</button>
-        <button class="primary" id="introGo">Start</button>
+        <button class="ghost" id="introTour">Show me around</button>
+        <button class="primary" id="introGo">Enter</button>
       </div>
-      <div class="intro-foot">This shows once. You can replay the tour from Settings.</div>
+      <div class="intro-foot">Click anywhere or press Enter. Replay this from Settings.</div>
     </div>
   </div>
 

@@ -1,6 +1,6 @@
 {
   "name": "seb-desktop",
-  "version": "0.9.11",
+  "version": "0.9.12",
   "private": true,
   "main": "main.js",
   "scripts": {
@@ -22,12 +22,17 @@
       "*.js",
       "*.html",
       "*.css",
-      "package.json"
+      "package.json",
+      "assets/**"
     ],
     "extraResources": [
       {
         "from": "resources/mpv",
         "to": "mpv"
+      },
+      {
+        "from": "resources/fonts",
+        "to": "fonts"
       }
     ],
     "win": {

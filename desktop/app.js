@@ -131,7 +131,7 @@ function folderName (p) {
 
 const PROFILE_KEY = 'seb.profile.v1'
 const ACCENTS = { amber: '#D9A441', blue: '#5B84D6', green: '#63B27A', rose: '#D97A9B' }
-const PROFILE_DEFAULTS = { name: '', theme: 'dark', accent: 'amber', speed: 1, resume: true, volume: 100, autoplay: true, motion: true, subShadow: true, subBox: false }
+const PROFILE_DEFAULTS = { name: '', theme: 'dark', accent: 'amber', speed: 1, resume: true, volume: 100, autoplay: true, motion: true, subShadow: true, subBox: false, introOn: true }
 
 function loadProfile () {
   try { return Object.assign({}, PROFILE_DEFAULTS, JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}') || {}) } catch (_) { return Object.assign({}, PROFILE_DEFAULTS) }
@@ -239,14 +239,37 @@ async function readVersion () {
   } catch (_) { return 'unknown' }
 }
 
+// The capability row says what this build actually does, in words, from the
+// shell's own answers. Nothing here is a placeholder.
+const CAP_LABELS = {
+  hevc: 'HEVC video',
+  audioTracks: 'two audio tracks',
+  embeddedSubs: 'subtitles inside the file',
+  subtitleFiles: 'subtitle files',
+  folderPicker: 'folder picker',
+  downloads: 'built-in downloads',
+  resume: 'resume where I stopped',
+  sync: 'profile sync',
+  windowPin: 'window pin',
+  torrent: 'torrents'
+}
+function capsLine () {
+  const caps = window.seb && window.seb.capabilities
+  if (!caps) return 'the shell did not report its capabilities'
+  const yes = [], no = []
+  for (const k of Object.keys(caps)) {
+    const label = CAP_LABELS[k] || k
+    ;(caps[k] ? yes : no).push(label)
+  }
+  return yes.join(' · ') + (no.length ? ' — not in this build: ' + no.join(', ') : '')
+}
+
 async function paintDiagnostics () {
   const version = await readVersion()
   const engine = state.web
     ? 'browser ' + ((navigator.userAgent.match(/Chrome\/([\d.]+)/) || [, '?'])[1])
     : 'mpv'
-  const caps = window.seb.capabilities
-    ? Object.keys(window.seb.capabilities).map((k) => k + ': ' + (window.seb.capabilities[k] ? 'yes' : 'no')).join(' · ')
-    : 'reported by the shell'
+  const caps = capsLine()
   $('diagVersion').textContent = version + (state.web ? ' · web build' : ' · desktop build')
   if ($('railVer')) $('railVer').textContent = version + (state.web ? ' · web' : ' · desktop')
   $('diagEngine').textContent = engine
@@ -317,6 +340,7 @@ function wireSettings () {
   chipSet('setAutoplay', (v) => { state.profile.autoplay = v === 'on' })
   chipSet('setMotion', (v) => { state.profile.motion = v === 'on' })
   chipSet('setSubSize', (v) => { setSubSize(v) })
+  chipSet('setIntro', (v) => { state.profile.introOn = v === 'on' })
   chipSet('setSubShadow', (v) => { state.profile.subShadow = v === 'on'; applySubStyle() })
   chipSet('setSubBox', (v) => { state.profile.subBox = v === 'on'; applySubStyle() })
   if ($('syncUrl')) {
@@ -1452,14 +1476,49 @@ $('tutClose').onclick = closeTutorial
 $('tutPrev').onclick = () => { if (tutI > 0) { tutI--; paintTut() } }
 $('tutNext').onclick = () => { if (tutI < TOUR.length - 1) { tutI++; paintTut() } else closeTutorial() }
 
+const INTRO_THEMES = 3
 function introSeen () { try { return localStorage.getItem('seb.introSeen') === '1' } catch (_) { return true } }
+// Themes rotate between visits and the last one is remembered, so the gate
+// never opens looking the same twice in a row.
+function introThemeNext () {
+  let last = 0
+  try { last = Number(localStorage.getItem('seb.introTheme') || 0) || 0 } catch (_) {}
+  const next = (last + 1) % INTRO_THEMES
+  try { localStorage.setItem('seb.introTheme', String(next)) } catch (_) {}
+  return next
+}
+function openIntro () {
+  const box = $('intro')
+  box.dataset.introTheme = String(introThemeNext())
+  const motion = !(state.profile && state.profile.motion === false)
+  box.classList.toggle('no-motion', !motion)
+  box.hidden = false
+  const vid = $('introVid'), mus = $('introMusic')
+  if (motion) {
+    try { vid.currentTime = 0; const p = vid.play(); if (p && p.catch) p.catch(() => {}) } catch (_) {}
+    try { mus.volume = 0.35; mus.currentTime = 0; const p = mus.play(); if (p && p.catch) p.catch(() => {}) } catch (_) {}
+  } else {
+    // Motion off means a still welcome: no video, no music, no entrance animation.
+    try { vid.pause(); vid.currentTime = 0 } catch (_) {}
+    try { mus.pause() } catch (_) {}
+  }
+}
 function closeIntro (tour) {
-  $('intro').hidden = true
+  const box = $('intro')
+  box.hidden = true
+  try { const m = $('introMusic'); m.pause(); m.currentTime = 0 } catch (_) {}
+  try { $('introVid').pause() } catch (_) {}
   try { localStorage.setItem('seb.introSeen', '1') } catch (_) {}
   if (tour) openTutorial()
 }
-$('introGo').onclick = () => closeIntro(false)
-$('introTour').onclick = () => closeIntro(true)
+$('introGo').onclick = (e) => { e.stopPropagation(); closeIntro(false) }
+$('introTour').onclick = (e) => { e.stopPropagation(); closeIntro(true) }
+$('intro').onclick = () => closeIntro(false)
+document.addEventListener('keydown', (e) => {
+  if ($('intro').hidden) return
+  if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeIntro(false) }
+}, true)
+$('introReplay').onclick = () => openIntro()
 
 // ---------------- keyboard ----------------
 
@@ -1607,6 +1666,15 @@ $('picklib').onclick = async () => {
   else play({ file: f, name: f.name, size: f.size })
 }
 $('pickfolder').onclick = async () => {
+  if (window.seb.pickFolder) {
+    const r = await window.seb.pickFolder()
+    if (!r || !r.ok) { toast((r && r.reason) || 'No folder chosen'); return }
+    state.root = r.root
+    state.items = r.items || []
+    renderLibrary()
+    toast('Library: ' + r.root)
+    return
+  }
   const r = await window.seb.chooseFolder()
   if (!r || !r.ok) { toast((r && r.reason) || 'No folder chosen'); return }
   await openMode(MODES[0])
@@ -1961,6 +2029,30 @@ async function verifyRun (kind) {
     chk('docs: text file renders', $('docText').hidden === false && $('docText').textContent.length > 3, 'chars=' + $('docText').textContent.length)
     return
   }
+  if (kind === 'timings') {
+    // Measures the motion this shell actually runs: the declared durations that
+    // are live on screen, and a real screen switch timed with two frames.
+    const t0 = performance.now()
+    await openMode(MODES[0])
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    const tSwitch = performance.now() - t0
+    const seen = new Map()
+    for (const el of document.querySelectorAll('*')) {
+      const cs = getComputedStyle(el)
+      if (!cs.transitionDuration || cs.transitionDuration === '0s') continue
+      const cls = typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''
+      const name = el.tagName.toLowerCase() + cls
+      const key = name + '|' + cs.transitionDuration + '|' + cs.transitionProperty
+      if (!seen.has(key)) seen.set(key, { el: name, dur: cs.transitionDuration, prop: cs.transitionProperty.slice(0, 44), ease: cs.transitionTimingFunction })
+    }
+    const rows = [...seen.values()]
+    for (const r of rows) console.log('TIMING ' + r.el + ' | ' + r.prop + ' | ' + r.dur + ' | ' + r.ease)
+    const durs = [...new Set(rows.flatMap((r) => r.dur.split(', ')))]
+    console.log('TIMING-SUMMARY rules=' + rows.length + ' durations=' + durs.join(',') + ' switch_ms=' + tSwitch.toFixed(1))
+    chk('motion: durations stay on the scale', durs.every((d) => /^(0\.1[0-9]s|0\.2[0-9]s|0\.3[0-9]s)$/.test(d)), durs.join(','))
+    chk('motion: a screen switch lands under 400ms', tSwitch < 400, tSwitch.toFixed(1) + 'ms')
+    return
+  }
   if (kind === 'music') {
     const it = state.items.find((i) => /\.(mp3|m4a)$/i.test(i.name))
     if (!it) return chk('music: file in library', false)
@@ -2016,6 +2108,13 @@ async function demoRun () {
     if (kind === 'unsupported') { await openMode(MODES[0]); await sleep(400) }
     await verifyRun(kind)
     console.log('VERIFY done ' + kind)
+    return
+  }
+  if (d === 'intro' || d === 'introstill') {
+    if (d === 'introstill') { state.profile.motion = false; applyProfile() }
+    openIntro()
+    await sleep(4000)
+    console.log('DEMO: ' + d + ' ready theme=' + $('intro').dataset.introTheme + ' motion=' + (state.profile.motion !== false) + ' playing=' + !$('introVid').paused + ' music=' + !$('introMusic').paused)
     return
   }
   if (d === 'dlplay' || d === 'dlget') {
@@ -2215,7 +2314,7 @@ async function boot () {
   state.repeat = 'off'
   state.web = window.seb.platform === 'web'
   try { state.resume = (await window.seb.resumeAll()) || {} } catch (_) { state.resume = {} }
-  if (!state.demo && !introSeen()) { paintTut(); $('intro').hidden = false }
+  if (!state.demo && state.profile.introOn !== false && !introSeen()) { paintTut(); openIntro() }
   if (!state.web && $('pinbtn')) $('pinbtn').hidden = false
   if (state.web) {
     $('picture').classList.remove('audio-mode')

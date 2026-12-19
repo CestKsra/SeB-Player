@@ -6,9 +6,23 @@ const demoArg = process.argv.find((a) => a.startsWith('--seb-demo='))
 contextBridge.exposeInMainWorld('seb', {
   demo: demoArg ? demoArg.split('=')[1] : '',
   platform: process.platform,
+  // Real answers, not placeholders: each one names something this shell can do.
+  capabilities: {
+    hevc: true,
+    audioTracks: true,
+    embeddedSubs: true,
+    subtitleFiles: true,
+    folderPicker: true,
+    downloads: true,
+    resume: true,
+    sync: true,
+    windowPin: true,
+    torrent: false
+  },
   version: () => ipcRenderer.invoke('app:version'),
   openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
   pickVideo: () => ipcRenderer.invoke('ui:pick-video'),
+  pickFolder: () => ipcRenderer.invoke('ui:pick-folder'),
   pickSubtitle: () => ipcRenderer.invoke('ui:pick-subtitle'),
   setFullscreen: () => ipcRenderer.invoke('ui:fullscreen'),
   listLibrary: () => ipcRenderer.invoke('ui:list-library'),

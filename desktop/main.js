@@ -16,7 +16,9 @@ let mpv = null
 let videoVisible = false
 let lastRect = null
 
+let libraryOverride = ''
 function libraryRoot () {
+  if (libraryOverride) return libraryOverride
   if (process.env.SEB_LIBRARY) return process.env.SEB_LIBRARY
   const v = app.getPath('videos')
   return fs.existsSync(v) ? v : app.getPath('home')
@@ -159,6 +161,8 @@ function createUi () {
       preload: webMode ? undefined : path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      // The intro's ambience starts with the window, before any click.
+      autoplayPolicy: 'no-user-gesture-required',
       additionalArguments: demoArg && !webMode ? ['--seb-demo=' + demoArg] : []
     }
   })
@@ -192,6 +196,15 @@ ipcMain.handle('ui:list-library', () => {
     .sort((a, b) => b.mtime - a.mtime)
     .slice(0, 60)
   return { root, items }
+})
+
+ipcMain.handle('ui:pick-folder', async () => {
+  const r = await dialog.showOpenDialog(uiWin, { properties: ['openDirectory'] })
+  if (r.canceled || !r.filePaths[0]) return { ok: false, reason: 'No folder chosen' }
+  libraryOverride = r.filePaths[0]
+  const root = libraryRoot()
+  const items = scan(root, 2).sort((a, b) => b.mtime - a.mtime).slice(0, 60)
+  return { ok: true, root, items }
 })
 
 ipcMain.handle('ui:pick-video', async () => {

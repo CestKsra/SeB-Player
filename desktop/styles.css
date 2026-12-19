@@ -2,6 +2,8 @@
   --bg:#0D0D0F; --card:#1C1A17; --card2:#262320; --line:#2E2A25;
   --text:#F4F1EA; --muted:#AAA49B; --amber:#D9A441;
   --video:#D98A6A; --audio:#9B7BE0; --docs:#5B84D6; --books:#63B27A;
+  /* One motion scale for the whole desktop shell: press, panel, screen. */
+  --t1:120ms; --t2:180ms; --t3:280ms; --ease:cubic-bezier(.2,.7,.2,1);
 }
 html[data-theme="sepia"]{--bg:#171310;--card:#241E18;--card2:#2E2721;--line:#3A322A;--text:#F1E7D0;--muted:#B7A992}
 html[data-theme="light"]{--bg:#F6F4EF;--card:#FFFFFF;--card2:#F0ECE3;--line:#DCD5C8;--text:#1D1A16;--muted:#6B6357}
@@ -31,7 +33,7 @@ body{
   background:var(--card); border:1px solid var(--line); border-radius:16px;
   padding:16px 14px; text-align:start; cursor:pointer; color:var(--text);
   display:flex;flex-direction:column;gap:26px;min-height:118px;
-  transition:background .12s ease, border-color .12s ease;
+  transition:background var(--t1) var(--ease), border-color var(--t1) var(--ease);
 }
 .mode:hover{background:var(--card2);border-color:#3a352e}
 .mode .dot{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:15px}
@@ -318,17 +320,17 @@ select.field{appearance:none;padding-right:10px}
 .list .row-item:nth-child(7){animation-delay:96ms}
 .list .row-item:nth-child(n+8){animation-delay:112ms}
 
-.mode{transition:background .14s ease,border-color .14s ease,transform .16s ease}
+.mode{transition:background var(--t2) var(--ease),border-color var(--t2) var(--ease),transform var(--t1) var(--ease)}
 .mode:hover{transform:translateY(-2px)}
 .mode:active{transform:translateY(0) scale(.99)}
 
 .menu{animation:popIn .14s ease-out both;transform-origin:top right}
 #toast{animation:popIn .16s ease-out both}
 
-.ghost,.chip,.icon,.menu-item{transition:background .12s ease,color .12s ease,border-color .12s ease,transform .1s ease}
+.ghost,.chip,.icon,.menu-item{transition:background var(--t1) var(--ease),color var(--t1) var(--ease),border-color var(--t1) var(--ease),transform var(--t1) var(--ease)}
 .ghost:active,.chip:active,.icon:active{transform:scale(.97)}
 
-.dlrow .rowbar i{transition:width .35s linear}
+.dlrow .rowbar i{transition:width var(--t3) linear}
 #docFrame.turn{animation:screenIn .18s ease-out both}
 
 @media (prefers-reduced-motion: reduce){
@@ -407,7 +409,7 @@ body::before{
   #bar{grid-column:2;grid-row:1;direction:rtl;height:60px;padding:0 28px}
   .screen{grid-column:2;grid-row:2;min-height:0;padding:12px 28px 28px;direction:rtl}
   #brand{display:none}
-  #bar .icon{width:34px;height:34px;border-radius:10px;transition:background .15s ease,color .15s ease}
+  #bar .icon{width:34px;height:34px;border-radius:10px;transition:background var(--t2) var(--ease),color var(--t2) var(--ease)}
   #bar .icon:hover{background:var(--card);color:var(--text)}
 
   .rail-brand{display:flex;align-items:baseline;gap:9px;padding:2px 12px 20px}
@@ -419,7 +421,7 @@ body::before{
     padding:10px 12px;border-radius:12px;border:1px solid transparent;
     background:transparent;color:var(--muted);font:inherit;font-size:13.5px;
     text-align:left;cursor:pointer;
-    transition:background .15s ease,color .15s ease,border-color .15s ease;
+    transition:background var(--t2) var(--ease),color var(--t2) var(--ease),border-color var(--t2) var(--ease);
   }
   .rail-item .ri{width:20px;text-align:center;font-size:14px;opacity:.85}
   .rail-item:hover{background:var(--card);color:var(--text);border-color:var(--line)}
@@ -435,7 +437,7 @@ body::before{
   .hello{font-size:27px;margin:6px 0 18px}
   .section{margin:22px 0 10px}
   .grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
-  .mode{min-height:108px;gap:20px;transition:background .15s ease,border-color .15s ease,transform .16s ease,box-shadow .16s ease}
+  .mode{min-height:108px;gap:20px;transition:background var(--t2) var(--ease),border-color var(--t2) var(--ease),transform var(--t1) var(--ease),box-shadow var(--t2) var(--ease)}
   .mode:hover{transform:translateY(-2px);box-shadow:0 16px 30px -26px #000}
   .mode:active{transform:translateY(0) scale(.996)}
   .list#continue{display:grid;grid-template-columns:1fr 1fr;gap:2px 22px;align-content:start}
@@ -443,7 +445,7 @@ body::before{
   .list#recent .row-item,.list#continue .row-item{min-width:0}
   .row-item .row-spacer{display:none}
   .list#recent .rowq,.list#continue .rowq{margin-inline-start:auto}
-  .row-item{padding:9px 12px;transition:background .14s ease,border-color .14s ease}
+  .row-item{padding:9px 12px;transition:background var(--t2) var(--ease),border-color var(--t2) var(--ease)}
   .chip{padding:6px 9px;font-size:11px;white-space:nowrap}
   #controls .row{gap:7px}
   #time{white-space:nowrap;font-size:11.5px}
@@ -462,7 +464,7 @@ body::before{
 @keyframes cardIn{from{opacity:0;transform:translateY(10px) scale(.992)}to{opacity:1;transform:none}}
 @keyframes menuIn{from{opacity:0;transform:translateY(-4px) scale(.985)}to{opacity:1;transform:none}}
 .menu:not([hidden]),#shortcuts:not([hidden]){animation:menuIn .14s cubic-bezier(.2,.7,.3,1) both;transform-origin:top right}
-#controls{transition:opacity .18s ease,transform .18s ease}
+#controls{transition:opacity var(--t2) var(--ease),transform var(--t2) var(--ease)}
 #card:not([hidden]){animation:cardIn .2s cubic-bezier(.2,.7,.3,1) both}
 .row-item,.mode,.chip,.ghost,.icon{will-change:auto}
 body.dropping::after{
@@ -474,22 +476,34 @@ body.dropping::after{
 
 /* first run + tour */
 #intro,#tutorial{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;
-  background:rgba(8,8,10,.74);animation:fadeIn .16s ease both;padding:24px}
+  background:rgba(6,6,8,.72);backdrop-filter:blur(2px)}
 #intro[hidden],#tutorial[hidden]{display:none}
-.intro-card,.tut-card{width:min(580px,94vw);border:1px solid var(--line);border-radius:20px;
-  background:linear-gradient(180deg,#1A1815,#111010);box-shadow:0 40px 80px -50px #000;
-  padding:26px 26px 20px;animation:cardIn .26s cubic-bezier(.2,.7,.3,1) both}
-.intro-mark{font-size:15px;font-weight:700;letter-spacing:-.2px;color:var(--amber)}
-.intro-title{font-size:22px;font-weight:650;margin:6px 0 16px;letter-spacing:-.2px}
-.intro-points{display:flex;flex-direction:column;gap:12px}
+/* The intro is a gate, not a card: the whole window is the welcome, and one
+   click or Enter goes in. Themes rotate between visits and the last one is
+   remembered, so it does not look the same twice in a row. */
+#intro{background:#0B0B0D;backdrop-filter:none;overflow:hidden;cursor:pointer}
+.intro-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.9}
+#intro[data-intro-theme="1"] .intro-bg{filter:hue-rotate(-26deg) saturate(1.05)}
+#intro[data-intro-theme="2"] .intro-bg{filter:hue-rotate(38deg) saturate(.95)}
+.intro-veil{position:absolute;inset:0;
+  background:radial-gradient(120% 90% at 50% 45%,rgba(8,8,10,.15) 0%,rgba(8,8,10,.72) 62%,rgba(8,8,10,.94) 100%)}
+.intro-body{position:relative;z-index:2;width:min(620px,88vw);text-align:center;
+  animation:introIn .5s var(--ease) both}
+#intro.no-motion .intro-body{animation:none}
+@keyframes introIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.intro-mark{font-size:15px;font-weight:700;letter-spacing:.24em;color:var(--amber);text-transform:uppercase}
+.intro-title{font-size:34px;font-weight:600;letter-spacing:-.5px;margin:14px 0 10px;line-height:1.15}
+.intro-sub{font-size:15px;color:var(--muted);margin-bottom:26px}
+.intro-points{display:flex;flex-direction:column;gap:12px;text-align:left;margin:0 auto 26px;max-width:520px}
 .intro-point{display:flex;gap:12px;align-items:flex-start;color:var(--muted);font-size:13px;line-height:1.55}
 .intro-point span{flex:0 0 26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;
-  background:rgba(217,164,65,.12);color:var(--amber);font-size:13px}
+  background:var(--card2);color:var(--amber);font-size:13px}
 .intro-point b{color:var(--text);font-weight:600}
-.intro-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
-.intro-foot{margin-top:12px;font-size:11px;color:var(--muted);opacity:.7}
+.intro-actions{display:flex;gap:10px;justify-content:center;margin-top:4px}
+.intro-actions .primary{min-width:150px}
+.intro-foot{margin-top:16px;font-size:11px;color:var(--muted);opacity:.7}
 .primary{background:var(--amber);color:#141210;border:1px solid var(--amber);border-radius:11px;
-  padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;transition:transform .12s ease,filter .12s ease}
+  padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;transition:transform var(--t1) var(--ease),filter var(--t1) var(--ease)}
 .primary:hover{filter:brightness(1.06);transform:translateY(-1px)}
 .primary:active{transform:none}
 .tut-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
@@ -547,7 +561,7 @@ body.dropping::after{
   .list#recent .rowq,
   .list#continue .rowq{
     margin:0;justify-self:end;width:28px;height:28px;border-radius:9px;
-    opacity:.5;transition:opacity .14s ease,background .14s ease,border-color .14s ease
+    opacity:.5;transition:opacity var(--t2) var(--ease),background var(--t2) var(--ease),border-color var(--t2) var(--ease)
   }
   .row-item:hover .rowq,.row-item:focus-within .rowq{opacity:1}
 
