@@ -48,8 +48,8 @@ SHA-256 checksums:
 6eb1484be1bdc6364f449ce149ec982657d716fb6c0a9d137d9140ceda2322e2  SeBPlayer-v3.22-code192-arm64-v8a.apk
 6b277ca323188a0649f90b7e40f1f1708f705fd257157c346a6631bd57736dec  SeBPlayer-v3.22-code192-armeabi-v7a.apk
 0638ec91bf1df110fb13f5bad53075758768286033b6744846fe51eb06f0a4b5  SeBPlayer-patch-190-192.vcdiff
-a5254e8acc2ee3eae03a18727995b80f7e195f894e52ba24886574eabed3e976  SeB-Web-0.9.45-src.zip
-d5cc90c48c9fb7608eff5d25d155015b5a3bce08f000b6c7ecf23c95ca634e8d  SeB-Desktop-0.9.45-src.zip
+80b033a1dd8f49b95ead5487d1eae5870a82242c2b0b36ed6cdf4bda513e9b4c  SeB-Web-0.9.45-src.zip
+b45a59a25b43aaefa1666655583f1dd23a0841662bb00680a9ce564582998f41  SeB-Desktop-0.9.45-src.zip
 ```
 
 > The custom domain `seb.ksra.me` is still being migrated to the
