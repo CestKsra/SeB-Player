@@ -14,16 +14,74 @@
     <div id="brand">SeB</div>
     <div id="title" hidden></div>
     <div class="grow"></div>
+    <button id="setbtn" class="icon" title="Settings">⚙</button>
   </header>
 
   <section id="home" class="screen">
-    <div class="hello">أهلاً شهاب</div>
+    <div class="hello" id="hello"></div>
     <div class="section">LIBRARY</div>
     <div class="grid" id="modes"></div>
     <div class="section" id="continueHead" hidden>CONTINUE</div>
     <div class="list" id="continue"></div>
     <div class="section">RECENT</div>
     <div class="list" id="recent"></div>
+  </section>
+
+  <section id="settings" class="screen" hidden>
+    <div class="section">PROFILE</div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Your name</div>
+        <div class="setmeta">The greeting and the profile card use it</div>
+      </div>
+      <input id="setName" class="field setfield" type="text" maxlength="24" placeholder="Your name">
+    </div>
+    <div class="section">APPEARANCE</div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Theme</div>
+        <div class="setmeta">Applies to the whole app, not to videos</div>
+      </div>
+      <div class="chips" id="setTheme">
+        <button class="chip" data-v="dark">Dark</button>
+        <button class="chip" data-v="sepia">Sepia</button>
+        <button class="chip" data-v="light">Light</button>
+      </div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Accent</div>
+        <div class="setmeta">Buttons, sliders and highlights</div>
+      </div>
+      <div class="chips" id="setAccent">
+        <button class="chip" data-v="amber">Amber</button>
+        <button class="chip" data-v="blue">Blue</button>
+        <button class="chip" data-v="green">Green</button>
+        <button class="chip" data-v="rose">Rose</button>
+      </div>
+    </div>
+    <div class="section">PLAYBACK</div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Default speed</div>
+        <div class="setmeta">Used when a file starts</div>
+      </div>
+      <div class="chips" id="setSpeed">
+        <button class="chip" data-v="1">1.0×</button>
+        <button class="chip" data-v="1.25">1.25×</button>
+        <button class="chip" data-v="1.5">1.5×</button>
+      </div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Continue where I stopped</div>
+        <div class="setmeta">Off starts every file from the beginning</div>
+      </div>
+      <div class="chips" id="setResume">
+        <button class="chip" data-v="on">On</button>
+        <button class="chip" data-v="off">Off</button>
+      </div>
+    </div>
   </section>
 
   <section id="library" class="screen" hidden>
