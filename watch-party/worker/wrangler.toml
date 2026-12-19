@@ -1,0 +1,47 @@
+# SeB Watch Party relay — Cloudflare Worker + Durable Objects.
+# NOT DEPLOYED. Before any deploy: fill the TODOs, verify current free-tier
+# Workers/DO limits and pricing, and read README.md in this folder.
+# No account_id / route / domain is set here on purpose: those are Shehab's
+# to choose, and nothing in this repo carries credentials.
+
+name = "seb-watch-party-relay"
+main = "src/index.mjs"
+compatibility_date = "2025-01-01"
+# TODO(deploy): workers_dev = true for a *.workers.dev URL, or add a route
+# for a custom domain, e.g.:
+# routes = [{ pattern = "party.example.com", custom_domain = true }]
+
+[observability]
+enabled = true
+
+# One Durable Object per room code + one per hashed IP for join limiting.
+# SQLite-backed classes (required for DO on the free plan as of writing —
+# re-verify at deploy time).
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "RoomDO"
+
+[[durable_objects.bindings]]
+name = "JOIN_LIMITER"
+class_name = "JoinLimiterDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDO", "JoinLimiterDO"]
+
+[vars]
+# Tunables read by src/room-do.mjs (all optional; defaults in core/room.mjs).
+MAX_MEMBERS = "8"
+ROOM_TTL_MS = "21600000"          # 6 h
+HOST_GRACE_MS = "60000"           # host reclaim window
+# Encrypted chunk-relay fallback quota per room. P2P transfer is not counted.
+# 512 MiB default is deliberately conservative for free-tier bandwidth;
+# raise only with a known budget. Multi-GB relay through a DO is the wrong
+# tool — see ../DESIGN.md section 6b.
+CHUNK_RELAY_QUOTA_BYTES = "536870912"
+
+# TODO(deploy): TURN for guests behind symmetric NAT/CGNAT is NOT configured
+# here. Options: Cloudflare Realtime TURN (needs account + credentials,
+# verify free quota), coturn on a VPS, or no TURN (those guests use the
+# quota'd encrypted relay or same-file mode). TURN credentials must be
+# short-lived and minted server-side; never ship a static secret in clients.

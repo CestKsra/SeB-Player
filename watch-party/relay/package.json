@@ -1,0 +1,1 @@
+{"description":"Local prototype only. No deploy. See ../DESIGN.md","engines":{"node":">=18"},"name":"seb-watch-party-relay-prototype","private":true,"scripts":{"start":"node server.js","test":"node test.js"},"version":"0.1.0"}
