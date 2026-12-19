@@ -136,6 +136,8 @@ dependencies {
     implementation("io.github.anilbeesetti:nextlib-media3ext:1.7.1-0.9.0")
     implementation("androidx.media:media:1.7.0")
     implementation(files("libs/zxing-core-3.5.3.jar")) // QR backup transfer (vendored, Apache-2.0)
+    // Watch Party: WebSocket client for the relay (no socket stack existed).
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
     // Real org.json on the JVM unit-test classpath (Android stub
     // jar throws): catalogue/settings JSON parsers are unit-tested.

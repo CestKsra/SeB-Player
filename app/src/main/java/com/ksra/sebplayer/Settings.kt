@@ -18,6 +18,9 @@ const val PIN_LENGTH = 4
 fun isFourDigitPin(pin: String): Boolean =
     pin.length == PIN_LENGTH && pin.all { it.isDigit() }
 
+/** Watch Party relay endpoint. Empty = the sheet says the server is not set up. */
+const val WATCH_PARTY_ENDPOINT_DEFAULT = ""
+
 /** All settings + profile live on-device only. No server, no account. */
 object Settings {
     private var ctx: Context? = null
@@ -54,6 +57,7 @@ object Settings {
     var gestureSeek by mutableStateOf(true)
     var longPressSpeed by mutableStateOf(2f)
     var defaultSpeed by mutableStateOf(1f)
+    var watchPartyEndpoint by mutableStateOf(WATCH_PARTY_ENDPOINT_DEFAULT)
     var resumeOn by mutableStateOf(true)
     var resumeThresholdSec by mutableStateOf(5)
     var autoplayNext by mutableStateOf(true)

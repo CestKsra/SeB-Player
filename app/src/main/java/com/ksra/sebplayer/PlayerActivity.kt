@@ -1384,6 +1384,12 @@ fun PlayerScreen(
     var playerViewRef by remember {
         mutableStateOf<androidx.media3.ui.PlayerView?>(null) }
     var showMenu by remember { mutableStateOf(false) }
+    // Watch Party (sync + chat + reactions). Own session, own
+    // listener; nothing here touches the render path.
+    var showWatchParty by remember { mutableStateOf(false) }
+    val watchParty = remember { WatchPartySession(Settings.watchPartyEndpoint) }
+    DisposableEffect(Unit) { onDispose { watchParty.dispose() } }
+    LaunchedEffect(player) { player?.let { watchParty.attachController(it) } }
     var showQueue by remember { mutableStateOf(false) }
     var showAudio by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
@@ -7085,6 +7091,11 @@ fun PlayerScreen(
                 saveScreenshot()
             }
             header("MORE")
+            if (!vault) MenuRow(Icons.Outlined.Groups,
+                "Watch Party" + if (watchParty.phase == WpPhase.IN_ROOM)
+                    "  \u2022  ${watchParty.roomCode}" else "") {
+                showMenu = false; showWatchParty = true
+            }
             MenuRow(Icons.Outlined.Bookmark, "Bookmarks & chapters") {
                 showMenu = false; showBookmarks = true
             }
@@ -7098,6 +7109,9 @@ fun PlayerScreen(
             }
         }
     }
+    if (showWatchParty && !vault) WatchPartySheet(watchParty,
+        currentUri = currentMediaId(), currentTitle = currentTitle(),
+        onClose = { showWatchParty = false })
     if (showBookmarks) {
         PlayerSheet("Bookmarks & chapters", onClose = { showBookmarks = false }) {
             val marks = remember(currentMediaId(), bookmarkTick) {
