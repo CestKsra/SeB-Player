@@ -88,8 +88,33 @@ function show (name) {
     ? ({ audio: 'music', doc: 'documents', book: 'books', video: 'video' })[state.kind] || 'home'
     : (name === 'docs' ? 'documents' : name)
   setRail(railFor)
-  if (name !== 'player') closePlayer()
+  // Leaving the player no longer stops the file: it keeps playing and the mini
+  // player takes over until the player screen is back.
+  if (name !== 'player') {
+    if (state.loaded && !state.audio) { if (window.seb.setVideoVisible) window.seb.setVideoVisible(false) }
+    else if (!state.loaded) closePlayer()
+  }
+  paintMini()
 }
+
+function paintMini () {
+  const box = $('mini')
+  if (!box) return
+  const on = state.loaded && state.screen !== 'player' && !!state.current
+  box.hidden = !on
+  if (!on) return
+  $('miniName').textContent = state.current.name || 'Playing'
+  $('miniToggle').textContent = state.paused ? '▶' : '⏸'
+  const pct = state.duration ? Math.min(100, (state.pos / state.duration) * 100) : 0
+  $('miniFill').style.width = pct.toFixed(1) + '%'
+  $('miniTime').textContent = fmt(state.pos)
+}
+$('miniToggle').onclick = () => {
+  if (state.web && $('webvideo')) { const v = $('webvideo'); if (v.paused) v.play(); else v.pause(); return }
+  window.seb.cmd('cycle', 'pause')
+}
+$('miniOpen').onclick = () => { show('player'); if (window.seb.setVideoVisible) window.seb.setVideoVisible(true) }
+$('miniStop').onclick = () => { closePlayer(); state.current = null; paintMini() }
 
 // The desktop rail is the one piece of navigation a phone layout cannot have.
 // It is hidden below 1024px, so the narrow window keeps the phone shell intact.
@@ -1133,6 +1158,7 @@ async function play (it) {
 }
 
 function tick () {
+  paintMini()
   const pct = state.duration ? Math.min(100, (state.pos / state.duration) * 100) : 0
   $('fill').style.width = pct + '%'
   $('knob').style.left = pct + '%'
@@ -2292,6 +2318,15 @@ async function demoRun () {
     if (kind === 'unsupported') { await openMode(MODES[0]); await sleep(400) }
     await verifyRun(kind)
     console.log('VERIFY done ' + kind)
+    return
+  }
+  if (d === 'mini') {
+    const it = find('h264') || state.items[0]
+    if (!it) return console.log('DEMO: no file')
+    await play(it); await waitLoaded(); await sleep(1200)
+    seekTo(5); await sleep(600)
+    show('home'); await sleep(900)
+    console.log('MINI visible=' + !$('mini').hidden + ' name=' + $('miniName').textContent + ' time=' + $('miniTime').textContent + ' playing=' + !state.paused)
     return
   }
   if (d === 'chapters') {

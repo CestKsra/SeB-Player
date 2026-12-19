@@ -633,3 +633,16 @@ body.dropping::after{
 .pin-card input:focus{outline:none;border-color:var(--amber)}
 .pin-err{min-height:16px;font-size:11px;color:#E0766A;margin-top:8px}
 .pin-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
+
+/* Mini player: the file keeps playing when you leave the player screen, and
+   this bar is where it lives until you come back. */
+#mini{position:fixed;right:18px;bottom:18px;z-index:70;display:flex;align-items:center;gap:10px;
+  width:min(420px,calc(100vw - 36px));padding:9px 12px;border:1px solid var(--line);border-radius:14px;
+  background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(10px);
+  box-shadow:0 12px 34px rgba(0,0,0,.35);animation:introIn .22s var(--ease) both}
+#mini[hidden]{display:none}
+.mini-mid{flex:1;min-width:0}
+.mini-name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-bar{height:3px;border-radius:2px;background:var(--line);margin-top:6px;overflow:hidden}
+.mini-bar i{display:block;height:100%;width:0;background:var(--amber);transition:width .25s linear}
+.mini-time{font-size:11px;color:var(--muted)}
