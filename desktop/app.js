@@ -119,8 +119,29 @@ $('miniStop').onclick = () => { closePlayer(); state.current = null; paintMini()
 // The desktop rail is the one piece of navigation a phone layout cannot have.
 // It is hidden below 1024px, so the narrow window keeps the phone shell intact.
 function setRail (key) {
-  for (const b of document.querySelectorAll('#rail .rail-item')) {
+  for (const b of document.querySelectorAll('#rail .rail-item, #tabbar .tab')) {
     b.setAttribute('aria-current', b.dataset.rail === key ? 'page' : 'false')
+  }
+}
+// Phones get the same sections as a bottom bar, built from the rail so the two
+// can never drift apart.
+function wireTabs () {
+  const bar = $('tabbar')
+  if (!bar) return
+  bar.innerHTML = ''
+  for (const b of document.querySelectorAll('#rail .rail-item')) {
+    const t = document.createElement('button')
+    t.className = 'tab'
+    t.dataset.rail = b.dataset.rail
+    t.setAttribute('aria-current', 'false')
+    const i = document.createElement('span'); i.className = 'ti'
+    const l = document.createElement('span'); l.className = 'tl'
+    const short = { documents: 'Docs', downloads: 'Files' }
+    i.textContent = (b.querySelector('.ri') || {}).textContent || ''
+    l.textContent = short[b.dataset.rail] || (b.querySelector('.rl') || {}).textContent || ''
+    t.append(i, l)
+    t.onclick = () => b.click()
+    bar.appendChild(t)
   }
 }
 
@@ -707,6 +728,8 @@ async function paintDiagnostics () {
   const caps = capsLine()
   $('diagVersion').textContent = version + (state.web ? ' · web build' : ' · desktop build')
   if ($('railVer')) $('railVer').textContent = version + (state.web ? ' · web' : ' · desktop')
+  const railSub = document.querySelector('#rail .rail-sub')
+  if (railSub) railSub.textContent = state.web ? 'web' : 'desktop'
   $('diagEngine').textContent = engine
   $('diagShell').textContent = state.web ? 'browser' : 'native window'
   if ($('diagPlayer')) {
@@ -1943,10 +1966,16 @@ const TOUR = [
 let tutI = 0
 function paintTut () {
   const s = TOUR[tutI]
+  // On a phone there is no Ctrl key and no left rail: the same step, told the
+  // way it actually works there.
+  const narrow = window.innerWidth < 1024
+  const body = (narrow && tutI === 0)
+    ? 'The bar at the bottom is the app. Home shows the library cards, the Continue row and what you touched last. Every section opens from there, and the bar keeps the section you are in lit.'
+    : s.b
   $('tutStep').textContent = (tutI + 1) + ' / ' + TOUR.length
   $('tutBody').innerHTML = '<div class="tut-title"></div><div class="tut-text"></div>'
   $('tutBody').querySelector('.tut-title').textContent = s.t
-  $('tutBody').querySelector('.tut-text').textContent = s.b
+  $('tutBody').querySelector('.tut-text').textContent = body
   $('tutPrev').disabled = tutI === 0
   $('tutNext').textContent = tutI === TOUR.length - 1 ? 'Done' : 'Next'
 }
@@ -2987,6 +3016,7 @@ async function boot () {
   paintSettings()
   wireSettings()
   wireRail()
+  wireTabs()
   state.shuffle = false
   state.repeat = 'off'
   state.web = window.seb.platform === 'web'
@@ -3016,6 +3046,7 @@ async function boot () {
   const recent = await window.seb.listLibrary()
   state.items = recent.items; state.root = recent.root
   renderRecent()
+  paintStats()
   tick()
   if (state.demo === 'library') { await openMode(MODES[0]) }
   else if (state.demo === 'player') {
@@ -3027,13 +3058,38 @@ async function boot () {
   else if (state.demo) { await demoRun() }
 }
 
+function paintStats () {
+  const host = $('statsStrip')
+  if (!host) return
+  const st = state.stats || loadStats()
+  const secs = st.seconds || 0
+  const items = [
+    ['Files played', String(st.plays || 0)],
+    ['Time watched', secs >= 3600 ? (secs / 3600).toFixed(1) + ' h' : Math.round(secs / 60) + ' min'],
+    ['Subtitle scripts', String((st.scripts || []).length)],
+    ['Days used', String((st.days || []).length)]
+  ]
+  host.innerHTML = ''
+  for (const pair of items) {
+    const d = document.createElement('div')
+    d.className = 'stat'
+    const v = document.createElement('div'); v.className = 'statv'; v.textContent = pair[1]
+    const k = document.createElement('div'); k.className = 'statk'; k.textContent = pair[0]
+    d.append(v, k)
+    host.appendChild(d)
+  }
+}
+
 function renderRecent () {
   const r = $('recent')
   r.innerHTML = ''
   if (!state.items.length) {
     r.innerHTML = '<div class="empty">' +
       (state.web ? 'No folder yet. Open Video and press “Choose folder”.' :
-        'Nothing yet. Video opens the folder scan; “Open file…” takes any file.') + '</div>'
+        'Nothing yet. Video opens the folder scan; “Open file…” takes any file.') + '</div>' +
+      '<button class="primary homeadd" id="homeAdd">' + (state.web ? 'Open Video' : 'Open a folder') + '</button>'
+    const add = $('homeAdd')
+    if (add) add.onclick = () => openMode(MODES[0])
   }
   const openAny = (it) => {
     if (isDoc(it)) return openDoc(it)

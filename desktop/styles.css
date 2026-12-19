@@ -719,3 +719,71 @@ body.web #bar{background:transparent}
 .intro-dock span{font-size:11px;color:var(--muted);padding:7px 11px;border-radius:10px;letter-spacing:.2px}
 .intro-dock span.on{color:var(--text);background:rgba(255,255,255,.07)}
 #intro.web .intro-body{padding-bottom:76px}
+
+/* The home screen earns its lower half with real counts from this device, and
+   the empty state gets a button instead of a sentence in a void. */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:2px 0 10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.statv{font-size:20px;font-weight:600;letter-spacing:-.3px}
+.statk{font-size:11px;color:var(--muted);margin-top:3px;letter-spacing:.3px}
+@media (max-width:700px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.homeadd{margin:10px 0 4px;align-self:flex-start}
+body.web .hello{margin-top:16px;line-height:1.5}
+
+/* ---------------- phones ----------------
+   The web build is what he opens on his phone, so the renderer has to hold at
+   390: the rail becomes a bottom bar, the tour and the gate size to the
+   viewport, and nothing is allowed to be wider than the screen. */
+html,body{max-width:100%;overflow-x:hidden}
+.tut-card{width:min(520px,calc(100vw - 28px));max-height:calc(100vh - 40px);overflow:auto;
+  background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;
+  text-align:start;animation:introIn .22s var(--ease) both}
+.tut-text,.tut-title{overflow-wrap:anywhere}
+#tabbar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:60;gap:2px;direction:ltr;
+  padding:6px 4px calc(6px + env(safe-area-inset-bottom));
+  background:color-mix(in srgb,var(--card) 95%,transparent);border-top:1px solid var(--line);
+  backdrop-filter:blur(12px)}
+#tabbar .tab{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;
+  background:none;border:0;color:var(--muted);font:inherit;padding:5px 0;border-radius:10px;cursor:pointer}
+#tabbar .tab .ti{font-size:16px;line-height:1}
+#tabbar .tab .tl{font-size:9px;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#tabbar .tab[aria-current="page"]{color:var(--amber);background:rgba(255,255,255,.05)}
+@media (max-width:1023px){
+  #tabbar{display:flex}
+  .screen{padding-bottom:88px}
+  #mini{bottom:78px}
+}
+@media (max-width:420px){#tabbar .tab .tl{font-size:8px}#tabbar .tab .ti{font-size:15px}}
+@media (max-width:760px){
+  .intro-body{width:calc(100vw - 32px);padding:0 4px}
+  .intro-title{font-size:clamp(22px,7vw,30px);line-height:1.22}
+  .intro-sub{font-size:14px;margin-bottom:18px}
+  .intro-points{max-width:100%;gap:10px;margin-bottom:18px}
+  .intro-point{font-size:12.5px}
+  .intro-actions{flex-wrap:wrap}
+  .intro-actions .primary,.intro-actions .ghost{flex:1 1 130px;min-width:0}
+  .intro-dock{max-width:calc(100vw - 20px);overflow:hidden;gap:2px;padding:6px;bottom:16px}
+  .intro-dock span{font-size:9.5px;padding:5px 6px}
+  #intro.web .intro-body{padding-bottom:66px}
+  .hello{font-size:22px;line-height:1.45;margin:8px 0 14px}
+}
+@media (max-width:520px){
+  .tut-actions{flex-wrap:wrap}
+  .tut-actions .grow{display:none}
+  .tut-card{padding:18px}
+}
+
+/* The gate's copy is Latin; the document is RTL for Arabic titles, so the
+   points and the dock carry their own direction instead of inheriting it. */
+.intro-points{direction:ltr;text-align:left}
+.intro-point{unicode-bidi:plaintext}
+.intro-dock{direction:ltr}
+.intro-title,.intro-sub,.intro-foot{direction:ltr;unicode-bidi:plaintext}
+
+.stats{direction:ltr}
+#tabbar .tab .tl{font-size:8.5px}
+
+/* The tour is written in English and must not inherit the document's RTL. */
+.tut-card{direction:ltr;text-align:left}
+.tut-head,.tut-step,.tut-title,.tut-text,.tut-actions{direction:ltr;unicode-bidi:plaintext}
+.tut-text{direction:ltr;text-align:left}
