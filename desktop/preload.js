@@ -1,5 +1,5 @@
 'use strict'
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
 const demoArg = process.argv.find((a) => a.startsWith('--seb-demo='))
 
@@ -25,6 +25,10 @@ contextBridge.exposeInMainWorld('seb', {
   dlList: () => ipcRenderer.invoke('dl:list'),
   dlReveal: () => ipcRenderer.invoke('dl:reveal'),
   onDl: (cb) => ipcRenderer.on('dl:event', (_e, ev) => cb(ev)),
+  shotPath: () => ipcRenderer.invoke('ui:shot-path'),
+  pin: () => ipcRenderer.invoke('ui:pin'),
+  listDir: (dir) => ipcRenderer.invoke('ui:list-dir', dir),
+  pathForFile: (f) => { try { return webUtils.getPathForFile(f) } catch (_) { return '' } },
   cmd: (...args) => ipcRenderer.invoke('video:cmd', args),
   request: (...args) => ipcRenderer.invoke('video:request', args),
   resumeGet: (file) => ipcRenderer.invoke('resume:get', file),

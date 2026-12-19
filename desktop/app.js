@@ -22,7 +22,7 @@ const MODES = [
   { key: 'documents', name: 'Documents', meta: 'PDF and office', color: 'var(--docs)', icon: '▦' }
 ]
 
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 
 const state = {
   screen: 'home',
@@ -35,6 +35,11 @@ const state = {
   queue: [],
   userQueue: [],
   index: -1,
+  subDelay: 0,
+  audDelay: 0,
+  ab: { a: null, b: null },
+  zoom: 0,
+  aspect: 'fit',
   audio: false,
   web: false,
   current: null,
@@ -78,7 +83,42 @@ function show (name) {
   $('back').hidden = name === 'home'
   $('brand').hidden = name !== 'home'
   $('title').hidden = name === 'home'
+  const railFor = (name === 'library' || name === 'player')
+    ? ({ audio: 'music', doc: 'documents', book: 'books', video: 'video' })[state.kind] || 'home'
+    : (name === 'docs' ? 'documents' : name)
+  setRail(railFor)
   if (name !== 'player') closePlayer()
+}
+
+// The desktop rail is the one piece of navigation a phone layout cannot have.
+// It is hidden below 1024px, so the narrow window keeps the phone shell intact.
+function setRail (key) {
+  for (const b of document.querySelectorAll('#rail .rail-item')) {
+    b.setAttribute('aria-current', b.dataset.rail === key ? 'page' : 'false')
+  }
+}
+
+function wireRail () {
+  if (!$('rail')) return
+  const go = {
+    home: () => { show('home'); renderHome(); $('title').textContent = '' },
+    downloads: () => openDownloads(),
+    settings: () => { show('settings'); $('title').textContent = 'Settings'; paintSettings() }
+  }
+  for (const m of MODES) go[m.key] = () => openMode(m)
+  for (const b of document.querySelectorAll('#rail .rail-item')) {
+    b.onclick = () => { const f = go[b.dataset.rail]; if (f) f() }
+  }
+  // Ctrl/Cmd + 1..6 jumps between sections; plain digits stay with the player.
+  window.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+    const order = ['home', 'video', 'music', 'books', 'documents', 'downloads']
+    const i = Number(e.key) - 1
+    if (!(i >= 0 && i < order.length)) return
+    e.preventDefault()
+    const f = go[order[i]]
+    if (f) f()
+  }, true)
 }
 
 function folderName (p) {
@@ -91,7 +131,7 @@ function folderName (p) {
 
 const PROFILE_KEY = 'seb.profile.v1'
 const ACCENTS = { amber: '#D9A441', blue: '#5B84D6', green: '#63B27A', rose: '#D97A9B' }
-const PROFILE_DEFAULTS = { name: '', theme: 'dark', accent: 'amber', speed: 1, resume: true }
+const PROFILE_DEFAULTS = { name: '', theme: 'dark', accent: 'amber', speed: 1, resume: true, volume: 100, autoplay: true, motion: true, subShadow: true, subBox: false }
 
 function loadProfile () {
   try { return Object.assign({}, PROFILE_DEFAULTS, JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}') || {}) } catch (_) { return Object.assign({}, PROFILE_DEFAULTS) }
@@ -113,6 +153,7 @@ function applyProfile () {
   hello.textContent = name ? (latin ? 'Hello ' + name : 'أهلاً ' + name) : 'أهلاً'
   hello.dir = latin ? 'ltr' : 'rtl'
   hello.style.textAlign = latin ? 'left' : 'right'
+  document.body.classList.toggle('no-motion', p.motion === false)
 }
 
 function paintChips (hostId, value) {
@@ -207,8 +248,19 @@ async function paintDiagnostics () {
     ? Object.keys(window.seb.capabilities).map((k) => k + ': ' + (window.seb.capabilities[k] ? 'yes' : 'no')).join(' · ')
     : 'reported by the shell'
   $('diagVersion').textContent = version + (state.web ? ' · web build' : ' · desktop build')
+  if ($('railVer')) $('railVer').textContent = version + (state.web ? ' · web' : ' · desktop')
   $('diagEngine').textContent = engine
   $('diagShell').textContent = state.web ? 'browser' : 'native window'
+  if ($('diagPlayer')) {
+    if (state.web) $('diagPlayer').textContent = 'the browser <video> element'
+    else {
+      let v = 'mpv'
+      try { const r = await window.seb.request('mpv-version'); if (r && r.data) v = 'mpv ' + r.data } catch (_) {}
+      $('diagPlayer').textContent = v
+    }
+    $('diagLib').textContent = (state.root || 'no folder chosen yet') + (state.items.length ? ' · ' + state.items.length + ' files' : '')
+    $('diagLast').textContent = state.lastError || 'none since launch'
+  }
   $('diagCaps').textContent = caps
   $('diagUpdateNote').textContent = state.web
     ? 'The web build updates when a new one is deployed: reload to take it.'
@@ -232,6 +284,12 @@ function paintSettings () {
   paintChips('setAccent', p.accent)
   paintChips('setSpeed', String(p.speed))
   paintChips('setResume', p.resume ? 'on' : 'off')
+  paintChips('setVol', String(p.volume))
+  paintChips('setAutoplay', p.autoplay ? 'on' : 'off')
+  paintChips('setMotion', p.motion ? 'on' : 'off')
+  paintChips('setSubSize', state.subSize)
+  paintChips('setSubShadow', p.subShadow === false ? 'off' : 'on')
+  paintChips('setSubBox', p.subBox ? 'on' : 'off')
   if ($('syncUrl')) {
     $('syncUrl').value = state.sync.url
     $('syncKey').value = state.sync.key
@@ -241,6 +299,7 @@ function paintSettings () {
 }
 
 function wireSettings () {
+  if ($('setTour')) $('setTour').onclick = () => openTutorial()
   $('setName').oninput = () => {
     state.profile.name = $('setName').value.slice(0, 24)
     saveProfile(); applyProfile()
@@ -254,6 +313,12 @@ function wireSettings () {
   chipSet('setAccent', (v) => { state.profile.accent = v })
   chipSet('setSpeed', (v) => { state.profile.speed = Number(v) })
   chipSet('setResume', (v) => { state.profile.resume = v === 'on' })
+  chipSet('setVol', (v) => { state.profile.volume = Number(v); setVolume(Number(v)) })
+  chipSet('setAutoplay', (v) => { state.profile.autoplay = v === 'on' })
+  chipSet('setMotion', (v) => { state.profile.motion = v === 'on' })
+  chipSet('setSubSize', (v) => { setSubSize(v) })
+  chipSet('setSubShadow', (v) => { state.profile.subShadow = v === 'on'; applySubStyle() })
+  chipSet('setSubBox', (v) => { state.profile.subBox = v === 'on'; applySubStyle() })
   if ($('syncUrl')) {
     $('syncUrl').oninput = () => { state.sync.url = $('syncUrl').value.trim(); saveSync() }
     $('syncKey').oninput = () => { state.sync.key = $('syncKey').value.trim(); saveSync() }
@@ -868,6 +933,9 @@ async function play (it) {
   // stepping through the queue is not audio-only: video episodes use it too
   $('prev').hidden = false
   $('next').hidden = false
+  // mpv is starting here, so this is the first moment the subtitle style can be
+  // pushed to it: margins and size are computed from the current window width.
+  setTimeout(() => applySubStyle(), 300)
   $('queuebtn').textContent = state.userQueue.length ? 'QUEUE ' + state.userQueue.length : 'QUEUE'
   $('subbtn').hidden = audio
   $('audbtn').hidden = audio
@@ -1021,7 +1089,42 @@ function setSubSize (k) {
   state.subSize = k === 'm' || k === 'l' ? k : 's'
   document.documentElement.dataset.subs = state.subSize
   try { localStorage.setItem('seb.subs', state.subSize) } catch (_) {}
-  if (!state.web && typeof mpvSet === 'function') mpvSet('sub-font-size', state.subSize === 's' ? 26 : state.subSize === 'm' ? 34 : 46)
+  applySubStyle()
+}
+
+// Subtitle look: size, shadow, and whether the cue sits on a filled plate.
+// Off is the default, the way Netflix does it - the words sit on the picture
+// with a thin edge and a soft shadow. The switch exists because a dark plate is
+// genuinely easier to read on a very busy frame, and that is his call.
+function applySubStyle () {
+  const p = state.profile || {}
+  const shadow = p.subShadow !== false
+  const box = p.subBox === true
+  document.documentElement.style.setProperty('--cue-bg', box ? 'rgba(0,0,0,.62)' : 'transparent')
+  document.documentElement.style.setProperty('--cue-shadow',
+    shadow ? '0 1px 2px rgba(0,0,0,.95), 0 2px 8px rgba(0,0,0,.75)' : 'none')
+  if (!state.web && typeof mpvSet === 'function') {
+    const size = state.subSize === 'm' ? 34 : state.subSize === 'l' ? 46 : 26
+    // Both the type size and the safe margin follow the window. A margin that
+    // is right on a 1280 window leaves almost nothing to read on a 370 one, and
+    // a fixed size turns a two-line cue into four.
+    // Size follows the height of the picture area, not the width, because that
+    // is what the eye compares the words to. A hard floor keeps the text at
+    // roughly 14 logical pixels even in a 370-wide window; when that floor
+    // forces a third line, three readable lines win over two unreadable ones.
+    const w = Math.max(320, window.innerWidth || 1280)
+    const stage = $('picture')
+    const h = Math.max(160, (stage && stage.getBoundingClientRect().height) || window.innerHeight * 0.6)
+    const mult = state.subSize === 'l' ? 1.45 : state.subSize === 'm' ? 1.2 : 1
+    const targetPx = Math.min(34, Math.max(14, h * 0.045 * mult))
+    const fontPt = Math.round(targetPx * 720 / h)
+    const marginX = Math.max(16, Math.round(w * 0.05))
+    mpvSet('sub-font-size', fontPt)
+    mpvSet('sub-margin-x', marginX)
+    mpvSet('sub-shadow-offset', shadow ? 2 : 0)
+    mpvSet('sub-border-size', shadow ? 2.6 : 1.8)
+    mpvSet('sub-back-color', box ? '#0000009E' : '#00000000')
+  }
 }
 
 function openSubMenu () {
@@ -1169,6 +1272,195 @@ function showError (raw) {
   tick()
 }
 
+// ---------------- player extras: delay, loop, view, capture ----------------
+// Every one of these is an mpv property on the desktop and a plain no-op with
+// a named reason in the browser, so the control never lies about what it does.
+
+function fmtSigned (v) {
+  const n = Math.abs(v).toFixed(1)
+  return (v < 0 ? '−' : '+') + n + 's'
+}
+
+function nudgeSubDelay (d) {
+  if (state.web) return toast('Subtitle delay needs the desktop player.')
+  state.subDelay = Math.round((state.subDelay + d) * 10) / 10
+  mpvSet('sub-delay', state.subDelay)
+  toast('Subtitles ' + fmtSigned(state.subDelay))
+  if (!$('submenu').hidden) openSubMenu()
+}
+
+function nudgeAudDelay (d) {
+  if (state.web) return toast('Audio delay needs the desktop player.')
+  state.audDelay = Math.round((state.audDelay + d) * 10) / 10
+  mpvSet('audio-delay', state.audDelay)
+  toast('Audio ' + fmtSigned(state.audDelay))
+  if (!$('audmenu').hidden) openAudMenu()
+}
+
+function abCycle () {
+  if (state.web) return toast('A–B loop needs the desktop player.')
+  const pos = state.pos
+  if (state.ab.a === null) {
+    state.ab = { a: pos, b: null }
+    mpvSet('ab-loop-a', pos)
+    toast('A–B: A at ' + fmt(pos))
+  } else if (state.ab.b === null) {
+    state.ab.b = pos
+    mpvSet('ab-loop-b', pos)
+    toast('A–B: looping ' + fmt(state.ab.a) + ' → ' + fmt(pos))
+  } else {
+    state.ab = { a: null, b: null }
+    mpvSet('ab-loop-a', 'no'); mpvSet('ab-loop-b', 'no')
+    toast('A–B cleared')
+  }
+  $('abbtn').classList.toggle('on', state.ab.a !== null)
+}
+
+async function captureFrame () {
+  if (state.web) return toast('Screenshots need the desktop player.')
+  const p = await window.seb.shotPath()
+  const r = await window.seb.request('screenshot-to-file', p, 'video')
+  if (r && r.error) return toast('Screenshot failed: ' + r.error)
+  toast('Saved ' + p)
+}
+
+async function togglePin () {
+  if (!window.seb.pin) return toast('Keep on top is desktop only.')
+  const on = await window.seb.pin()
+  $('pinbtn').classList.toggle('on', !!on)
+  toast(on ? 'Window stays on top' : 'Window is normal again')
+}
+
+function setView (mode) {
+  const v = $('webvideo')
+  state.aspect = mode
+  if (state.web) {
+    if (v) v.style.objectFit = mode === 'fill' ? 'cover' : 'contain'
+    if (mode === 'zoom+') { state.zoom = Math.min(2, state.zoom + 0.1); if (v) v.style.transform = 'scale(' + (1 + state.zoom) + ')' }
+    else if (mode === 'zoom-') { state.zoom = Math.max(0, state.zoom - 0.1); if (v) v.style.transform = 'scale(' + (1 + state.zoom) + ')' }
+    else if (mode === 'reset') { state.zoom = 0; if (v) { v.style.transform = ''; v.style.objectFit = 'contain' } }
+  } else {
+    if (mode === 'fit') { mpvSet('video-aspect-override', 'no'); mpvSet('video-crop', '') }
+    else if (mode === 'fill') { mpvSet('video-aspect-override', 'no'); mpvSet('video-crop', '') ; mpvSet('video-zoom', 0) }
+    else if (mode === '16:9' || mode === '4:3') mpvSet('video-aspect-override', mode)
+    else if (mode === 'zoom+') { state.zoom = Math.min(2, state.zoom + 0.1); mpvSet('video-zoom', state.zoom) }
+    else if (mode === 'zoom-') { state.zoom = Math.max(0, state.zoom - 0.1); mpvSet('video-zoom', state.zoom) }
+    else if (mode === 'reset') { state.zoom = 0; mpvSet('video-zoom', 0); mpvSet('video-aspect-override', 'no'); mpvSet('video-crop', '') }
+  }
+  toast('View: ' + (mode === 'reset' ? 'reset' : mode) + (state.zoom ? ' · zoom ' + state.zoom.toFixed(1) : ''))
+  if (!$('viewmenu').hidden) openViewMenu()
+}
+
+function openViewMenu () {
+  closeMenus()
+  const m = $('viewmenu')
+  m.innerHTML = ''
+  const mark = (on) => on ? ' ✓' : ''
+  m.appendChild(menuItem('Fit to window' + mark(state.aspect === 'fit' && !state.zoom), '', state.aspect === 'fit', () => { setView('fit'); closeMenus() }))
+  m.appendChild(menuItem('Fill the window' + mark(state.aspect === 'fill'), '', state.aspect === 'fill', () => { setView('fill'); closeMenus() }))
+  m.appendChild(menuItem('Force 16:9' + mark(state.aspect === '16:9'), '', state.aspect === '16:9', () => { setView('16:9'); closeMenus() }))
+  m.appendChild(menuItem('Force 4:3' + mark(state.aspect === '4:3'), '', state.aspect === '4:3', () => { setView('4:3'); closeMenus() }))
+  const row = document.createElement('div')
+  row.className = 'menu-sizerow'
+  const lbl = document.createElement('span')
+  lbl.className = 'menu-hint'
+  lbl.textContent = 'Zoom ' + state.zoom.toFixed(1)
+  row.appendChild(lbl)
+  const minus = document.createElement('button'); minus.className = 'chip'; minus.textContent = '−'
+  minus.onclick = (e) => { e.stopPropagation(); setView('zoom-') }
+  const plus = document.createElement('button'); plus.className = 'chip'; plus.textContent = '+'
+  plus.onclick = (e) => { e.stopPropagation(); setView('zoom+') }
+  row.appendChild(minus); row.appendChild(plus)
+  m.appendChild(row)
+  m.appendChild(menuItem('Reset view', '', false, () => { setView('reset'); closeMenus() }))
+  m.hidden = false
+  $('menuHost').hidden = false
+}
+
+// Files dropped on the window: a video opens and the rest become the queue, a
+// subtitle file attaches to what is playing, a folder becomes a queue.
+async function onDrop (e) {
+  e.preventDefault()
+  document.body.classList.remove('dropping')
+  const files = Array.from((e.dataTransfer && e.dataTransfer.files) || [])
+  if (!files.length) return
+  const paths = files.map((f) => (window.seb.pathForFile ? window.seb.pathForFile(f) : (f.path || ''))).filter(Boolean)
+  if (!paths.length) return
+  const isSub = (p) => /\.(srt|vtt|ass|ssa)$/i.test(p)
+  const isMedia = (p) => /\.(mp4|mkv|webm|mov|avi|m4v|ts|mp3|m4a|aac|flac|wav|ogg|opus|wma|aiff)$/i.test(p)
+  const subs = paths.filter(isSub)
+  const media = paths.filter(isMedia)
+  const dirs = paths.filter((p) => !isSub(p) && !isMedia(p))
+  for (const s of subs) {
+    const r = await window.seb.request('sub-add', s, 'select')
+    toast(r && r.error ? 'Subtitle failed: ' + r.error : 'Subtitle added: ' + s.split(/[\\/]/).pop())
+  }
+  if (media.length) {
+    const kindOf = (p) => (/\.(mp3|m4a|aac|flac|wav|ogg|opus|wma|aiff)$/i.test(p) ? 'audio' : 'video')
+    state.queue = media.map((p) => ({ file: p, url: p, name: p.split(/[\\/]/).pop(), size: 0, kind: kindOf(p) }))
+    state.index = 0
+    state.kind = kindOf(media[0])
+    show('library')
+    $('title').textContent = state.queue[0].name
+    await play(state.queue[0])
+    if (state.queue.length > 1) toast(state.queue.length + ' files queued from the drop')
+    return
+  }
+  if (dirs.length && window.seb.listDir) {
+    const lib = await window.seb.listDir(dirs[0])
+    const items = (lib.items || []).filter((i) => isMedia(i.name || '') || /\.(mp4|mkv|webm|mov|avi|m4v|mp3|m4a|aac|flac|wav|ogg|opus)$/i.test(i.name || ''))
+    if (!items.length) return toast('No playable files in that folder.')
+    state.items = items
+    state.kind = 'video'
+    state.queue = items
+    state.index = 0
+    show('library')
+    $('title').textContent = folderName(dirs[0])
+    await play(items[0])
+    toast(items.length + ' files queued from ' + folderName(dirs[0]))
+  }
+}
+
+document.addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('dropping') })
+document.addEventListener('dragleave', (e) => { if (e.target === document.documentElement) document.body.classList.remove('dropping') })
+document.addEventListener('drop', onDrop)
+
+// ---------------- first run and the tour ----------------
+// The intro is shown once per profile; the tour can be replayed from Settings
+// and from the intro itself, so nothing is lost if it is skipped.
+const TOUR = [
+  { t: 'The rail', b: 'The left rail is the app. Home shows the library cards, the Continue row and what you touched last. Every section opens from here, and Ctrl with 1 to 6 jumps between them without the mouse.' },
+  { t: 'The player', b: 'Space plays and pauses, J and L jump ten seconds, the arrows nudge five or thirty with Shift, and , and . step one frame. The volume arrows, M for mute, and F for fullscreen are the same keys you already know.' },
+  { t: 'Subtitles and audio', b: 'S cycles subtitle tracks and A cycles audio tracks. Shift with , and . moves subtitle timing by a tenth of a second, Alt with the same keys moves audio timing, and both menus show the current delay so you can see what you changed.' },
+  { t: 'The timeline', b: 'Hovering the bar tells you where you would land before you click. Drag the knob to scrub, click anywhere to jump, and Shift with L sets an A–B loop when you want one section to repeat.' },
+  { t: 'Books and documents', b: 'EPUB books open in the reader with its own text size, paper theme and saved position. PDFs and text files open in the documents reader, and both remember where you were per file.' },
+  { t: 'Files and downloads', b: 'Drop a file on the window to play it, drop several to queue them, drop a folder to queue everything in it, and drop a subtitle file to attach it to what is playing. Downloads keeps the files you asked it to fetch.' }
+]
+let tutI = 0
+function paintTut () {
+  const s = TOUR[tutI]
+  $('tutStep').textContent = (tutI + 1) + ' / ' + TOUR.length
+  $('tutBody').innerHTML = '<div class="tut-title"></div><div class="tut-text"></div>'
+  $('tutBody').querySelector('.tut-title').textContent = s.t
+  $('tutBody').querySelector('.tut-text').textContent = s.b
+  $('tutPrev').disabled = tutI === 0
+  $('tutNext').textContent = tutI === TOUR.length - 1 ? 'Done' : 'Next'
+}
+function openTutorial () { tutI = 0; paintTut(); $('tutorial').hidden = false }
+function closeTutorial () { $('tutorial').hidden = true }
+$('tutClose').onclick = closeTutorial
+$('tutPrev').onclick = () => { if (tutI > 0) { tutI--; paintTut() } }
+$('tutNext').onclick = () => { if (tutI < TOUR.length - 1) { tutI++; paintTut() } else closeTutorial() }
+
+function introSeen () { try { return localStorage.getItem('seb.introSeen') === '1' } catch (_) { return true } }
+function closeIntro (tour) {
+  $('intro').hidden = true
+  try { localStorage.setItem('seb.introSeen', '1') } catch (_) {}
+  if (tour) openTutorial()
+}
+$('introGo').onclick = () => closeIntro(false)
+$('introTour').onclick = () => closeIntro(true)
+
 // ---------------- keyboard ----------------
 
 const KEYS = [
@@ -1179,9 +1471,22 @@ const KEYS = [
   ['↑ / ↓', 'Volume up / down'],
   ['M', 'Mute'],
   ['[ / ]', 'Speed down / up'],
+  ['J / L', 'Back / forward 10 seconds'],
   ['S', 'Next subtitle track'],
+  ['Shift + , / .', 'Subtitle delay −0.1s / +0.1s'],
   ['A', 'Next audio track'],
+  ['Alt + , / .', 'Audio delay −0.1s / +0.1s'],
+  [', / .', 'Step one frame back / forward'],
+  ['Shift + L', 'A–B loop: set A, set B, clear'],
+  ['V', 'Aspect, zoom and crop'],
+  ['C', 'Save a screenshot of this frame'],
+  ['T', 'Keep the window on top'],
   ['F', 'Fullscreen'],
+  ['I', 'Picture in picture (web)'],
+  ['N / P', 'Next / previous file'],
+  ['H / R', 'Shuffle / repeat'],
+  ['Q', 'Queue'],
+  ['Ctrl + 1…6', 'Jump between sections'],
   ['?', 'This panel'],
   ['Esc', 'Close panel / back']
 ]
@@ -1224,6 +1529,18 @@ window.addEventListener('keydown', (e) => {
   if (k === 'p' || k === 'P') { step(-1); return }
   if (k === 'f' || k === 'F') { window.seb.setFullscreen(); return }
   if (k === 'i' || k === 'I') { $('pipbtn').click(); return }
+  if (k === 'j' || k === 'J') { seekBy(-10); return }
+  if (k === 'l' && !e.shiftKey) { seekBy(10); return }
+  if (k === 'L' && e.shiftKey) { abCycle(); return }
+  if (k === ',' && e.shiftKey) { nudgeSubDelay(-0.1); return }
+  if (k === '.' && e.shiftKey) { nudgeSubDelay(0.1); return }
+  if (k === ',' && e.altKey) { nudgeAudDelay(-0.1); return }
+  if (k === '.' && e.altKey) { nudgeAudDelay(0.1); return }
+  if (k === ',' && !e.shiftKey && !e.altKey) { window.seb.cmd('frame-back-step'); return }
+  if (k === '.' && !e.shiftKey && !e.altKey) { window.seb.cmd('frame-step'); return }
+  if (k === 'v' || k === 'V') { $('viewmenu').hidden ? openViewMenu() : closeMenus(); return }
+  if (k === 'c' || k === 'C') { captureFrame(); return }
+  if (k === 't' || k === 'T') { togglePin(); return }
   if (k === 'q' || k === 'Q') { $('queuemenu').hidden ? openQueueMenu() : closeMenus(); return }
   if (k === '?') { toggleKeys(); return }
   if (k === 'Escape') { if (!$('shortcuts').hidden) toggleKeys(false); return }
@@ -1305,6 +1622,10 @@ $('openlink').onclick = () => {
 }
 $('volmute').onclick = () => { window.seb.cmd('cycle', 'mute') }
 $('volume').oninput = (e) => setVolume(Number(e.target.value))
+$('abbtn').onclick = abCycle
+$('viewbtn').onclick = () => { $('viewmenu').hidden ? openViewMenu() : closeMenus() }
+$('shotbtn').onclick = captureFrame
+$('pinbtn').onclick = togglePin
 $('speedbtn').onclick = () => {
   const i = SPEEDS.findIndex((s) => Math.abs(s - state.speed) < 0.01)
   setSpeed(SPEEDS[(i + 1) % SPEEDS.length])
@@ -1406,6 +1727,10 @@ window.seb.onMpv((ev) => {
   }
   if (ev.type === 'mpv' && ev.event === 'file-loaded') {
     state.loaded = true
+    // mpv is definitely up here, so the subtitle style is pushed now: size and
+    // safe margin are computed from the current window, and the settings for
+    // shadow and background reach the renderer from this point on.
+    applySubStyle()
     if (state.profile && state.profile.speed && state.profile.speed !== 1) setSpeed(state.profile.speed)
     if (state.current) maybeResume(state.current.file)
     tick()
@@ -1729,6 +2054,43 @@ async function demoRun () {
     const sub = tracksOf('sub').find((t) => t.id === state.sid)
     if (sub) toast('Subtitle: ' + trackName(sub) + ' · ' + trackMeta(sub))
     console.log('DEMO: subs ready')
+  } else if (d === 'subdelay') {
+    // the delay control, on screen: two nudges forward, one back, so the toast
+    // shows a real value rather than a mocked one.
+    const it = find('hevc')
+    if (!it) return console.log('DEMO: no hevc file')
+    await play(it)
+    await waitLoaded()
+    await sleep(500)
+    seekTo(9)
+    await sleep(900)
+    nudgeSubDelay(0.5)
+    await sleep(220)
+    nudgeSubDelay(0.5)
+    await sleep(220)
+    nudgeSubDelay(-0.5)
+    console.log('DEMO: subdelay ready delay=' + state.subDelay)
+  } else if (d === 'subswitch' || d === 'subpick') {
+    // multi-track check: one file, three subtitle tracks, switched live while a
+    // cue is on screen. The shot lands just after the switch, so any text left
+    // over from the previous track is visible in the frame.
+    const it = find(state.demo === 'subpick' ? 'pick langs' : 'multi langs')
+    if (!it) return console.log('DEMO: no multi-track file')
+    await play(it)
+    await waitLoaded()
+    await sleep(600)
+    seekTo(9)
+    await sleep(1400)
+    const subs = tracksOf('sub')
+    console.log('DEMO: subtracks=' + JSON.stringify(subs.map((t) => [t.id, t.lang, t.title, t.selected])))
+    if (d === 'subswitch' && subs.length > 1) {
+      const next = subs[1]
+      mpvSet('sid', next.id)
+      state.sid = next.id
+      console.log('DEMO: switched to ' + next.id + ' ' + (next.lang || ''))
+    }
+    await sleep(250)
+    console.log('DEMO: subswitch ready')
   } else if (d === 'audio') {
     const it = find('two tracks')
     if (!it) return console.log('DEMO: no two-track file')
@@ -1845,12 +2207,16 @@ async function boot () {
   state.profile = loadProfile()
   state.sync = loadSync()
   applyProfile()
+  applySubStyle()
   paintSettings()
   wireSettings()
+  wireRail()
   state.shuffle = false
   state.repeat = 'off'
   state.web = window.seb.platform === 'web'
   try { state.resume = (await window.seb.resumeAll()) || {} } catch (_) { state.resume = {} }
+  if (!state.demo && !introSeen()) { paintTut(); $('intro').hidden = false }
+  if (!state.web && $('pinbtn')) $('pinbtn').hidden = false
   if (state.web) {
     $('picture').classList.remove('audio-mode')
     if (window.seb.capabilities && window.seb.capabilities.folderPicker) $('pickfolder').hidden = false
@@ -1909,4 +2275,12 @@ function renderRecent () {
   head.hidden = !watching.length
   for (const w of watching) box.appendChild(rowItem(w.it, () => play(w.it)))
 }
+// A resized window is a different subtitle problem: the cue has to keep its
+// margins and its line count, so the style is recomputed, not just redrawn.
+let subResizeTimer = null
+window.addEventListener('resize', () => {
+  clearTimeout(subResizeTimer)
+  subResizeTimer = setTimeout(() => applySubStyle(), 180)
+})
+
 boot()

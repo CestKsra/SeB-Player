@@ -74,10 +74,38 @@ class Mpv {
       '--aid=auto',
       '--sid=auto',
       '--sub-auto=exact',
+      // Arabic first, then English: the phone build learned this the hard way
+      // (a file whose first track was English silently won), so the desktop
+      // states the preference instead of trusting track order.
+      '--slang=ar,ara,en,eng',
       '--sub-font-size=30',
-      '--sub-border-size=2.6',
-      '--sub-shadow-offset=1'
+      '--sub-border-size=3.2',
+      '--sub-shadow-offset=2.6',
+      '--sub-blur=0.3',
+      // The cue sits on the picture, never in the black bars and never on a
+      // filled plate: a thin edge plus a soft shadow is what keeps it readable
+      // on a bright sky. sub-use-margins=no is the option that moves it out of
+      // the letterbox and over the video.
+      '--sub-use-margins=no',
+      '--sub-align-y=bottom',
+      '--sub-margin-y=30',
+      '--sub-margin-x=72',
+      '--sub-line-spacing=3',
+      '--sub-back-color=#00000000'
     ]
+    // One family for every script. Noto Sans and its Arabic, Hebrew, Thai and
+    // Devanagari siblings are drawn to sit together at the same weight, so a
+    // Hebrew cue and a Latin cue do not look like two different apps. CJK falls
+    // through fontconfig to the platform's own CJK sans, which matches in weight.
+    const fontDirs = [
+      path.join(process.resourcesPath || '', 'fonts'),
+      path.join(__dirname, 'resources', 'fonts')
+    ]
+    const fontDir = fontDirs.find((d) => { try { return fs.statSync(d).isDirectory() } catch (_) { return false } })
+    if (fontDir) {
+      args.push('--sub-fonts-dir=' + fontDir)
+      args.push('--sub-font=Noto Sans')
+    }
     if (this.wid) args.push('--wid=' + this.wid)
     if (process.env.SEB_MPV_CTX) args.push('--gpu-context=' + process.env.SEB_MPV_CTX)
     this.proc = spawn(this.bin, args, { stdio: ['ignore', 'ignore', 'pipe'] })

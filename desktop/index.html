@@ -12,6 +12,21 @@
 </head>
 <body>
 <div id="app">
+  <nav id="rail" aria-label="Sections">
+    <div class="rail-brand"><span class="rail-logo">SeB</span><span class="rail-sub">desktop</span></div>
+    <div class="rail-group">
+      <button class="rail-item" data-rail="home" aria-current="page"><span class="ri">⌂</span><span class="rl">Home</span></button>
+      <button class="rail-item" data-rail="video"><span class="ri">▶</span><span class="rl">Video</span></button>
+      <button class="rail-item" data-rail="music"><span class="ri">♪</span><span class="rl">Music</span></button>
+      <button class="rail-item" data-rail="books"><span class="ri">▤</span><span class="rl">Books</span></button>
+      <button class="rail-item" data-rail="documents"><span class="ri">▦</span><span class="rl">Documents</span></button>
+      <button class="rail-item" data-rail="downloads"><span class="ri">↓</span><span class="rl">Downloads</span></button>
+    </div>
+    <div class="rail-foot">
+      <button class="rail-item" data-rail="settings"><span class="ri">⚙</span><span class="rl">Settings</span></button>
+      <div class="rail-ver" id="railVer">SeB</div>
+    </div>
+  </nav>
   <header id="bar">
     <button id="back" class="icon" hidden title="Back">‹</button>
     <div id="brand">SeB</div>
@@ -39,6 +54,13 @@
       </div>
       <input id="setName" class="field setfield" type="text" maxlength="24" placeholder="Your name">
     </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Tour</div>
+        <div class="setmeta">The walkthrough of every system, in six steps</div>
+      </div>
+      <div class="chips"><button id="setTour" class="ghost">Replay the tour</button></div>
+    </div>
     <div class="section">APPEARANCE</div>
     <div class="setrow">
       <div class="setlabel">
@@ -63,6 +85,16 @@
         <button class="chip" data-v="rose">Rose</button>
       </div>
     </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Motion</div>
+        <div class="setmeta">Screen and control animation. Off keeps everything instant.</div>
+      </div>
+      <div class="chips" id="setMotion">
+        <button class="chip" data-v="on">On</button>
+        <button class="chip" data-v="off">Off</button>
+      </div>
+    </div>
     <div class="section">PLAYBACK</div>
     <div class="setrow">
       <div class="setlabel">
@@ -73,6 +105,59 @@
         <button class="chip" data-v="1">1.0×</button>
         <button class="chip" data-v="1.25">1.25×</button>
         <button class="chip" data-v="1.5">1.5×</button>
+      </div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Default volume</div>
+        <div class="setmeta">Where the volume starts when a file opens</div>
+      </div>
+      <div class="chips" id="setVol">
+        <button class="chip" data-v="50">50</button>
+        <button class="chip" data-v="75">75</button>
+        <button class="chip" data-v="100">100</button>
+      </div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Play the next file</div>
+        <div class="setmeta">When one ends, continue with the queue</div>
+      </div>
+      <div class="chips" id="setAutoplay">
+        <button class="chip" data-v="on">On</button>
+        <button class="chip" data-v="off">Off</button>
+      </div>
+    </div>
+    <div class="section">SUBTITLES</div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Size</div>
+        <div class="setmeta">Small, medium or large, on every screen</div>
+      </div>
+      <div class="chips" id="setSubSize">
+        <button class="chip" data-v="s">S</button>
+        <button class="chip" data-v="m">M</button>
+        <button class="chip" data-v="l">L</button>
+      </div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Shadow</div>
+        <div class="setmeta">A thin edge and a soft shadow keep the words readable on a bright frame</div>
+      </div>
+      <div class="chips" id="setSubShadow">
+        <button class="chip" data-v="on">On</button>
+        <button class="chip" data-v="off">Off</button>
+      </div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Background</div>
+        <div class="setmeta">Off sits the words straight on the picture</div>
+      </div>
+      <div class="chips" id="setSubBox">
+        <button class="chip" data-v="off">Off</button>
+        <button class="chip" data-v="on">On</button>
       </div>
     </div>
     <div class="section">SYNC</div>
@@ -117,9 +202,27 @@
     </div>
     <div class="setrow">
       <div class="setlabel">
-        <div class="setname">This build can</div>
-        <div class="setmeta" id="diagCaps">Reading…</div>
+        <div class="setname">Player</div>
       </div>
+      <div class="setval" id="diagPlayer">Reading…</div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Library</div>
+      </div>
+      <div class="setval" id="diagLib">Reading…</div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Last error</div>
+      </div>
+      <div class="setval" id="diagLast">Reading…</div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">This build can</div>
+      </div>
+      <div class="setval" id="diagCaps">Reading…</div>
     </div>
     <div class="setrow">
       <div class="setlabel">
@@ -195,6 +298,7 @@
       <div class="menu" id="submenu" hidden></div>
       <div class="menu" id="audmenu" hidden></div>
       <div class="menu" id="queuemenu" hidden></div>
+      <div class="menu" id="viewmenu" hidden></div>
     </div>
 
     <div id="shortcuts" hidden>
@@ -223,6 +327,10 @@
         <button id="shufbtn" class="chip" title="Shuffle (H)" hidden>SHUFFLE OFF</button>
         <button id="repbtn" class="chip" title="Repeat (R)" hidden>REPEAT OFF</button>
         <button id="queuebtn" class="chip" title="Queue (Q)">QUEUE</button>
+        <button id="abbtn" class="chip" title="A–B loop (Shift+L)">A–B</button>
+        <button id="viewbtn" class="chip" title="Aspect, zoom, crop (V)">VIEW</button>
+        <button id="shotbtn" class="icon" title="Screenshot (C)">◉</button>
+        <button id="pinbtn" class="icon" title="Keep on top (T)" hidden>⇧</button>
         <button id="keysbtn" class="chip" title="Keyboard (?)">?</button>
         <button id="pipbtn" class="icon" title="Picture in picture (I)" hidden>⧉</button>
         <button id="fsbtn" class="icon" title="Fullscreen (F)">⛶</button>
@@ -287,6 +395,39 @@
     <div class="list" id="dlList"></div>
   </section>
 
+
+  <div id="intro" hidden>
+    <div class="intro-card">
+      <div class="intro-mark">SeB</div>
+      <div class="intro-title">A player that gets out of the way</div>
+      <div class="intro-points">
+        <div class="intro-point"><span>▶</span><div><b>Everything plays.</b> Video, music, books and documents in one window, with mpv under the hood so HEVC and dual audio work.</div></div>
+        <div class="intro-point"><span>⌨</span><div><b>Built for the keyboard.</b> Space, arrows, J and L, and a shortcuts sheet on the ? key.</div></div>
+        <div class="intro-point"><span>↺</span><div><b>It remembers.</b> Every file resumes where you stopped, and the queue keeps the folder you dropped on it.</div></div>
+      </div>
+      <div class="intro-actions">
+        <button class="ghost" id="introTour">Take the tour</button>
+        <button class="primary" id="introGo">Start</button>
+      </div>
+      <div class="intro-foot">This shows once. You can replay the tour from Settings.</div>
+    </div>
+  </div>
+
+  <div id="tutorial" hidden>
+    <div class="tut-card">
+      <div class="tut-head">
+        <div class="tut-kicker">TOUR</div>
+        <div class="tut-step" id="tutStep">1 / 6</div>
+      </div>
+      <div class="tut-body" id="tutBody"></div>
+      <div class="tut-actions">
+        <button class="ghost" id="tutClose">Close</button>
+        <span class="grow"></span>
+        <button class="ghost" id="tutPrev">Back</button>
+        <button class="primary" id="tutNext">Next</button>
+      </div>
+    </div>
+  </div>
 </div>
 <script src="platform.js"></script>
 <script src="app.js"></script>

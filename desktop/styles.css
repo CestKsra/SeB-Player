@@ -353,7 +353,13 @@ select.field{appearance:none;padding-right:10px}
 }
 /* Subtitles: a phone screen is small, so the default cue size is small.
    The player's SUB menu still offers S, M and L. */
-#webvideo::cue { font-size: min(3.6vw, 20px); line-height: 1.35; background: rgba(0,0,0,.5) }
+#webvideo::cue {
+  font-size: min(3.6vw, 20px); line-height: 1.45;
+  background: var(--cue-bg, transparent);
+  text-shadow: var(--cue-shadow, 0 1px 2px rgba(0,0,0,.95));
+  font-family: "Noto Sans", "Noto Sans Arabic", "Noto Sans Hebrew", "Noto Sans Thai", "Noto Sans Devanagari", system-ui, sans-serif;
+  font-weight: 500
+}
 html[data-subs="m"] #webvideo::cue { font-size: min(5vw, 30px) }
 html[data-subs="l"] #webvideo::cue { font-size: min(7vw, 42px) }
 /* A phone should not show a native scrollbar down the side of the page. */
@@ -365,3 +371,227 @@ html[data-subs="l"] #webvideo::cue { font-size: min(7vw, 42px) }
 /* A placeholder <img> with no src makes Chromium draw a broken-image glyph.
    Hide any image that has no source at all instead of showing it broken. */
 img:not([src]), img[src=""], img[src="about:blank"]{display:none!important}
+/* ---------------- desktop shell ----------------
+   One renderer, two shells: everything here is gated on width, so the phone
+   layout is untouched and a narrow desktop window falls back to it. */
+.screen{scrollbar-width:thin;scrollbar-color:#3a352e transparent}
+.screen::-webkit-scrollbar{width:10px;height:10px}
+.screen::-webkit-scrollbar-track{background:transparent}
+.screen::-webkit-scrollbar-thumb{background:#2E2A25;border-radius:9px;border:2px solid transparent;background-clip:content-box}
+.screen::-webkit-scrollbar-thumb:hover{background:#4A443A;background-clip:content-box}
+#rail{display:none}
+
+/* Calm light, two static glows: no drift, no grain, nothing that moves while you read. */
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(820px 520px at 88% -12%, rgba(217,138,106,.10), transparent 62%),
+    radial-gradient(760px 540px at -8% 112%, rgba(155,123,224,.10), transparent 62%);
+}
+#app{position:relative;z-index:1}
+
+.screen:not([hidden]){animation:sebIn .22s cubic-bezier(.2,.7,.3,1) both}
+@keyframes sebIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+@media (min-width:1024px){
+  #app{
+    display:grid;grid-template-columns:248px minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr);height:100%;direction:ltr;
+  }
+  #rail{
+    display:flex;flex-direction:column;gap:4px;direction:ltr;
+    grid-column:1;grid-row:1 / span 2;min-height:0;
+    padding:20px 14px 16px;border-right:1px solid var(--line);
+    background:linear-gradient(180deg,rgba(28,26,23,.72),rgba(13,13,15,.35));
+  }
+  #bar{grid-column:2;grid-row:1;direction:rtl;height:60px;padding:0 28px}
+  .screen{grid-column:2;grid-row:2;min-height:0;padding:12px 28px 28px;direction:rtl}
+  #brand{display:none}
+  #bar .icon{width:34px;height:34px;border-radius:10px;transition:background .15s ease,color .15s ease}
+  #bar .icon:hover{background:var(--card);color:var(--text)}
+
+  .rail-brand{display:flex;align-items:baseline;gap:9px;padding:2px 12px 20px}
+  .rail-logo{font-size:20px;font-weight:700;letter-spacing:-.3px;color:var(--amber)}
+  .rail-sub{font-size:10px;letter-spacing:1.7px;text-transform:uppercase;color:var(--muted);opacity:.8}
+  .rail-group{display:flex;flex-direction:column;gap:3px}
+  .rail-item{
+    display:flex;align-items:center;gap:12px;width:100%;
+    padding:10px 12px;border-radius:12px;border:1px solid transparent;
+    background:transparent;color:var(--muted);font:inherit;font-size:13.5px;
+    text-align:left;cursor:pointer;
+    transition:background .15s ease,color .15s ease,border-color .15s ease;
+  }
+  .rail-item .ri{width:20px;text-align:center;font-size:14px;opacity:.85}
+  .rail-item:hover{background:var(--card);color:var(--text);border-color:var(--line)}
+  .rail-item[aria-current="page"]{
+    background:linear-gradient(90deg,rgba(217,164,65,.16),rgba(217,164,65,.02));
+    border-color:rgba(217,164,65,.30);color:var(--text);
+  }
+  .rail-item[aria-current="page"] .ri{color:var(--amber);opacity:1}
+  .rail-item:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+  .rail-foot{margin-top:auto;display:flex;flex-direction:column;gap:10px}
+  .rail-ver{font-size:10px;letter-spacing:1.1px;color:var(--muted);opacity:.65;padding:0 12px}
+
+  .hello{font-size:27px;margin:6px 0 18px}
+  .section{margin:22px 0 10px}
+  .grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+  .mode{min-height:108px;gap:20px;transition:background .15s ease,border-color .15s ease,transform .16s ease,box-shadow .16s ease}
+  .mode:hover{transform:translateY(-2px);box-shadow:0 16px 30px -26px #000}
+  .mode:active{transform:translateY(0) scale(.996)}
+  .list#continue{display:grid;grid-template-columns:1fr 1fr;gap:2px 22px;align-content:start}
+  .list#recent{display:grid;grid-template-columns:1fr 1fr;gap:2px 22px;align-content:start}
+  .list#recent .row-item,.list#continue .row-item{min-width:0}
+  .row-item .row-spacer{display:none}
+  .list#recent .rowq,.list#continue .rowq{margin-inline-start:auto}
+  .row-item{padding:9px 12px;transition:background .14s ease,border-color .14s ease}
+  .chip{padding:6px 9px;font-size:11px;white-space:nowrap}
+  #controls .row{gap:7px}
+  #time{white-space:nowrap;font-size:11.5px}
+  #vollabel{white-space:nowrap}
+  .row-item .thumb{width:40px;height:40px;border-radius:10px;font-size:14px}
+  #settings .section,#settings .setrow{max-width:940px}
+  #settings{margin:0 auto}
+  .setrow{padding:14px 0}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+}
+
+/* ---------------- motion, overlays, sheets ---------------- */
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes cardIn{from{opacity:0;transform:translateY(10px) scale(.992)}to{opacity:1;transform:none}}
+@keyframes menuIn{from{opacity:0;transform:translateY(-4px) scale(.985)}to{opacity:1;transform:none}}
+.menu:not([hidden]),#shortcuts:not([hidden]){animation:menuIn .14s cubic-bezier(.2,.7,.3,1) both;transform-origin:top right}
+#controls{transition:opacity .18s ease,transform .18s ease}
+#card:not([hidden]){animation:cardIn .2s cubic-bezier(.2,.7,.3,1) both}
+.row-item,.mode,.chip,.ghost,.icon{will-change:auto}
+body.dropping::after{
+  content:"Drop to play · several files to queue · a folder to queue · a subtitle to attach";
+  position:fixed;inset:14px;z-index:70;display:flex;align-items:center;justify-content:center;
+  border:2px dashed rgba(217,164,65,.55);border-radius:20px;background:rgba(13,13,15,.74);
+  color:var(--amber);font-size:14px;letter-spacing:.2px;pointer-events:none;animation:fadeIn .12s ease both;
+}
+
+/* first run + tour */
+#intro,#tutorial{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;
+  background:rgba(8,8,10,.74);animation:fadeIn .16s ease both;padding:24px}
+#intro[hidden],#tutorial[hidden]{display:none}
+.intro-card,.tut-card{width:min(580px,94vw);border:1px solid var(--line);border-radius:20px;
+  background:linear-gradient(180deg,#1A1815,#111010);box-shadow:0 40px 80px -50px #000;
+  padding:26px 26px 20px;animation:cardIn .26s cubic-bezier(.2,.7,.3,1) both}
+.intro-mark{font-size:15px;font-weight:700;letter-spacing:-.2px;color:var(--amber)}
+.intro-title{font-size:22px;font-weight:650;margin:6px 0 16px;letter-spacing:-.2px}
+.intro-points{display:flex;flex-direction:column;gap:12px}
+.intro-point{display:flex;gap:12px;align-items:flex-start;color:var(--muted);font-size:13px;line-height:1.55}
+.intro-point span{flex:0 0 26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;
+  background:rgba(217,164,65,.12);color:var(--amber);font-size:13px}
+.intro-point b{color:var(--text);font-weight:600}
+.intro-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
+.intro-foot{margin-top:12px;font-size:11px;color:var(--muted);opacity:.7}
+.primary{background:var(--amber);color:#141210;border:1px solid var(--amber);border-radius:11px;
+  padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;transition:transform .12s ease,filter .12s ease}
+.primary:hover{filter:brightness(1.06);transform:translateY(-1px)}
+.primary:active{transform:none}
+.tut-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.tut-kicker{font-size:10px;letter-spacing:1.8px;color:var(--muted)}
+.tut-step{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.tut-title{font-size:19px;font-weight:650;margin-bottom:8px}
+.tut-text{font-size:13.5px;line-height:1.6;color:var(--muted)}
+.tut-actions{display:flex;gap:10px;align-items:center;margin-top:20px}
+.tut-actions .grow{flex:1}
+#tutorial .ghost[disabled]{opacity:.4;cursor:default}
+
+@media (min-width:1024px){
+  #settings .setrow{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:space-between;
+    gap:18px;padding:12px 16px;margin:0 0 8px;border:1px solid var(--line);border-radius:14px;background:rgba(28,26,23,.55)}
+  #settings .setlabel{flex:1 1 auto;min-width:0;text-align:start}
+  #settings .chips{flex:0 0 auto;justify-content:flex-end}
+  #settings .setfield{flex:0 1 340px;width:340px;max-width:46%}
+  #settings .setrow .ghost,#settings .setrow .primary{flex:0 0 auto}
+  #settings .setrow:last-of-type{margin-bottom:0}
+  #settings .section{margin:24px 0 10px}
+}
+.no-motion *{animation:none!important;transition:none!important}
+
+/* ---------- stage 7: desktop rows, settings grid, reading column ---------- */
+.setval{font-size:12px;color:var(--muted);line-height:1.55;direction:ltr;unicode-bidi:plaintext;text-align:start}
+
+@media (min-width:1024px){
+  /* One row is one object. Thumb, then the name with its size right beside it,
+     then the row's own controls at the far end. LTR on purpose: the name starts
+     at the left edge instead of hugging the right one with an empty middle. */
+  .list#liblist .row-item,
+  .list#recent .row-item,
+  .list#continue .row-item{
+    display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
+    gap:14px;direction:ltr;width:100%;padding:10px 14px;border-radius:12px
+  }
+  .list#liblist .rowbody,
+  .list#recent .rowbody,
+  .list#continue .rowbody{
+    display:flex;align-items:baseline;gap:10px;min-width:0;direction:ltr;flex:1 1 auto
+  }
+  .list#liblist .rowbody .t,
+  .list#recent .rowbody .t,
+  .list#continue .rowbody .t{
+    flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    direction:ltr;unicode-bidi:plaintext;text-align:left
+  }
+  .list#liblist .rowbody .m,
+  .list#recent .rowbody .m,
+  .list#continue .rowbody .m{
+    flex:0 0 auto;margin:0;white-space:nowrap;direction:ltr;text-align:left;
+    font-variant-numeric:tabular-nums
+  }
+  .list#liblist .rowq,
+  .list#recent .rowq,
+  .list#continue .rowq{
+    margin:0;justify-self:end;width:28px;height:28px;border-radius:9px;
+    opacity:.5;transition:opacity .14s ease,background .14s ease,border-color .14s ease
+  }
+  .row-item:hover .rowq,.row-item:focus-within .rowq{opacity:1}
+
+  /* Settings: one fixed label column, one control column, both starting at the
+     left edge. Every row reads the same way, and a row with no control shows its
+     value in the control column instead of leaving a hole. */
+  #settings .setrow{
+    display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);align-items:center;
+    gap:24px;padding:13px 16px;margin:0 0 8px;border:1px solid var(--line);border-radius:14px;
+    background:rgba(28,26,23,.55);direction:ltr
+  }
+  #settings .setlabel{min-width:0;text-align:left;direction:ltr}
+  #settings .setname,#settings .setmeta{direction:ltr;unicode-bidi:plaintext;text-align:left}
+  #settings .chips{justify-content:flex-start}
+  #settings .setfield{width:100%;max-width:340px}
+  #settings .setrow .ghost,#settings .setrow .primary{justify-self:start}
+  #settings .setval{justify-self:start;max-width:100%;overflow-wrap:anywhere}
+
+  /* Reading: a page with a measure, not a line stretched across 1280px. */
+  #docText{margin:0 auto 18px;max-width:760px;width:100%}
+  #docFrame{margin:0 auto 18px;max-width:860px;width:100%}
+  #docs .bookbar{max-width:860px;margin:0 auto;width:100%;box-sizing:border-box}
+  #settings .section{text-align:left;direction:ltr}
+}
+
+/* ---------- stage 7b: the library header is one row ---------- */
+@media (min-width:1024px){
+  #library .libhead{
+    display:grid;grid-template-columns:minmax(0,1fr) 210px 148px auto auto;
+    align-items:center;gap:10px;direction:ltr;
+    padding:12px 22px 12px;margin:0 0 4px;border-bottom:1px solid var(--line)
+  }
+  #library .libhead #libtitle{justify-self:start;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #library .libhead #search{width:210px}
+  #library .libhead #sort{width:148px}
+  #library .libhead #pickfolder,#library .libhead #picklib{justify-self:end;white-space:nowrap}
+  #library .linkrow{padding:0 22px 10px;margin:0}
+  #library #libcount{text-align:left;direction:ltr;padding:6px 22px 0}
+}
+
+/* ---------- stage 7c: the header reads left to right, gear top right ---------- */
+@media (min-width:1024px){
+  #bar{direction:ltr}
+  #bar #brand,#bar #title,#bar #back{justify-self:start}
+  #bar #setbtn{margin-inline-start:auto;margin-inline-end:0}
+  #bar #title{font-size:13px;letter-spacing:.2px;color:var(--text)}
+}

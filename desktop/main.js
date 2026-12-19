@@ -252,6 +252,26 @@ ipcMain.handle('video:close', () => {
   return true
 })
 
+// Proof and desktop extras: a screenshot path the user can find, a keep-on-top
+// toggle, and a folder scan for files dropped onto the window.
+ipcMain.handle('ui:shot-path', () => {
+  const dir = app.getPath('pictures')
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+  return path.join(dir, 'SeB ' + stamp + '.png')
+})
+ipcMain.handle('ui:pin', () => {
+  if (!uiWin) return false
+  const next = !uiWin.isAlwaysOnTop()
+  uiWin.setAlwaysOnTop(next, 'floating')
+  return next
+})
+ipcMain.handle('ui:list-dir', (_e, dir) => {
+  try {
+    const items = scan(String(dir), 2).sort((a, b) => b.mtime - a.mtime).slice(0, 500)
+    return { root: String(dir), items }
+  } catch (e) { return { root: String(dir), items: [], error: e.message } }
+})
+
 ipcMain.handle('video:cmd', (_e, args) => {
   if (mpv && mpv.ready) mpv.cmd(...args)
   return true
