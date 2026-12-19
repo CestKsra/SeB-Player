@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https: wss://seb-watch-party-relay.ksracave.workers.dev https://seb-watch-party-relay.ksracave.workers.dev blob:; media-src 'self' https: blob:; img-src 'self' data: blob: https:; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self' blob: data:">
+<title>SeB</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0D0D0F">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="watch-party.css">
+<link rel="stylesheet" href="theme-web.css">
+<link rel="stylesheet" href="seb-pro.css">
+<link rel="stylesheet" href="seb-transitions.css">
+<link rel="stylesheet" href="seb-modes.css">
+<link rel="stylesheet" href="seb-layout.css">
+</head>
+<body>
+<div id="app">
+  <nav id="rail" aria-label="Sections">
+    <div class="rail-brand" dir="ltr"><span class="rail-logo">SeB</span><span class="rail-sub">desktop</span></div>
+    <div class="rail-group">
+      <button class="rail-item" data-rail="home" aria-current="page"><span class="ri">⌂</span><span class="rl" data-i18n="home">Home</span></button>
+      <button class="rail-item" data-rail="video"><span class="ri">▶</span><span class="rl" data-i18n="video">Video</span></button>
+      <button class="rail-item" data-rail="music"><span class="ri">♪</span><span class="rl" data-i18n="music">Music</span></button>
+      <button class="rail-item" data-rail="books"><span class="ri">▤</span><span class="rl" data-i18n="books">Books</span></button>
+      <button class="rail-item" data-rail="documents"><span class="ri">▦</span><span class="rl" data-i18n="documents">Documents</span></button>
+      <button class="rail-item" data-rail="downloads"><span class="ri">↓</span><span class="rl" data-i18n="downloads">Downloads</span></button>
+      <button class="rail-item" data-rail="podcasts"><span class="ri">◎</span><span class="rl" data-i18n="podcasts">Podcasts</span></button>
+    </div>
+    <div class="rail-foot">
+      <button class="rail-item" data-rail="settings"><span class="ri">⚙</span><span class="rl" data-i18n="settings">Settings</span></button>
+      <div class="rail-ver" id="railVer" dir="ltr">SeB</div>
+    </div>
+  </nav>
+  <nav id="tabbar" aria-label="Sections"></nav>
+  <header id="bar">
+    <button id="back" class="icon" hidden title="Back">‹</button>
+    <div id="brand" dir="ltr">SeB</div>
+    <div id="title" hidden></div>
+    <div class="grow"></div>
+    <button id="setbtn" class="icon" title="Settings">⚙</button>
+  </header>
+
+  <section id="home" class="screen">
+    <div id="hero">
+      <video id="heroVid" src="assets/intro.mp4" poster="assets/hero-poster.jpg" muted loop playsinline preload="none"></video>
+      <div class="hero-shade"></div>
+      <div class="hero-copy">
+        <div class="hero-kicker" data-i18n="heroKicker">SeB Originals · your library</div>
+        <div class="hero-title" id="heroTitle">Your cinema, your rules</div>
+        <div class="hero-sub" id="heroSub" data-i18n="heroSub">Films, music, books and documents — one beautiful place, on this device.</div>
+        <div class="hero-actions"><button class="primary hero-play" id="heroPlay">▶ <span data-i18n="play">Play</span></button><button class="ghost hero-more" id="heroMore" data-i18n="browse">Browse library</button></div>
+      </div>
+    </div>
+    <div class="hello" id="hello"></div>
+    <div class="section" data-i18n="library">LIBRARY</div>
+    <div class="grid" id="modes"></div>
+    <div class="section" id="continueHead" hidden data-i18n="continue">CONTINUE</div>
+    <div class="list" id="continue"></div>
+    <div class="section" data-i18n="recent">RECENT</div>
+    <div class="list" id="recent"></div>
+    <div class="section" data-i18n="thisDevice">THIS DEVICE</div>
+    <div class="stats" id="statsStrip"></div>
+  </section>
+
+  <section id="settings" class="screen" hidden>
+    <div class="section">PROFILE</div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Your name</div>
+        <div class="setmeta">The greeting and the profile card use it</div>
+      </div>
+      <input id="setName" class="field setfield" type="text" maxlength="24" placeholder="Your name">
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname" data-i18n="language">Language</div>
+        <div class="setmeta" data-i18n="languageMeta">Welcome and interface language for this profile</div>
+      </div>
+      <select id="setLanguage" class="field setfield" aria-label="Language">
+        <option value="auto">Auto · تلقائي</option><option value="ar">العربية</option><option value="en">English</option>
+        <option value="fr">Français</option><option value="es">Español</option><option value="de">Deutsch</option>
+      </select>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Tour</div>
+        <div class="setmeta">The walkthrough of every system, in six steps</div>
+      </div>
+      <div class="chips"><button id="setTour" class="ghost">Replay the tour</button></div>
+    </div>
+    <div class="section">APPEARANCE</div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Theme</div>
+        <div class="setmeta">Applies to the whole app, not to videos</div>
+      </div>
+      <div class="chips" id="setTheme">
+        <button class="chip" data-v="dark">Dark</button>
+        <button class="chip" data-v="sepia">Sepia</button>
+        <button class="chip" data-v="light">Light</button>
+      </div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Accent</div>
+        <div class="setmeta">Buttons, sliders and highlights</div>
+      </div>
+      <div class="chips" id="setAccent">
+        <button class="chip" data-v="amber">Amber</button>
+        <button class="chip" data-v="blue">Blue</button>
+        <button class="chip" data-v="green">Green</button>
+        <button class="chip" data-v="rose">Rose</button>
+      </div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Motion</div>
+        <div class="setmeta">Screen and control animation. Off keeps everything instant.</div>
+      </div>
+      <div class="chips" id="setMotion">
+        <button class="chip" data-v="on">On</button>
+        <button class="chip" data-v="off">Off</button>
+      </div>
+    </div>
+    <div class="section">MILESTONES</div>
+    <div id="milList"></div>
+    <div class="section">BACKUP</div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Save a backup</div>
+        <div class="setmeta">Profiles, settings and the vault list, as one file you keep</div>
+      </div>
+      <button id="backupSave" class="ghost">Save</button>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Restore a backup</div>
+        <div class="setmeta">Reads a backup file and puts everything back</div>
+      </div>
+      <button id="backupLoad" class="ghost">Restore</button>
+    </div>
+    <div class="section">VAULT</div>
+    <div id="vaultList"></div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Add a private file</div>
+        <div class="setmeta">Kept out of the library and opened only with this profile's PIN</div>
+      </div>
+      <button id="vaultAdd" class="ghost">Add file</button>
+    </div>
+    <div class="section">PROFILES</div>
+    <div id="profList"></div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Add a profile</div>
+        <div class="setmeta">Each profile keeps its own name, theme and settings</div>
+      </div>
+      <button id="profAdd" class="ghost">Add profile</button>
+    </div>
+    <div class="section">INTRO</div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Show the intro</div>
+        <div class="setmeta">Who’s watching? profile gate every time SeB opens</div>
+      </div>
+      <div class="chips" id="setIntro">
+        <button class="chip" data-v="on">On</button>
+        <button class="chip" data-v="off">Off</button>
+      </div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Replay the intro</div>
+        <div class="setmeta">See it again without losing anything</div>
+      </div>
+      <button id="introReplay" class="ghost">Replay</button>
+    </div>
+    <div class="section">PLAYBACK</div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Default speed</div>
+        <div class="setmeta">Used when a file starts</div>
+      </div>
+      <div class="chips" id="setSpeed">
+        <button class="chip" data-v="1">1.0×</button>
+        <button class="chip" data-v="1.25">1.25×</button>
+        <button class="chip" data-v="1.5">1.5×</button>
+      </div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Default volume</div>
+        <div class="setmeta">Where the volume starts when a file opens</div>
+      </div>
+      <div class="chips" id="setVol">
+        <button class="chip" data-v="50">50</button>
+        <button class="chip" data-v="75">75</button>
+        <button class="chip" data-v="100">100</button>
+      </div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Play the next file</div>
+        <div class="setmeta">When one ends, continue with the queue</div>
+      </div>
+      <div class="chips" id="setAutoplay">
+        <button class="chip" data-v="on">On</button>
+        <button class="chip" data-v="off">Off</button>
+      </div>
+    </div>
+    <div class="section">SUBTITLES</div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Size</div>
+        <div class="setmeta">Small, medium or large, on every screen</div>
+      </div>
+      <div class="chips" id="setSubSize">
+        <button class="chip" data-v="s">S</button>
+        <button class="chip" data-v="m">M</button>
+        <button class="chip" data-v="l">L</button>
+      </div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Shadow</div>
+        <div class="setmeta">A thin edge and a soft shadow keep the words readable on a bright frame</div>
+      </div>
+      <div class="chips" id="setSubShadow">
+        <button class="chip" data-v="on">On</button>
+        <button class="chip" data-v="off">Off</button>
+      </div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Background</div>
+        <div class="setmeta">Off sits the words straight on the picture</div>
+      </div>
+      <div class="chips" id="setSubBox">
+        <button class="chip" data-v="off">Off</button>
+        <button class="chip" data-v="on">On</button>
+      </div>
+    </div>
+        <div class="section">WATCH PARTY · المشاهدة مع بعض</div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Your party name</div>
+        <div class="setmeta">Shown to friends in the room · اسمك اللي بيظهر لصحابك في الأوضة</div>
+      </div>
+      <input id="partyName" class="field setfield" type="text" maxlength="40" placeholder="Shehab">
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Default mode</div>
+        <div class="setmeta">Same file on both devices, or only the host has it and guests download the host copy — then everyone plays locally, no screen share</div>
+      </div>
+      <div class="chips" id="partyMode">
+        <button class="chip" data-v="same-file">Same file</button>
+        <button class="chip" data-v="host-transfer">Host file</button>
+      </div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Who controls playback</div>
+        <div class="setmeta">Shared: anyone can pause/seek. Host only: guests follow.</div>
+      </div>
+      <div class="chips" id="partyControl">
+        <button class="chip" data-v="shared">Shared</button>
+        <button class="chip" data-v="host-only">Host only</button>
+      </div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Chat &amp; reactions</div>
+        <div class="setmeta">Live chat and emoji reactions inside the party</div>
+      </div>
+      <div class="chips"><span class="note">Chat</span><span class="chips" id="partyChat">
+        <button class="chip" data-v="on">On</button><button class="chip" data-v="off">Off</button></span>
+        <span class="note">Reactions</span><span class="chips" id="partyReact">
+        <button class="chip" data-v="on">On</button><button class="chip" data-v="off">Off</button></span></div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Host file transfer</div>
+        <div class="setmeta">Auto-accept downloads from the host, and keep the file after the party</div>
+      </div>
+      <div class="chips"><span class="note">Auto-accept</span><span class="chips" id="partyAutoAccept">
+        <button class="chip" data-v="on">On</button><button class="chip" data-v="off">Off</button></span>
+        <span class="note">Keep file</span><span class="chips" id="partyKeep">
+        <button class="chip" data-v="on">On</button><button class="chip" data-v="off">Off</button></span></div>
+    </div>
+    <div class="section">FAMILY · العيلة</div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Kids mode · وضع الأطفال</div>
+        <div class="setmeta">Locks Discovery, Downloads and Settings behind this profile's PIN. Exit asks the PIN.</div>
+      </div>
+      <div class="chips" id="setKids">
+        <button class="chip" data-v="on">On</button>
+        <button class="chip" data-v="off">Off</button>
+      </div>
+    </div>
+    <div class="section">SYNC</div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Sync endpoint</div>
+        <div class="setmeta">The Worker URL. Empty means this device keeps its profile alone.</div>
+      </div>
+      <input id="syncUrl" class="field setfield" type="url" placeholder="https://seb-sync.example.workers.dev">
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Device key</div>
+        <div class="setmeta" id="syncKeyNote">Kept on this device only. The same key on another device shares this profile.</div>
+      </div>
+      <input id="syncKey" class="field setfield" type="password" placeholder="At least 16 characters">
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Profile sync</div>
+        <div class="setmeta" id="syncStatus">Not set up yet.</div>
+      </div>
+      <div class="chips">
+        <button id="syncPush" class="ghost">Send</button>
+        <button id="syncPull" class="ghost">Receive</button>
+      </div>
+    </div>
+        <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Auto-sync progress · مزامنة تلقائية</div>
+        <div class="setmeta">Pushes profile + resume positions + My List on pause/end. Needs the endpoint and key above.</div>
+      </div>
+      <div class="chips" id="setAutoSync">
+        <button class="chip" data-v="on">On</button>
+        <button class="chip" data-v="off">Off</button>
+      </div>
+    </div>
+    <div class="section">ABOUT AND DIAGNOSTICS</div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Version</div>
+        <div class="setmeta" id="diagVersion">Reading…</div>
+      </div>
+      <button id="diagCopy" class="ghost">Copy diagnostics</button>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Engine</div>
+        <div class="setmeta" id="diagEngine">Reading…</div>
+      </div>
+      <div class="chips"><span class="note" id="diagShell"></span></div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Player</div>
+      </div>
+      <div class="setval" id="diagPlayer">Reading…</div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Library</div>
+      </div>
+      <div class="setval" id="diagLib">Reading…</div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Last error</div>
+      </div>
+      <div class="setval" id="diagLast">Reading…</div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">This build can</div>
+      </div>
+      <div class="setval" id="diagCaps">Reading…</div>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Update</div>
+        <div class="setmeta" id="diagUpdateNote">Checking how this build updates…</div>
+      </div>
+      <button id="diagUpdate" class="ghost">Check</button>
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Continue where I stopped</div>
+        <div class="setmeta">Off starts every file from the beginning</div>
+      </div>
+      <div class="chips" id="setResume">
+        <button class="chip" data-v="on">On</button>
+        <button class="chip" data-v="off">Off</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="library" class="screen" hidden>
+    <div class="libhead">
+      <div class="section" id="libtitle">VIDEO</div>
+      <div class="grow"></div>
+      <input id="search" class="field" type="search" placeholder="Search">
+      <select id="sort" class="field">
+        <option value="mtime">Recent</option>
+        <option value="name">Name</option>
+        <option value="size">Size</option>
+      </select>
+      <button id="pickfolder" class="ghost" hidden>Choose folder</button>
+      <button id="picklib" class="ghost">Open file</button>
+    </div>
+    <div class="linkrow" id="linkrow">
+      <input id="linkurl" class="field grow" type="url" placeholder="Paste a video link (https://…)">
+      <button id="openlink" class="ghost">Open link</button>
+      <span id="linknote" class="note" hidden></span>
+    </div>
+    <div class="section" id="libcount"></div>
+    <div class="list" id="liblist"></div>
+  </section>
+
+  <section id="podcasts" class="screen" hidden>
+    <div class="libhead">
+      <h1 id="podtitle">Podcasts</h1>
+      <div class="grow"></div>
+      <input id="feedUrl" class="linkinput field" placeholder="Feed address (https://…)" aria-label="Feed address">
+      <button id="feedAdd" class="ghost">Add feed</button>
+    </div>
+    <div class="prof-meta" id="feedStatus">Paste an RSS feed address and press Add feed.</div>
+    <div class="list" id="podList"></div>
+  </section>
+
+  <section id="player" class="screen" hidden>
+    <div id="stage">
+      <div id="picture"><video id="webvideo" playsinline preload="metadata"></video>
+        <div id="nowplaying" hidden>
+          <div class="np-icon">♪</div>
+          <div class="np-title" id="npTitle"></div>
+          <div class="np-meta" id="npMeta"></div>
+        </div>
+      </div>
+      <div id="card" hidden>
+        <div class="err-icon">!</div>
+        <div class="err-title" id="errTitle">Playback stopped</div>
+        <div class="err-hint" id="errHint"></div>
+        <div class="err-file mono" id="errFile"></div>
+        <div class="err-raw mono" id="errDetail"></div>
+        <div class="err-actions">
+          <button class="ghost" id="errRetry">Try again</button>
+          <button class="ghost" id="errBack">Back to library</button>
+          <button class="ghost" id="errDesktop" hidden>Get the desktop build</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" hidden>
+      <span id="toastText"></span>
+      <button id="toastAct" class="linkbtn" hidden></button>
+      <button id="toastX" class="icon small" title="Dismiss">✕</button>
+    </div>
+
+    <div id="menuHost" hidden>
+      <div class="menu" id="submenu" hidden></div>
+      <div class="menu" id="audmenu" hidden></div>
+      <div class="menu" id="chapmenu" hidden></div>
+      <div class="menu" id="queuemenu" hidden></div>
+      <div class="menu" id="viewmenu" hidden></div>
+      <div class="menu speed-menu" id="speedmenu" hidden role="dialog" aria-label="Playback speed"></div>
+    </div>
+
+    <div id="shortcuts" hidden>
+      <div class="sc-title">Keyboard</div>
+      <div class="sc-grid" id="scGrid"></div>
+    </div>
+
+    <div id="partyHost"></div>
+    <div id="controls">
+      <div class="track" id="track">
+        <div class="fill" id="fill"></div>
+        <div class="knob" id="knob"></div>
+        <div class="hint" id="seekhint" hidden></div>
+      </div>
+      <div class="row">
+        <button id="playpause" class="icon big" title="Play / pause (Space)">▶</button>
+        <button id="prev" class="icon" hidden title="Previous (P)">⏮</button>
+        <button id="next" class="icon" hidden title="Next (N)">⏭</button>
+        <span id="time" class="mono">0:00 / 0:00</span>
+        <div class="grow"></div>
+        <button id="volmute" class="icon" title="Mute (M)">◍</button>
+        <input id="volume" class="slider" type="range" min="0" max="130" step="1" value="100" title="Volume (Up / Down)">
+        <span id="vollabel" class="mono">100</span>
+        <button id="speedbtn" class="chip" title="Playback speed ( [ / ] )" aria-haspopup="dialog" aria-expanded="false">Normal</button>
+        <button id="subbtn" class="chip" title="Subtitles (S)">SUB</button>
+        <button id="audbtn" class="chip" title="Audio track (A)">AUD</button>
+        <button id="chapbtn" class="chip" title="Chapters" hidden>CH</button>
+        <button id="shufbtn" class="chip" title="Shuffle (H)" hidden>SHUFFLE OFF</button>
+        <button id="repbtn" class="chip" title="Repeat (R)" hidden>REPEAT OFF</button>
+        <button id="queuebtn" class="chip" title="Queue (Q)">QUEUE</button>
+        <button id="abbtn" class="chip" title="A–B loop (Shift+L)">A–B</button>
+        <button id="viewbtn" class="chip" title="Aspect, zoom, crop (V)">VIEW</button>
+        <button id="shotbtn" class="icon" title="Screenshot (C)">◉</button>
+        <button id="pinbtn" class="icon" title="Keep on top (T)" hidden>⇧</button>
+        <button id="keysbtn" class="chip" title="Keyboard (?)">?</button>
+        <button id="pipbtn" class="icon" title="Picture in picture (I)" hidden>⧉</button>
+        <button id="partybtn" class="chip" title="Watch together">TOGETHER</button>
+        <button id="fsbtn" class="icon" title="Fullscreen (F)">⛶</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="docs" class="screen" hidden>
+    <div class="libhead">
+      <div class="dochead">
+        <div class="section" id="docTitle"></div>
+        <span id="docMeta" class="docchip"></span>
+      </div>
+      <div class="grow"></div>
+    </div>
+    <!-- RTL order on purpose: earlier is on the right, later on the left, so
+         Previous sits right and Next sits left, the way the rest of the app reads. -->
+    <div id="bookBar" class="bookbar" hidden>
+      <button id="bookPrev" class="ghost">‹ Previous</button>
+      <span id="bookPos" class="note"></span>
+      <button id="bookNext" class="ghost">Next ›</button>
+      <span class="grow"></span>
+      <button id="bookFontDown" class="ghost" title="Smaller text">A−</button>
+      <button id="bookFontUp" class="ghost" title="Bigger text">A+</button>
+      <button id="bookTheme" class="ghost" title="Reading theme">Dark</button>
+    </div>
+    <iframe id="docFrame" sandbox="allow-same-origin" hidden title="Document"></iframe>
+    <pre id="docText" class="doctext" hidden></pre>
+  </section>
+
+  <section id="downloads" class="screen" hidden>
+    <div class="libhead">
+      <div class="dochead">
+        <div class="section" id="dlHead">DOWNLOADS</div>
+      </div>
+      <div class="grow"></div>
+      <button id="dlReveal" class="ghost">Open folder</button>
+    </div>
+    <div id="dlWebNote" class="note dlweb" hidden></div>
+    <div class="linkrow" id="dlLinkRow">
+      <input id="dlUrl" class="field grow" type="url" placeholder="Paste a link: video, playlist or audio">
+      <button id="dlCheck" class="ghost">Check</button>
+    </div>
+    <div id="dlDest" class="note dlpath"></div>
+    <div id="dlWhere" class="dlerr" hidden></div>
+    <div id="dlNeed" class="dlneed" hidden>
+      <div class="dlneedtext">The downloader is not installed yet. It is one program, yt-dlp (about 20 MB), fetched from its official release page at github.com/yt-dlp/yt-dlp, and it runs beside the app. Nothing else gets installed.</div>
+      <button id="dlInstall" class="ghost">Get the downloader</button>
+    </div>
+    <div id="dlInfo" class="dlcard" hidden>
+      <img id="dlThumb" class="dlthumb" alt="">
+      <div class="dlbody">
+        <div class="dltitle" id="dlTitle"></div>
+        <div class="dlmeta" id="dlMeta"></div>
+        <div class="dlpick">
+          <select id="dlQuality" class="field"></select>
+          <button id="dlGo" class="chip on">Download</button>
+        </div>
+      </div>
+    </div>
+    <div class="section" id="dlListHead" hidden>THIS SESSION</div>
+    <div class="list" id="dlList"></div>
+  </section>
+
+
+  <div id="mini" hidden>
+    <button id="miniToggle" class="icon" title="Play or pause">⏸</button>
+    <div class="mini-mid">
+      <div class="mini-name" id="miniName">Nothing playing</div>
+      <div class="mini-bar"><i id="miniFill"></i></div>
+    </div>
+    <span class="mini-time mono" id="miniTime">0:00</span>
+    <button id="miniOpen" class="chip" title="Back to the player">Open</button>
+    <button id="miniStop" class="icon" title="Stop">✕</button>
+  </div>
+
+  <div id="intro" hidden data-intro-theme="0">
+    <video id="introVid" class="intro-bg" poster="assets/hero-poster.jpg" muted loop playsinline preload="none"></video>
+    <audio id="introMusic" src="assets/intro.m4a" loop preload="none"></audio>
+    <div class="intro-veil"></div>
+    <div class="intro-web" aria-hidden="true">
+      <div class="intro-orb intro-orb-a"></div>
+      <div class="intro-orb intro-orb-b"></div>
+      <div class="intro-dock">
+        <span class="on">Home</span><span>Video</span><span>Music</span><span>Books</span>
+        <span>Documents</span><span>Downloads</span><span>Podcasts</span>
+      </div>
+    </div>
+    <div class="gate-logo" dir="ltr" aria-label="SeB">SeB</div>
+    <div class="intro-body gate">
+      <h1 class="gate-title" id="gateTitle">Who’s watching?</h1>
+      <div class="gate-sub" id="gateSub">Choose your profile to continue</div>
+      <div class="gate-profiles" id="gateProfiles" role="listbox" aria-label="Profiles"></div>
+      <div class="gate-actions">
+        <button class="ghost gate-manage" id="gateManage">Manage profiles</button>
+        <label class="gate-lang"><span aria-hidden="true">🌐</span>
+          <select id="gateLanguage" aria-label="Language">
+            <option value="auto">Auto</option><option value="ar">العربية</option><option value="en">English</option>
+            <option value="fr">Français</option><option value="es">Español</option><option value="de">Deutsch</option>
+          </select>
+        </label>
+        <button class="ghost" id="introTour">Show me around</button>
+      </div>
+      <div class="gate-foot" id="gateFoot">Your library, settings and progress stay with your profile.</div>
+    </div>
+  </div>
+
+  <div id="profEditor" hidden role="dialog" aria-modal="true" aria-label="Profile">
+    <div class="prof-ed-card" id="profEditorCard"></div>
+  </div>
+  <input id="profPhotoFile" type="file" accept="image/*" hidden>
+
+  <div id="pinDlg" hidden>
+    <div class="pin-card">
+      <div class="pin-title" id="pinTitle">Enter the PIN</div>
+      <div class="pin-sub" id="pinSub">This profile is locked.</div>
+      <input id="pinInput" type="password" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="PIN">
+      <div class="pin-err" id="pinErr"></div>
+      <div class="pin-actions">
+        <button class="ghost" id="pinCancel">Cancel</button>
+        <button class="primary" id="pinOk">Unlock</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="tutorial" hidden>
+    <div class="tut-card">
+      <div class="tut-head">
+        <div class="tut-kicker">TOUR</div>
+        <div class="tut-step" id="tutStep">1 / 6</div>
+      </div>
+      <div class="tut-body" id="tutBody"></div>
+      <div class="tut-actions">
+        <button class="ghost" id="tutClose">Close</button>
+        <span class="grow"></span>
+        <button class="ghost" id="tutPrev">Back</button>
+        <button class="primary" id="tutNext">Next</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="platform.js"></script>
+<script src="watch-party.js"></script>
+<script src="watch-party-ui.js"></script>
+<script src="seb-transitions.js"></script>
+<script src="app.js"></script>
+<script src="watch-party-glue.js"></script>
+<script src="seb-pro.js"></script>
+<script src="seb-modes.js"></script>
+<script src="seb-layout.js"></script>
+</body>
+</html>
