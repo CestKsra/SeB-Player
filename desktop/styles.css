@@ -105,6 +105,13 @@ body{
   border-radius:8px;font-size:13px;cursor:pointer
 }
 .menu-item:hover{background:var(--card2)}
+.menu-head{padding:8px 12px 4px;font-size:11px;font-weight:700;letter-spacing:1.4px;color:var(--muted)}
+.menu-hint{padding:2px 12px 10px;font-size:11px;line-height:1.5;color:var(--muted);max-width:260px}
+.mi-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start}
+.mi-x{flex:0 0 auto;margin-inline-start:10px;opacity:.7}
+.menu-item:hover .mi-x{opacity:1}
+.rowq{flex:0 0 auto;margin-inline-start:8px;font-size:15px;line-height:1;color:var(--muted)}
+.rowq:hover{color:var(--text)}
 .menu-item.on{background:var(--card2)}
 .menu-item.on .mi-name::before{content:"● ";color:var(--amber)}
 .menu-item .mi-meta{color:var(--muted);font-size:11px}
