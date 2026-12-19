@@ -1521,7 +1521,7 @@ async function syncPull () {
   }
 }
 
-const SEB_VERSION = '0.9.47'
+const SEB_VERSION = '0.9.48'
 async function readVersion () {
   try { if (window.seb.version) return await window.seb.version() } catch (_) {}
   try { const r = await fetch('version.txt'); const v=(await r.text()).trim(); if(v) return v } catch (_) {}
@@ -2390,9 +2390,22 @@ function reportRect () {
   window.seb.setVideoRect({ x: r.x, y: r.y, width: r.width, height: r.height })
 }
 
-function mpvSet (name, value) { window.seb.cmd('set_property', name, value) }
+function mpvSet (name, value) {
+  // Host-stream guest plays through MSE in the renderer, not mpv:
+  // route transport properties to the stream element while it is live.
+  if (name === 'speed' && window.__sebPartyStreamRate) { window.__sebPartyStreamRate(value); return }
+  if (name === 'volume' && window.__sebPartyStreamVolume) { window.__sebPartyStreamVolume(value); return }
+  if (name === 'mute' && window.__sebPartyStreamMute) { window.__sebPartyStreamMute(value); return }
+  window.seb.cmd('set_property', name, value)
+}
 function seekTo (sec) {
   if (window.__sebPartyGuestLocked && !window.__sebPartySyncing) return
+  if (window.__sebPartyStreamSeek) {
+    window.__sebPartyStreamSeek(Math.max(0, sec))
+    state.pos = Math.max(0, sec) * 1000
+    tick()
+    return
+  }
   // The web shell owns its <video>, so it seeks it directly: the bridge is
   // for the desktop player and cannot move a browser element.
   const v = $('webvideo')
@@ -3416,7 +3429,7 @@ window.addEventListener('keydown', (e) => {
   if (/input|textarea|select/i.test(tag) || e.target.isContentEditable) return
   if ((e.ctrlKey || e.metaKey) && !e.altKey) return
   const k = e.key
-  if (k === ' ' || k === 'k' || k === 'K') { window.seb.cmd('cycle', 'pause'); e.preventDefault(); return }
+  if (k === ' ' || k === 'k' || k === 'K') { if (window.__sebPartyStreamToggle) window.__sebPartyStreamToggle(); else window.seb.cmd('cycle', 'pause'); e.preventDefault(); return }
   if (k === 'ArrowLeft') { seekBy(e.shiftKey ? -30 : -5); e.preventDefault(); return }
   if (k === 'ArrowRight') { seekBy(e.shiftKey ? 30 : 5); e.preventDefault(); return }
   if (k === 'ArrowUp') { setVolume(state.volume + 5); e.preventDefault(); return }
@@ -3458,7 +3471,7 @@ $('back').onclick = () => {
   }
   show('home'); $('title').textContent=''; renderHome(); renderRecent()
 }
-$('playpause').onclick = () => window.seb.cmd('cycle', 'pause')
+$('playpause').onclick = () => { if (window.__sebPartyStreamToggle) window.__sebPartyStreamToggle(); else window.seb.cmd('cycle', 'pause') }
 function step (dir) {
   if (!state.queue.length) return
   if (state.shuffle && dir > 0 && state.queue.length > 1) {

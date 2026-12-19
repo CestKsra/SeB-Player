@@ -7,6 +7,10 @@
  *   A. already has it (SHA-256 exact match)  -> only sync/chat travels
  *   B. host-only -> WebRTC DataChannel P2P pre-download (primary)
  *   C. P2P blocked -> encrypted chunk-relay fallback (quota'd, last resort)
+ *   D. host-stream -> same encrypted chunks, playhead-priority order,
+ *      guest plays after a small buffer via MSE (mp4/webm) instead of
+ *      waiting for the whole file; unsupported codec/container falls
+ *      back honestly to B/C download-then-play. Still no screen share.
  * Phone can be host or guest too: this module speaks the ONE canonical
  * wire protocol (../PROTOCOL.md) shared by worker/, relay/ and Android:
  * POST /rooms {file} -> {code, hostToken, wsPath}, then
@@ -1083,6 +1087,498 @@
       etaSec: rate > 0 ? (header.sizeBytes - done) / rate : null }
   }
 
+  // ---------- host-only streaming (third guest mode) ----------
+  // 'host-stream': only the host has the file; the guest starts playing
+  // after a small buffer instead of waiting for the whole download.
+  // Same encrypted chunk transfer underneath (WebRTC DataChannel first,
+  // AES-256-GCM relay fallback — the relay only ever sees ciphertext);
+  // what changes is ORDER and PLAYBACK:
+  //   order   — init chunks first (head + tail, so an mp4 moov at the
+  //             end is fetched up front), then chunks around the
+  //             playhead, then the gap, then the rest of the file (the
+  //             download still completes in the background, so keep-
+  //             file / fallback / resume all keep working).
+  //   seek    — guest sends {t:'priority', playheadSec, seek:true};
+  //             the sender re-sorts its queue around the new playhead
+  //             (in-flight chunks finish; nothing already acked is
+  //             re-sent).
+  //   playback— MediaSource Extensions appendBuffer (mp4/webm) fed
+  //             contiguous verified chunks; see createMseStreamPlayer.
+  //             Unsupported container/codec => honest fallback to
+  //             download-then-play (same chunks, no restart).
+  // No screen share anywhere: bytes are the file itself, decrypted
+  // only on the guest device.
+  const PARTY_MODES = ['same-file', 'host-transfer', 'host-stream']
+  function normalizePartyMode (mode, fallback) {
+    return PARTY_MODES.includes(mode) ? mode
+      : (PARTY_MODES.includes(fallback) ? fallback : 'same-file')
+  }
+  const STREAM_HEAD_CHUNKS = 3
+  const STREAM_TAIL_CHUNKS = 3
+  const STREAM_AHEAD_CHUNKS = 24
+  const STREAM_MIN_BUFFER_CHUNKS = 3
+  function streamInitChunks (header, opts) {
+    const o = opts || {}
+    const count = header.chunkCount
+    const headN = Math.min(count, o.headChunks || STREAM_HEAD_CHUNKS)
+    const tailN = Math.min(Math.max(0, count - headN),
+      o.tailChunks == null ? STREAM_TAIL_CHUNKS : o.tailChunks)
+    const head = []
+    const tail = []
+    for (let i = 0; i < headN; i++) head.push(i)
+    for (let i = count - tailN; i < count; i++) tail.push(i)
+    return { head, tail, all: head.concat(tail) }
+  }
+  // Byte position of a playhead second, estimated from size/duration
+  // (constant-bitrate approximation — exact for planning priority,
+  // never used for correctness; chunk hashes decide that).
+  function chunkIndexAtTime (header, sec) {
+    if (!header || !header.chunkCount) return 0
+    const dur = header.durationSec > 0 ? header.durationSec : 0
+    const frac = dur ? Math.min(1, Math.max(0, num(sec, 0) / dur)) : 0
+    return Math.min(header.chunkCount - 1,
+      Math.floor(frac * header.sizeBytes / header.chunkBytes))
+  }
+  function timeAtChunk (header, index) {
+    if (!header || !header.sizeBytes) return 0
+    return (index * header.chunkBytes / header.sizeBytes) *
+      (header.durationSec || 0)
+  }
+  // Priority order for missing chunks. have: bitmap or Set of indices.
+  // opts: {playheadSec, appendCursorChunk, headChunks, tailChunks,
+  //        aheadChunks, behindChunks}
+  function streamChunkOrder (header, have, opts) {
+    const o = opts || {}
+    const has = have && typeof have.has === 'function'
+      ? (i) => have.has(i) : () => false
+    const seen = new Set()
+    const out = []
+    const push = (i) => {
+      if (i >= 0 && i < header.chunkCount && !has(i) && !seen.has(i)) {
+        seen.add(i); out.push(i)
+      }
+    }
+    const init = streamInitChunks(header, o)
+    init.head.forEach(push)
+    init.tail.forEach(push)
+    const play = chunkIndexAtTime(header, o.playheadSec || 0)
+    const behind = o.behindChunks == null ? 2 : o.behindChunks
+    const ahead = o.aheadChunks || STREAM_AHEAD_CHUNKS
+    for (let i = play - behind; i <= play + ahead; i++) push(i)
+    // Gap between the MSE append cursor and the playhead window: the
+    // feeder appends contiguously, so filling the gap is what lets a
+    // seek into unbuffered territory actually start decoding.
+    const cursor = Number.isSafeInteger(o.appendCursorChunk)
+      ? o.appendCursorChunk : 0
+    for (let i = cursor; i < play - behind; i++) push(i)
+    for (let i = 0; i < header.chunkCount; i++) push(i)
+    return out
+  }
+  function streamBufferState (header, bitmap, opts) {
+    const o = opts || {}
+    const init = streamInitChunks(header, o)
+    const initReady = init.all.every((i) => bitmap.has(i))
+    const play = chunkIndexAtTime(header, o.playheadSec || 0)
+    let ahead = 0
+    while (play + ahead < header.chunkCount &&
+        bitmap.has(play + ahead)) ahead++
+    let contiguousFromStart = 0
+    while (contiguousFromStart < header.chunkCount &&
+        bitmap.has(contiguousFromStart)) contiguousFromStart++
+    const remaining = header.chunkCount - play
+    const need = Math.min(o.minBufferChunks || STREAM_MIN_BUFFER_CHUNKS,
+      remaining)
+    const aheadSec = Math.max(0,
+      timeAtChunk(header, Math.min(header.chunkCount, play + ahead)) -
+      num(o.playheadSec, 0))
+    return { initReady, playheadChunk: play,
+      bufferedAheadChunks: ahead, bufferedAheadSec: aheadSec,
+      contiguousFromStart, haveChunks: bitmap.haveCount(),
+      totalChunks: header.chunkCount,
+      percent: header.chunkCount
+        ? bitmap.haveCount() / header.chunkCount * 100 : 100,
+      readyToPlay: initReady && ahead >= need }
+  }
+
+  // --- container / codec sniffing for MSE (head + tail bytes) -------
+  function asciiAt (bytes, off, len) {
+    let s = ''
+    for (let i = 0; i < len && off + i < bytes.length; i++) {
+      s += String.fromCharCode(bytes[off + i])
+    }
+    return s
+  }
+  function findAscii (bytes, text, from) {
+    const start = from || 0
+    outer: for (let i = start; i + text.length <= bytes.length; i++) {
+      for (let j = 0; j < text.length; j++) {
+        if (bytes[i + j] !== text.charCodeAt(j)) continue outer
+      }
+      return i
+    }
+    return -1
+  }
+  // Top-level mp4 box walk over the bytes we hold. Stops at the first
+  // box that runs past the buffer (its header still tells us the type
+  // and full size, which is how a moov-at-end file is recognised).
+  function mp4Boxes (bytes) {
+    const boxes = []
+    let off = 0
+    while (off + 8 <= bytes.length) {
+      const dv = new DataView(bytes.buffer, bytes.byteOffset + off,
+        Math.min(16, bytes.length - off))
+      let size = dv.getUint32(0)
+      const type = asciiAt(bytes, off + 4, 4)
+      if (!/^[ -~]{4}$/.test(type)) break
+      let headerLen = 8
+      if (size === 1 && off + 16 <= bytes.length) {
+        size = Number(dv.getBigUint64(8)); headerLen = 16
+      } else if (size === 0) size = Infinity
+      if (size < headerLen) break
+      boxes.push({ type, offset: off, size, headerLen,
+        complete: off + size <= bytes.length })
+      if (!boxes[boxes.length - 1].complete) break
+      off += size
+    }
+    return boxes
+  }
+  function extractBox (bytes, type) {
+    // Search (not just walk): a tail slice starts mid-mdat, so the moov
+    // box header is somewhere inside it, preceded by its size field.
+    let at = findAscii(bytes, type)
+    while (at >= 4) {
+      const dv = new DataView(bytes.buffer, bytes.byteOffset + at - 4, 8)
+      const size = dv.getUint32(0)
+      if (size >= 8 && at - 4 + size <= bytes.length) {
+        return bytes.subarray(at - 4, at - 4 + size)
+      }
+      if (size >= 8 && at - 4 + size > bytes.length) {
+        return { incomplete: true, size, offset: at - 4 }
+      }
+      at = findAscii(bytes, type, at + 1)
+    }
+    return null
+  }
+  function sniffStreamContainer (header, headBytes, tailBytes) {
+    const head = headBytes ? toBytes(headBytes) : new Uint8Array(0)
+    const tail = tailBytes ? toBytes(tailBytes) : new Uint8Array(0)
+    const ext = clampStr(header && header.container, 16).toLowerCase()
+    const out = { container: 'unknown', mimeCandidates: [],
+      fragmented: false, moovAt: 'unknown', needsTail: false,
+      initBytes: null, codecs: [] }
+    const isEbml = head.length >= 4 && head[0] === 0x1a &&
+      head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3
+    if (isEbml || ext === 'webm' || ext === 'mkv') {
+      const matroska = findAscii(head, 'matroska') >= 0
+      const webm = findAscii(head, 'webm') >= 0
+      out.container = matroska && !webm ? 'mkv' : 'webm'
+      const v = findAscii(head, 'V_VP9') >= 0 ? 'vp09.00.10.08'
+        : findAscii(head, 'V_AV1') >= 0 ? 'av01.0.05M.08'
+        : findAscii(head, 'V_VP8') >= 0 ? 'vp8' : null
+      const a = findAscii(head, 'A_OPUS') >= 0 ? 'opus'
+        : findAscii(head, 'A_VORBIS') >= 0 ? 'vorbis' : null
+      if (v) out.codecs.push(v)
+      if (a) out.codecs.push(a)
+      if (out.container === 'webm') {
+        if (v && a) out.mimeCandidates.push(
+          `video/webm; codecs="${v}, ${a}"`)
+        if (v) out.mimeCandidates.push(`video/webm; codecs="${v}"`)
+        out.mimeCandidates.push('video/webm')
+      }
+      return out
+    }
+    const isMp4 = head.length >= 8 && asciiAt(head, 4, 4) === 'ftyp'
+    if (isMp4 || ['mp4', 'm4v', 'mov'].includes(ext)) {
+      out.container = ext === 'mov' ? 'mov' : 'mp4'
+      const boxes = mp4Boxes(head)
+      const types = boxes.map((b) => b.type)
+      out.fragmented = types.includes('moof') ||
+        findAscii(head, 'moof') >= 0
+      const moovHead = boxes.find((b) => b.type === 'moov')
+      if (moovHead && !moovHead.complete) {
+        // Faststart, but moov spans past the bytes held: wait for
+        // more head chunks, do NOT fall into the tail path.
+        out.moovAt = 'head'; out.needsHead = true
+        out.moovEnd = moovHead.offset + moovHead.size
+      } else if (moovHead && moovHead.complete) {
+        out.moovAt = 'head'
+        out.initBytes = head.subarray(0, moovHead.offset + moovHead.size)
+      } else if (tail.length) {
+        const moov = extractBox(tail, 'moov')
+        if (moov && !moov.incomplete) {
+          out.moovAt = 'tail'
+          const ftyp = boxes.find((b) => b.type === 'ftyp')
+          const ftypBytes = ftyp && ftyp.complete
+            ? head.subarray(ftyp.offset, ftyp.offset + ftyp.size)
+            : head.subarray(0, Math.min(32, head.length))
+          out.initBytes = concatBytes([ftypBytes, moov])
+        } else if (moov && moov.incomplete) {
+          out.moovAt = 'tail'; out.needsTail = true
+          out.moovSize = moov.size
+        } else out.needsTail = true
+      } else out.needsTail = true
+      // Codec sniff inside moov (head or tail, wherever it lives).
+      const moovBytes = out.moovAt === 'head' ? head : tail
+      let v = null
+      const avcAt = findAscii(moovBytes, 'avc1')
+      if (avcAt >= 0) {
+        const c = findAscii(moovBytes, 'avcC', avcAt)
+        v = c >= 0 && c + 7 < moovBytes.length
+          ? 'avc1.' + [moovBytes[c + 5], moovBytes[c + 6],
+              moovBytes[c + 7]]
+              .map((x) => x.toString(16).padStart(2, '0')).join('')
+          : 'avc1.640028'
+      } else if (findAscii(moovBytes, 'hvc1') >= 0 ||
+          findAscii(moovBytes, 'hev1') >= 0) v = 'hvc1.1.6.L93.B0'
+      else if (findAscii(moovBytes, 'av01') >= 0) v = 'av01.0.05M.08'
+      else if (findAscii(moovBytes, 'vp09') >= 0) v = 'vp09.00.10.08'
+      const a = findAscii(moovBytes, 'mp4a') >= 0 ? 'mp4a.40.2' : null
+      if (v) out.codecs.push(v)
+      if (a) out.codecs.push(a)
+      if (v && a) out.mimeCandidates.push(
+        `video/mp4; codecs="${v}, ${a}"`)
+      if (v) out.mimeCandidates.push(`video/mp4; codecs="${v}"`)
+      out.mimeCandidates.push('video/mp4')
+      return out
+    }
+    out.container = ext || 'unknown'
+    return out
+  }
+  // Honest MSE verdict. reason: null | 'no_mse' |
+  // 'container_unsupported' | 'codec_unsupported' | 'waiting_for_moov'
+  function mseStreamSupport (sniff, MediaSourceImpl) {
+    const MS = MediaSourceImpl ||
+      (typeof MediaSource !== 'undefined' ? MediaSource : null)
+    if (!MS || typeof MS.isTypeSupported !== 'function') {
+      return { supported: false, mime: null, reason: 'no_mse' }
+    }
+    if (!sniff || (sniff.container !== 'mp4' &&
+        sniff.container !== 'webm')) {
+      return { supported: false, mime: null,
+        reason: 'container_unsupported' }
+    }
+    for (const mime of sniff.mimeCandidates || []) {
+      try {
+        if (MS.isTypeSupported(mime)) {
+          return { supported: true, mime, reason: null }
+        }
+      } catch (_) {}
+    }
+    return { supported: false, mime: null, reason: 'codec_unsupported' }
+  }
+
+  // MSE feeder: appends verified chunks contiguously from an append
+  // cursor (MSE is a byte-stream parser; arbitrary chunk splits of a
+  // segment are fine, gaps are not). Out-of-order arrivals wait in the
+  // store. A seek into unbuffered territory reprioritises requests
+  // (receiver.setPlayhead) and, for fragmented mp4 / webm, tries a
+  // segment append from the next moof/cluster boundary; plain mp4
+  // resumes when the contiguous cursor reaches the seek point.
+  // opts: {video, header, hasChunk(i), readChunk(i)->Promise<bytes>,
+  //        MediaSourceImpl?, URLImpl?, onEvent?}
+  function createMseStreamPlayer (opts) {
+    const o = opts || {}
+    if (!o.video || !o.header) throw new Error('video and header required')
+    const ev = emitter(o.onEvent)
+    const MS = o.MediaSourceImpl ||
+      (typeof MediaSource !== 'undefined' ? MediaSource : null)
+    const URLImpl = o.URLImpl ||
+      (typeof URL !== 'undefined' ? URL : null)
+    let ms = null; let sb = null; let objectUrl = null
+    let appendCursor = 0 // next chunk index to append contiguously
+    let initAppended = false
+    let appendChain = Promise.resolve()
+    let destroyed = false; let ended = false
+    let segmentMode = false // appended a seek segment; cursor detached
+    const hasChunk = o.hasChunk || (() => false)
+
+    function waitUpdateEnd () {
+      const buf = sb
+      if (!buf || !buf.updating) return Promise.resolve()
+      return new Promise((resolve) => {
+        let timer = null
+        const done = () => {
+          if (timer) clearTimeout(timer)
+          if (buf.removeEventListener) {
+            buf.removeEventListener('updateend', done)
+          }
+          resolve()
+        }
+        if (buf.addEventListener) buf.addEventListener('updateend', done)
+        else buf.onupdateend = done
+        timer = setTimeout(done, 10000) // never wedge the feeder forever
+        if (timer.unref) timer.unref()
+      })
+    }
+    async function appendBytes (bytes, what) {
+      await waitUpdateEnd()
+      try {
+        sb.appendBuffer(toBytes(bytes))
+      } catch (e) {
+        // Quota: drop media well behind the playhead, retry once.
+        if (e && /quota/i.test(e.name + ' ' + e.message) &&
+            sb.buffered && sb.buffered.length && sb.remove) {
+          const t = o.video.currentTime || 0
+          if (t > 30) {
+            sb.remove(0, t - 30)
+            await waitUpdateEnd()
+            sb.appendBuffer(toBytes(bytes))
+          } else throw e
+        } else throw e
+      }
+      await waitUpdateEnd()
+      ev.emit('appended', { what, bytes: bytes.length, appendCursor })
+    }
+    function queueAppend (fn) {
+      appendChain = appendChain.then(fn).catch((e) => {
+        ev.emit('error', { code: 'mse_append_failed',
+          message: e && e.message })
+      })
+      return appendChain
+    }
+    async function drain () {
+      if (!sb || !initAppended || destroyed || segmentMode) return
+      while (appendCursor < o.header.chunkCount &&
+          hasChunk(appendCursor)) {
+        const index = appendCursor
+        const bytes = await o.readChunk(index)
+        if (destroyed || segmentMode) return
+        await appendBytes(bytes, 'chunk:' + index)
+        appendCursor = index + 1
+        ev.emit('cursor', { appendCursor })
+      }
+      if (appendCursor >= o.header.chunkCount) endOfStream()
+    }
+    function endOfStream () {
+      if (ended || !ms || ms.readyState !== 'open') return
+      ended = true
+      try { ms.endOfStream() } catch (_) {}
+      ev.emit('ended', {})
+    }
+    // Find a moof (mp4) / Cluster (webm) boundary inside chunk bytes.
+    function segmentStartIn (bytes) {
+      const moof = findAscii(bytes, 'moof')
+      if (moof >= 4) return moof - 4
+      for (let i = 0; i + 4 <= bytes.length; i++) {
+        if (bytes[i] === 0x1f && bytes[i + 1] === 0x43 &&
+            bytes[i + 2] === 0xb6 && bytes[i + 3] === 0x75) return i
+      }
+      return -1
+    }
+    return {
+      on: ev.on.bind(ev),
+      get appendCursor () { return appendCursor },
+      get initAppended () { return initAppended },
+      get segmentMode () { return segmentMode },
+      async attach (mime) {
+        if (!MS) throw new Error('no_mse')
+        ms = new MS()
+        objectUrl = URLImpl.createObjectURL(ms)
+        o.video.src = objectUrl
+        await new Promise((resolve, reject) => {
+          const to = setTimeout(() => reject(new Error('mse_open_timeout')),
+            10000)
+          if (to.unref) to.unref()
+          const open = () => { clearTimeout(to); resolve() }
+          if (ms.addEventListener) ms.addEventListener('sourceopen', open)
+          else ms.onsourceopen = open
+          if (ms.readyState === 'open') open()
+        })
+        try { ms.duration = o.header.durationSec } catch (_) {}
+        sb = ms.addSourceBuffer(mime)
+        try { sb.mode = 'segments' } catch (_) {}
+        ev.emit('attached', { mime })
+        return true
+      },
+      // Init segment (ftyp+moov, or the head chunk for webm/faststart
+      // where init is simply the start of the contiguous stream).
+      async appendInit (bytes, cursorAfter) {
+        if (!sb) throw new Error('mse_not_attached')
+        await queueAppend(async () => {
+          await appendBytes(bytes, 'init')
+          initAppended = true
+          if (Number.isSafeInteger(cursorAfter)) {
+            appendCursor = Math.max(appendCursor, cursorAfter)
+          }
+          await drain()
+        })
+        return initAppended
+      },
+      notifyChunk (index) {
+        if (destroyed) return
+        ev.emit('chunk', { index, appendCursor })
+        if (sb && initAppended && !segmentMode &&
+            index <= appendCursor) queueAppend(drain)
+      },
+      bufferedAheadSec () {
+        try {
+          const t = o.video.currentTime || 0
+          const ranges = o.video.buffered
+          if (!ranges) return 0
+          for (let i = 0; i < ranges.length; i++) {
+            if (t >= ranges.start(i) - 0.25 && t <= ranges.end(i)) {
+              return Math.max(0, ranges.end(i) - t)
+            }
+          }
+          // Playhead before the first range (seek segment pending).
+          if (ranges.length && ranges.start(0) > t) return 0
+        } catch (_) {}
+        return 0
+      },
+      coversTime (sec) {
+        try {
+          const ranges = o.video.buffered
+          if (!ranges) return false
+          for (let i = 0; i < ranges.length; i++) {
+            if (sec >= ranges.start(i) && sec < ranges.end(i)) return true
+          }
+        } catch (_) {}
+        return false
+      },
+      // Seek: returns 'buffered' | 'segment' | 'waiting'. 'waiting'
+      // means requests were reprioritised and playback resumes when
+      // the contiguous append cursor reaches the target (plain mp4).
+      async seekTo (sec) {
+        const target = Math.max(0, num(sec, 0))
+        o.video.currentTime = target
+        if (!sb || !initAppended) return 'waiting'
+        if (this.coversTime(target)) return 'buffered'
+        const index = chunkIndexAtTime(o.header, target)
+        if (hasChunk(index)) {
+          const bytes = toBytes(await o.readChunk(index))
+          const at = segmentStartIn(bytes)
+          if (at >= 0) {
+            await queueAppend(async () => {
+              try { if (sb.abort) sb.abort() } catch (_) {}
+              await waitUpdateEnd()
+              try { sb.timestampOffset = target } catch (_) {}
+              segmentMode = true
+              await appendBytes(bytes.subarray(at), 'seek-segment')
+              appendCursor = index + 1
+              segmentMode = false
+              await drain()
+            })
+            return 'segment'
+          }
+        }
+        ev.emit('seek-waiting', { sec: target, chunk: index })
+        return 'waiting'
+      },
+      endOfStream,
+      destroy () {
+        destroyed = true
+        try { if (sb && ms && ms.removeSourceBuffer) {
+          ms.removeSourceBuffer(sb)
+        } } catch (_) {}
+        sb = null
+        if (objectUrl && URLImpl.revokeObjectURL) {
+          try { URLImpl.revokeObjectURL(objectUrl) } catch (_) {}
+        }
+        objectUrl = null; ms = null
+      }
+    }
+  }
+
   function createTransferSender (opts) {
     const o = opts || {}
     if (!o.channel || !o.manifest || !Array.isArray(o.manifest.chunkHashes)) {
@@ -1105,6 +1601,8 @@
     const acked = createBitmap(header.chunkCount)
     const inflight = new Map()
     let queue = []
+    let streamMode = false; let streamPlayheadSec = 0
+    let streamAppendCursor = 0
     let paused = false; let pumping = false; let started = false
     let manifestSent = false; let settled = false
     let startedAt = now(); let nextSendAt = 0; let timer = null
@@ -1164,7 +1662,11 @@
       if (pumping || paused || settled) return
       pumping = true
       try {
-        while (!paused && !settled && queue.length && inflight.size < windowChunks) {
+        // Streaming keeps the in-flight window small so a seek
+        // reprioritisation takes effect within a chunk or two.
+        const effWindow = streamMode
+          ? Math.min(windowChunks, 6) : windowChunks
+        while (!paused && !settled && queue.length && inflight.size < effWindow) {
           const index = queue.shift()
           if (acked.has(index) || inflight.has(index)) continue
           inflight.set(index, { sentAt: now(), retries: 0 })
@@ -1172,6 +1674,18 @@
         }
       } catch (e) { fail(e.message || 'send_failed') }
       pumping = false
+    }
+    function orderQueue (missing) {
+      if (!streamMode) return missing
+      const have = createBitmap(header.chunkCount)
+      for (let i = 0; i < header.chunkCount; i++) {
+        if (acked.has(i) || inflight.has(i)) have.set(i)
+      }
+      const order = streamChunkOrder(header, have, {
+        playheadSec: streamPlayheadSec,
+        appendCursorChunk: streamAppendCursor })
+      const want = new Set(missing)
+      return order.filter((i) => want.has(i))
     }
     function requeue (index, front) {
       if (acked.has(index) || queue.includes(index)) return
@@ -1186,8 +1700,30 @@
         case 'want': {
           const have = decodeBitmap(header.chunkCount, m.bitmap)
           acked.merge(have)
-          queue = have.missing().filter((i) => !inflight.has(i))
-          ev.emit('want', { missing: queue.length, haveChunks: have.haveCount() })
+          if (m.mode === 'host-stream') {
+            streamMode = true
+            streamPlayheadSec = num(m.playheadSec, 0)
+            if (Number.isSafeInteger(m.appendCursorChunk)) {
+              streamAppendCursor = m.appendCursorChunk
+            }
+          }
+          queue = orderQueue(have.missing().filter((i) => !inflight.has(i)))
+          ev.emit('want', { missing: queue.length,
+            haveChunks: have.haveCount(), stream: streamMode,
+            head: queue.slice(0, 8) })
+          pump(); break
+        }
+        case 'priority': {
+          // Guest playhead moved (seek / steady playback): re-sort the
+          // not-yet-sent queue around it. In-flight chunks finish.
+          streamMode = true
+          streamPlayheadSec = num(m.playheadSec, streamPlayheadSec)
+          if (Number.isSafeInteger(m.appendCursorChunk)) {
+            streamAppendCursor = m.appendCursorChunk
+          }
+          queue = orderQueue(queue)
+          ev.emit('priority', { playheadSec: streamPlayheadSec,
+            seek: !!m.seek, head: queue.slice(0, 8) })
           pump(); break
         }
         case 'ack': {
@@ -1245,7 +1781,9 @@
       pause () { paused = true },
       resume () { paused = false; pump() },
       cancel () { fail('cancelled') },
-      progress () { return progressOf(header, acked, startedAt, now()) }
+      progress () { return progressOf(header, acked, startedAt, now()) },
+      queueHead (n) { return queue.slice(0, n || 8) },
+      get streamMode () { return streamMode }
     }
   }
 
@@ -1265,6 +1803,9 @@
     let paused = false; let helloTimer = null; let ackPending = []
     let sinceMeta = 0; let writeChain = Promise.resolve()
     let finalHashChecked = false
+    const stream = o.stream || null // {playheadSec, appendCursorChunk}
+    let streamReadySent = false
+    let lastPriorityAt = 0; let lastPriorityChunk = -1
     const assemblies = new Map()
     const stats = { badChunks: 0, duplicateChunks: 0, frames: 0 }
     let resolveDone; let rejectDone
@@ -1293,11 +1834,44 @@
       if (!ackPending.length) return
       o.channel.sendControl({ t: 'ack', indices: ackPending.splice(0) })
     }
+    function streamPlayhead () {
+      if (!stream) return 0
+      return typeof stream.playheadSec === 'function'
+        ? num(stream.playheadSec(), 0) : num(stream.playheadSec, 0)
+    }
+    function streamCursor () {
+      if (!stream) return 0
+      return typeof stream.appendCursorChunk === 'function'
+        ? stream.appendCursorChunk() : num(stream.appendCursorChunk, 0)
+    }
     function sendWant () {
       flushAcks()
       o.channel.sendControl({ t: 'want', bitmap: bitmap.encode(),
-        haveCount: bitmap.haveCount() })
-      ev.emit('want-sent', { missing: bitmap.missing().length })
+        haveCount: bitmap.haveCount(),
+        ...(stream ? { mode: 'host-stream',
+          playheadSec: streamPlayhead(),
+          appendCursorChunk: streamCursor() } : {}) })
+      ev.emit('want-sent', { missing: bitmap.missing().length,
+        stream: !!stream })
+    }
+    // Tell the host where the playhead is so chunk requests stay
+    // prioritised around it. Seeks go immediately; steady playback
+    // updates at most once a second and only when the chunk changed.
+    function sendPriority (sec, seek) {
+      if (!header || settled) return false
+      const t = now()
+      const chunk = chunkIndexAtTime(header, sec)
+      if (!seek && chunk === lastPriorityChunk &&
+          t - lastPriorityAt < 1000) return false
+      if (!seek && t - lastPriorityAt < 250) return false
+      lastPriorityAt = t; lastPriorityChunk = chunk
+      try {
+        o.channel.sendControl({ t: 'priority',
+          playheadSec: Math.max(0, num(sec, 0)), seek: !!seek,
+          appendCursorChunk: streamCursor() })
+      } catch (_) { return false }
+      ev.emit('priority-sent', { playheadSec: sec, seek: !!seek, chunk })
+      return true
     }
     async function verifyExisting () {
       // Resume trust-but-verify: re-hash chunks the bitmap claims. A
@@ -1400,6 +1974,16 @@
       ackPending.push(index)
       if (ackPending.length >= ackEvery) flushAcks()
       ev.emit('progress', progressOf(header, bitmap, startedAt, now()))
+      ev.emit('chunk', { index, bytes })
+      if (stream) {
+        const buf = streamBufferState(header, bitmap,
+          { playheadSec: streamPlayhead() })
+        ev.emit('stream-buffer', buf)
+        if (buf.readyToPlay && !streamReadySent) {
+          streamReadySent = true
+          ev.emit('stream-ready', buf)
+        }
+      }
       if (bitmap.isComplete()) await finalVerify()
     }
     async function onBinary (raw) {
@@ -1526,6 +2110,13 @@
           ? progressOf(header, bitmap, startedAt, now()) : null
       },
       bitmap () { return bitmap },
+      setPlayhead (sec, opts) {
+        return sendPriority(sec, opts && opts.seek)
+      },
+      streamBuffer () {
+        return header && bitmap ? streamBufferState(header, bitmap,
+          { playheadSec: streamPlayhead() }) : null
+      },
       async finalize () {
         if (!settled || !bitmap || !bitmap.isComplete()) {
           throw new Error('transfer_not_complete')
@@ -2298,6 +2889,10 @@
     localStorageMetaStore,
     memoryChannelPair, dataChannelAdapter, relayChannelAdapter,
     createTransferSender, createTransferReceiver,
+    PARTY_MODES, normalizePartyMode, streamInitChunks,
+    chunkIndexAtTime, timeAtChunk, streamChunkOrder, streamBufferState,
+    sniffStreamContainer, mseStreamSupport, createMseStreamPlayer,
+    mp4Boxes, extractBox,
     createRtcTransferChannel, connectTransferChannel,
     decideCorrection, expectedPosition, estimateOffset,
     createParty, sebPlayerAdapter, webSocketTransport }

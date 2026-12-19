@@ -25,8 +25,12 @@
  * 'download'|'pause'|'resume'|'cancel', onLeave(), onCopyInvite().
  * setTransfer(progress, mode, state) renders download progress;
  * state: 'idle'|'offered'|'downloading'|'paused'|'complete'|'error'.
- * Guest choice (both kept): 'same-file' = pick my copy + sync only;
- * 'host-transfer' = download host copy, then play the local file.
+ * Guest choice (all kept): 'same-file' = pick my copy + sync only;
+ * 'host-transfer' = download host copy, then play the local file;
+ * 'host-stream' = stream from the host, play after a small buffer
+ * (MSE), download completes in the background. Mode picker labels
+ * follow setLanguage('ar'|'en'); buffer indicator via
+ * setStreamBuffer({bufferedAheadSec, percent, state}).
  * setGuestChoice(choice) / onGuestChoice(choice).
  * Settings menu (mirrors Android name + desktop fields):
  * onSettings(settings) / setSettings(settings) with
@@ -211,7 +215,8 @@
       return btns
     }
     const modeBtns = segSetting('Default guest mode',
-      [['same-file', 'Same file'], ['host-transfer', 'Host transfer']],
+      [['same-file', 'Same file'], ['host-transfer', 'Host transfer'],
+       ['host-stream', 'Host stream']],
       'defaultMode')
     const controlBtns = segSetting('Control permission',
       [['shared', 'Shared'], ['host-only', 'Host only']],
@@ -347,33 +352,62 @@
     // Guest choice: BOTH paths stay available, guest picks.
     const choiceBox = el('div', 'wp-choice')
     choiceBox.hidden = true // shown for guests (setRole(false))
-    choiceBox.appendChild(el('div', 'wp-control-label',
-      'How will you watch?'))
+    const choiceLabel = el('div', 'wp-control-label', 'How will you watch?')
+    choiceBox.appendChild(choiceLabel)
     const choiceSeg = el('div', 'wp-seg wp-choice-seg')
     const sameFileBtn = el('button', 'wp-segbtn', 'I have the film')
     const hostTransferBtn = el('button', 'wp-segbtn', 'Download from host')
+    const hostStreamBtn = el('button', 'wp-segbtn', 'Stream from host')
     choiceSeg.appendChild(sameFileBtn)
     choiceSeg.appendChild(hostTransferBtn)
+    choiceSeg.appendChild(hostStreamBtn)
     choiceBox.appendChild(choiceSeg)
     const choiceHint = el('div', 'wp-control-hint', '')
     choiceBox.appendChild(choiceHint)
     root.appendChild(choiceBox)
     let guestChoice = 'same-file'
+    let lang = 'en'
+    const MODE_TEXT = {
+      en: { label: 'How will you watch?', same: 'I have the film',
+        transfer: 'Download from host', stream: 'Stream from host',
+        pick: 'Pick my copy', download: 'Download host copy',
+        streamBtn: 'Stream from host',
+        hintSame: 'Pick your copy — only play/pause/seek sync, no file download.',
+        hintTransfer: 'The host file downloads to this device, then plays locally in sync.',
+        hintStream: 'Starts playing after a small buffer while the rest downloads in the background. No screen share.' },
+      ar: { label: 'هتتفرج إزاي؟', same: 'معايا الفيلم',
+        transfer: 'نزّل من الهوست', stream: 'شغّل من الهوست',
+        pick: 'اختار نسختي', download: 'نزّل نسخة الهوست',
+        streamBtn: 'شغّل بث من الهوست',
+        hintSame: 'اختار نسختك — بس التشغيل والإيقاف والتقديم بيتزامنوا، من غير تنزيل.',
+        hintTransfer: 'ملف الهوست بيتنزّل على الجهاز ده، وبعدين بيشتغل محلياً بالتزامن.',
+        hintStream: 'بيبدأ التشغيل بعد بافر صغير وباقي الملف بيتنزّل في الخلفية. من غير مشاركة شاشة.' }
+    }
     function renderGuestChoice () {
-      if (guestChoice === 'host-transfer') {
-        delCls(sameFileBtn, 'wp-seg-on'); addCls(hostTransferBtn, 'wp-seg-on')
-        choiceHint.textContent =
-          'The host file downloads to this device, then plays locally in sync.'
-      } else {
-        addCls(sameFileBtn, 'wp-seg-on'); delCls(hostTransferBtn, 'wp-seg-on')
-        choiceHint.textContent =
-          'Pick your copy — only play/pause/seek sync, no file download.'
+      const t = MODE_TEXT[lang] || MODE_TEXT.en
+      choiceLabel.textContent = t.label
+      sameFileBtn.textContent = t.same
+      hostTransferBtn.textContent = t.transfer
+      hostStreamBtn.textContent = t.stream
+      pickBtn.textContent = t.pick
+      downloadBtn.textContent = t.download
+      streamBtn.textContent = t.streamBtn
+      const btns = { 'same-file': sameFileBtn,
+        'host-transfer': hostTransferBtn, 'host-stream': hostStreamBtn }
+      for (const [mode, b] of Object.entries(btns)) {
+        if (guestChoice === mode) addCls(b, 'wp-seg-on')
+        else delCls(b, 'wp-seg-on')
       }
+      choiceHint.textContent = guestChoice === 'host-transfer'
+        ? t.hintTransfer
+        : guestChoice === 'host-stream' ? t.hintStream : t.hintSame
       pickBtn.hidden = guestChoice !== 'same-file'
       downloadBtn.hidden = guestChoice !== 'host-transfer'
+      streamBtn.hidden = guestChoice !== 'host-stream'
     }
     function pickGuestChoice (choice, btn) {
-      guestChoice = choice === 'host-transfer' ? 'host-transfer' : 'same-file'
+      guestChoice = ['host-transfer', 'host-stream'].includes(choice)
+        ? choice : 'same-file'
       renderGuestChoice()
       if (btn) retrigger(btn, 'wp-pop', 350)
       if (h.onGuestChoice) h.onGuestChoice(guestChoice)
@@ -381,6 +415,8 @@
     sameFileBtn.onclick = () => pickGuestChoice('same-file', sameFileBtn)
     hostTransferBtn.onclick = () =>
       pickGuestChoice('host-transfer', hostTransferBtn)
+    hostStreamBtn.onclick = () =>
+      pickGuestChoice('host-stream', hostStreamBtn)
 
     const pickRow = el('div', 'wp-row')
     const pickBtn = el('button', 'wp-ghost', 'Pick my copy')
@@ -390,8 +426,14 @@
       retrigger(downloadBtn, 'wp-pop', 450)
       h.onTransfer && h.onTransfer('download')
     }
+    const streamBtn = el('button', 'wp-primary', 'Stream from host')
+    streamBtn.onclick = () => {
+      retrigger(streamBtn, 'wp-pop', 450)
+      h.onTransfer && h.onTransfer('stream')
+    }
     pickRow.appendChild(pickBtn)
     pickRow.appendChild(downloadBtn)
+    pickRow.appendChild(streamBtn)
     root.appendChild(pickRow)
 
     // Different-file continue path: shown by setVerdict for
@@ -443,15 +485,26 @@
     transferRow.appendChild(pauseBtn)
     transferRow.appendChild(resumeBtn)
     transferRow.appendChild(cancelBtn)
+    const bufferRow = el('div', 'wp-buffer')
+    bufferRow.hidden = true
+    const bufferLabel = el('span', 'wp-buffer-label', '')
+    const bufferTrack = el('div', 'wp-buffertrack')
+    const bufferFill = el('i', 'wp-bufferfill')
+    bufferTrack.appendChild(bufferFill)
+    bufferRow.appendChild(bufferLabel)
+    bufferRow.appendChild(bufferTrack)
     transferBox.appendChild(barOuter)
     transferBox.appendChild(transferText)
+    transferBox.appendChild(bufferRow)
     transferBox.appendChild(transferRow)
     root.appendChild(transferBox)
     let transferState = 'idle'
     function renderTransferButtons () {
       const active = transferState === 'downloading' ||
-        transferState === 'paused'
+        transferState === 'paused' || transferState === 'streaming' ||
+        transferState === 'buffering'
       downloadBtn.disabled = active || transferState === 'complete'
+      streamBtn.disabled = active
       pauseBtn.disabled = transferState !== 'downloading'
       resumeBtn.disabled = transferState !== 'paused'
       cancelBtn.disabled = !active
@@ -725,9 +778,39 @@
         choiceBox.hidden = !!host // guest-only choice; host has the file
       },
       setGuestChoice (choice) {
-        guestChoice = choice === 'host-transfer'
-          ? 'host-transfer' : 'same-file'
+        guestChoice = ['host-transfer', 'host-stream'].includes(choice)
+          ? choice : 'same-file'
         renderGuestChoice()
+      },
+      setLanguage (next) {
+        lang = next === 'ar' ? 'ar' : 'en'
+        renderGuestChoice()
+      },
+      // Host-stream buffer indicator: seconds buffered ahead of the
+      // playhead + overall download percent. state: 'buffering' |
+      // 'streaming' | 'fallback' | null (hide).
+      setStreamBuffer (info) {
+        if (!info) { bufferRow.hidden = true; return }
+        transferBox.hidden = false
+        bufferRow.hidden = false
+        const ahead = Math.max(0, Number(info.bufferedAheadSec) || 0)
+        const pct = Math.min(100, Math.max(0, Number(info.percent) || 0))
+        const ar = lang === 'ar'
+        bufferLabel.textContent = info.state === 'fallback'
+          ? (ar ? 'البث مش مدعوم هنا — بيتنزّل الأول وبعدين يشتغل'
+                : 'Streaming unsupported here — downloading first, then playing')
+          : info.state === 'buffering' || ahead < 1
+            ? (ar ? `بيحمّل بافر… ${pct.toFixed(0)}٪ من الملف`
+                  : `Buffering… ${pct.toFixed(0)}% of the file`)
+            : (ar ? `بافر ${ahead.toFixed(0)} ثانية قدام · ${pct.toFixed(0)}٪ من الملف`
+                  : `Buffer ${ahead.toFixed(0)}s ahead · ${pct.toFixed(0)}% of the file`)
+        // Fill = buffer health against a 30s target, not file percent.
+        if (bufferFill.style) {
+          bufferFill.style.width =
+            Math.min(100, ahead / 30 * 100).toFixed(1) + '%'
+        }
+        if (info.state === 'buffering') addCls(bufferRow, 'wp-buffering')
+        else delCls(bufferRow, 'wp-buffering')
       },
       getGuestChoice () { return guestChoice },
       setSettings (next) {
@@ -900,11 +983,16 @@
           if (barFill.style) barFill.style.width = pct.toFixed(1) + '%'
           transferText.textContent = transferStatusText(progress, mode) +
             (transferState === 'paused' ? ' · paused' : '') +
+            (transferState === 'streaming' ? ' · streaming' : '') +
             (transferState === 'complete' ? ' · verified ✓' : '')
           if (transferState === 'complete') retrigger(transferBox, 'wp-pop', 500)
         } else if (transferState === 'offered') {
           transferText.textContent =
-            'Host file offered — download it to this device to watch together.'
+            'Host file offered — stream it, or download it to this device to watch together.'
+        } else if (transferState === 'buffering') {
+          transferText.textContent = lang === 'ar'
+            ? 'بيجهّز البث من الهوست…'
+            : 'Preparing the stream from the host…'
         }
         renderTransferButtons()
       },

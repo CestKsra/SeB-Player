@@ -1,5 +1,5 @@
 'use strict'
-/* SeB motion 0.9.47 — "dynamic glide", shared by web + desktop.
+/* SeB motion 0.9.48 — "dynamic glide", shared by web + desktop.
    0.9.46 ghost-overlap fix: the language/profile dip floors at
    opacity .88 (was .25 — the old text ghosted through the new),
    slides 6px instead of 12px, and stagger() refuses to animate

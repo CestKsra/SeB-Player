@@ -389,3 +389,22 @@
   #speedmenu.speed-menu { animation: none; }
   .speed-preset, .speed-slider::-webkit-slider-thumb { transition: none; }
 }
+
+/* Host-stream: three-mode picker + buffer indicator. */
+.wp-choice-seg { flex-wrap: wrap; }
+.wp-choice-seg .wp-segbtn { padding: 6px 8px; font-size: 12px; }
+.wp-buffer { display: grid; gap: 4px; margin: 6px 0; }
+.wp-buffer[hidden] { display: none; }
+.wp-buffer-label { color: #f4cf87; font-size: 12.5px; line-height: 1.4;
+  font-variant-numeric: tabular-nums; }
+.wp-buffertrack { height: 6px; border-radius: 999px; overflow: hidden;
+  background: #26262b; }
+.wp-bufferfill { display: block; height: 100%; width: 0;
+  background: linear-gradient(90deg, #b9822e, #f4cf87);
+  border-radius: 999px; transition: width .3s ease; }
+.wp-buffer.wp-buffering .wp-bufferfill {
+  animation: wp-pulse 1.1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .wp-buffer.wp-buffering .wp-bufferfill { animation: none; }
+  .wp-bufferfill { transition: none; }
+}

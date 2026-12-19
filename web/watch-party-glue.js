@@ -3,7 +3,9 @@
  * SeB Watch Party — app.js glue (desktop/watch-party-glue.js, loaded
  * AFTER app.js). Keeps app.js itself almost untouched: this file mounts
  * the panel, owns party + host-file transfer sessions (sync + chat +
- * reactions + host-only file download, guest plays the local copy;
+ * reactions + host-only file download / host-stream (guest plays
+ * after a small MSE buffer, download completes behind it), guest
+ * plays the local copy in same-file/host-transfer modes;
  * canonical transfer_offer/accept/binary frames, WebRTC first,
  * encrypted relay fallback), watches host player state and
  * broadcasts changes, and locks guest playback controls. The only app.js
@@ -69,6 +71,7 @@
     const senderSessions = new Map() // guestId -> sender session
     const offeredTo = new Set() // guestIds with a live transfer_offer
     let receiverSession = null
+    let stream = null // host-stream guest state (see streamFromHost)
     let pendingOffer = null // {from, manifest} guest side
     let transferEnabled = null // /health features.transfer cache
     let downloadedStore = null // for keepFile=false cleanup on leave
@@ -89,8 +92,10 @@
       const r = raw || {}
       return { name: String(r.name || '').slice(0, 40),
         relayUrl: String(r.relayUrl || '').slice(0, 200),
-        defaultMode: r.defaultMode === 'host-transfer'
-          ? 'host-transfer' : 'same-file',
+        defaultMode: WP.normalizePartyMode
+          ? WP.normalizePartyMode(r.defaultMode)
+          : (r.defaultMode === 'host-transfer'
+            ? 'host-transfer' : 'same-file'),
         controlPermission: r.controlPermission === 'host-only'
           ? 'host-only' : 'shared',
         autoAccept: !!r.autoAccept, keepFile: r.keepFile !== false,
@@ -121,6 +126,7 @@
         if (settings.relayUrl !== prevRelay) transferEnabled = null
       }
       panel.setSettings(settings)
+      if (panel.setLanguage) panel.setLanguage(appState.lang)
       panel.setGuestChoice(settings.defaultMode)
       if (party && party.role === 'host') {
         party.setHostOnlyControl(settings.controlPermission === 'host-only')
@@ -143,9 +149,15 @@
       onChat: (text) => (settings.chat && party) ? party.chat(text) : false,
       onReact: (emoji) => settings.reactions && party && party.react(emoji),
       onGuestChoice: (choice) => {
+        const ar = appState.lang === 'ar'
         panel.setStatus(choice === 'host-transfer'
-          ? 'Download from host: the file saves to this device, then plays locally.'
-          : 'Same file: pick your copy — only playback syncs.')
+          ? (ar ? 'تنزيل من الهوست: الملف بيتحفظ على الجهاز ده وبعدين بيشتغل محلياً.'
+                : 'Download from host: the file saves to this device, then plays locally.')
+          : choice === 'host-stream'
+            ? (ar ? 'بث من الهوست: التشغيل بيبدأ بعد بافر صغير وباقي الملف بيتنزّل في الخلفية — من غير مشاركة شاشة.'
+                  : 'Stream from host: playback starts after a small buffer while the rest downloads behind it — no screen share.')
+            : (ar ? 'نفس الملف: اختار نسختك — بس التشغيل بيتزامن.'
+                  : 'Same file: pick your copy — only playback syncs.'))
       },
       onSettings: (next) => {
         applySettings(next)
@@ -231,10 +243,43 @@
     function ensureParty () {
       if (party) return party
       if (!configReady(cfg)) throw new Error('relay_not_configured')
+      const sebPlayer = WP.sebPlayerAdapter(win.seb, () => appState)
       party = WP.createParty({
         relayUrl: cfg.relayUrl,
         storage: resumeStorage(win),
-        player: WP.sebPlayerAdapter(win.seb, () => appState),
+        // Host-stream guest: sync drives the MSE <video> directly
+        // (desktop mpv has no file yet); every other mode uses the
+        // normal seb bridge. Pause/play/seek/rate sync is unchanged.
+        player: {
+          getState () {
+            if (stream && stream.video && stream.started) {
+              return { position: stream.video.currentTime || 0,
+                duration: stream.header.durationSec,
+                paused: !!stream.video.paused,
+                rate: stream.video.playbackRate || 1 }
+            }
+            return sebPlayer.getState()
+          },
+          play () {
+            if (stream && stream.video && stream.started) {
+              stream.video.play().catch(() => {})
+            } else sebPlayer.play()
+          },
+          pause () {
+            if (stream && stream.video && stream.started) {
+              stream.video.pause()
+            } else sebPlayer.pause()
+          },
+          seek (sec) {
+            if (stream && stream.started) streamSeek(sec)
+            else sebPlayer.seek(sec)
+          },
+          setRate (r) {
+            if (stream && stream.video && stream.started) {
+              stream.video.playbackRate = r
+            } else sebPlayer.setRate(r)
+          }
+        },
         name: playerName()
       })
       party.on('room', (r) => {
@@ -267,7 +312,7 @@
           panel.setStatus('Reconnected — resynced to the room position.')
         } else {
           panel.setGuestChoice(settings.defaultMode)
-          panel.setStatus('Joined. Pick your copy of the film, or download the host copy. ' +
+          panel.setStatus('Joined. Pick your copy, stream from the host, or download the host copy. ' +
             'Anyone can pause/play/seek for everyone.')
         }
       })
@@ -325,13 +370,17 @@
         if (party.role !== 'guest') return
         pendingOffer = m
         panel.setTransfer(null, null, 'offered')
-        panel.setStatus('Host file offered. Download it to this device, or pick your own copy.')
+        panel.setStatus('Host file offered. Stream it, download it to this device, or pick your own copy.')
         if (settings.autoAccept && !receiverSession &&
             autoAcceptTriedFor !== m.manifest.merkleRoot) {
           autoAcceptTriedFor = m.manifest.merkleRoot
-          panel.setGuestChoice('host-transfer')
-          panel.setStatus('Auto-accept on: downloading the host file…')
-          downloadFromHost().catch(showError)
+          const mode = settings.defaultMode === 'host-stream'
+            ? 'host-stream' : 'host-transfer'
+          panel.setGuestChoice(mode)
+          panel.setStatus(mode === 'host-stream'
+            ? 'Auto-accept on: streaming from the host…'
+            : 'Auto-accept on: downloading the host file…')
+          startHostFile(mode).catch(showError)
         }
       })
       party.on('transfer_accept', (m) => {
@@ -342,7 +391,7 @@
       })
       party.on('transfer_progress', (m) => {
         if (party.role === 'host' && m.total) {
-          panel.setStatus(`Guest download: ${Math.round(m.haveCount / m.total * 100)}%`)
+          panel.setStatus(`Guest stream/download: ${Math.round(m.haveCount / m.total * 100)}%`)
         }
       })
       party.on('file_verdict', (v) => panel.setVerdict(v))
@@ -588,10 +637,367 @@
       panel.setStatus('This browser cannot store a download. Pick your own copy instead.')
       throw new Error('download_storage_unavailable')
     }
-    async function downloadFromHost () {
+    // --- host file: download-then-play OR host-stream ---------------
+    // Both modes share the offer/store/accept/connect/receiver path
+    // and the same encrypted chunks. host-stream additionally feeds
+    // verified chunks into MSE as they land (playhead-priority order)
+    // and starts playback after a small buffer; the download still
+    // completes behind it. Unsupported container/codec (or an MSE
+    // append failure) falls back honestly to download-then-play with
+    // the chunks already here — never a restart, never screen share.
+    function streamRoomPosition () {
+      if (party && party.state) {
+        return Math.max(0, WP.expectedPosition(party.state,
+          party.serverNow()))
+      }
+      return 0
+    }
+    function streamSeek (sec) {
+      if (!stream) return
+      const target = Math.max(0, sec)
+      if (receiverSession) {
+        receiverSession.setPlayhead(target, { seek: true })
+      }
+      if (stream.feeder && stream.started) {
+        stream.feeder.seekTo(target).catch(() => {})
+      } else if (stream.video) {
+        try { stream.video.currentTime = target } catch (_) {}
+      }
+      appState.pos = target * 1000
+    }
+    function installStreamHooks () {
+      win.__sebPartyStreamSeek = (sec) => streamSeek(sec)
+      win.__sebPartyStreamToggle = () => {
+        if (!stream || !stream.video) return
+        if (stream.video.paused) stream.video.play().catch(() => {})
+        else stream.video.pause()
+      }
+      win.__sebPartyStreamRate = (r) => {
+        if (stream && stream.video) stream.video.playbackRate = r
+      }
+      win.__sebPartyStreamVolume = (v) => {
+        if (stream && stream.video) {
+          stream.video.volume = Math.max(0, Math.min(1, v / 100))
+        }
+      }
+      win.__sebPartyStreamMute = (m) => {
+        if (stream && stream.video) stream.video.muted = !!m
+      }
+    }
+    function clearStreamHooks () {
+      for (const k of ['__sebPartyStreamSeek', '__sebPartyStreamToggle',
+        '__sebPartyStreamRate', '__sebPartyStreamVolume',
+        '__sebPartyStreamMute']) {
+        try { delete win[k] } catch (_) { win[k] = null }
+      }
+    }
+    function stopStream (keepVideo) {
+      if (!stream) return
+      if (stream.loop) clearInterval(stream.loop)
+      if (stream.feeder) stream.feeder.destroy()
+      if (stream.video && !keepVideo) {
+        try {
+          stream.video.pause()
+          stream.video.removeAttribute('src')
+          stream.video.load()
+        } catch (_) {}
+      }
+      stream = null
+      clearStreamHooks()
+      if (panel.setStreamBuffer) panel.setStreamBuffer(null)
+    }
+    function streamFallback (reason) {
+      if (!stream || stream.fallback) return
+      stream.fallback = reason
+      const ar = appState.lang === 'ar'
+      const why = reason === 'container_unsupported'
+        ? (ar ? 'صيغة الملف دي مش بتتذاع في المتصفح'
+              : 'this file format cannot stream in the browser')
+        : reason === 'codec_unsupported'
+          ? (ar ? 'الكودك ده مش مدعوم للبث هنا'
+                : 'this codec is not supported for streaming here')
+          : reason === 'no_mse'
+            ? (ar ? 'المتصفح ده مش بيدعم البث (MSE)'
+                  : 'this browser has no MediaSource streaming')
+            : (ar ? 'البث وقف هنا' : 'streaming stopped here')
+      panel.setStatus(ar
+        ? `مش هيتذاع مباشرة (${why}) — هيتنزّل الأول وبعدين يشتغل، واللي وصل محفوظ خلاص.`
+        : `Cannot stream directly (${why}) — downloading first, then playing. Chunks already here are kept.`)
+      if (panel.setStreamBuffer) {
+        panel.setStreamBuffer({ state: 'fallback',
+          bufferedAheadSec: 0,
+          percent: receiverSession && receiverSession.progress()
+            ? receiverSession.progress().percent : 0 })
+      }
+      panel.setTransfer(receiverSession
+        ? receiverSession.progress() : null, stream.mode, 'downloading')
+      if (stream.feeder) { stream.feeder.destroy(); stream.feeder = null }
+      if (stream.video && stream.started) {
+        try { stream.video.pause() } catch (_) {}
+      }
+      stream.started = false
+      clearStreamHooks()
+    }
+    async function readStoreChunks (store, header, indices) {
+      const parts = []
+      for (const i of indices) {
+        parts.push(toBytesGlue(await store.readAt(
+          i * header.chunkBytes, WP.chunkLengthAt(header, i))))
+      }
+      return WP.concatBytes(parts)
+    }
+    function toBytesGlue (x) {
+      return x instanceof Uint8Array ? x : new Uint8Array(x)
+    }
+    // Try to bring MSE up once the init chunks are here. Called on
+    // every verified chunk until it succeeds or falls back; a
+    // moov-at-end mp4 waits for the tail chunks (prioritised second,
+    // right after the head), faststart mp4 / webm start from chunk 0.
+    async function trySetupStream () {
+      if (!stream || stream.fallback || stream.feeder ||
+          stream.setupBusy || !receiverSession) return
+      const bitmap = receiverSession.bitmap()
+      if (!bitmap || !bitmap.has(0)) return
+      stream.setupBusy = true
+      try {
+        const { header, store } = stream
+        const init = WP.streamInitChunks(header)
+        // Contiguous head only: concatenating around a gap would
+        // corrupt the box walk.
+        const headIdx = []
+        for (const i of init.head) {
+          if (!bitmap.has(i)) break
+          headIdx.push(i)
+        }
+        let head = await readStoreChunks(store, header, headIdx)
+        let sniff = WP.sniffStreamContainer(header, head, null)
+        if (sniff.needsHead) {
+          const need = Math.ceil(sniff.moovEnd / header.chunkBytes)
+          for (let i = 0; i < need; i++) {
+            if (!bitmap.has(i)) return // wait for more head chunks
+          }
+          head = await readStoreChunks(store, header,
+            Array.from({ length: need }, (_, i) => i))
+          sniff = WP.sniffStreamContainer(header, head, null)
+          if (sniff.needsHead) return streamFallback('moov_unavailable')
+        }
+        if (sniff.needsTail) {
+          if (!init.tail.every((i) => bitmap.has(i))) return
+          const tail = await readStoreChunks(store, header, init.tail)
+          sniff = WP.sniffStreamContainer(header, head, tail)
+          if (sniff.needsTail || !sniff.initBytes) {
+            return streamFallback('moov_unavailable')
+          }
+        }
+        stream.sniff = sniff
+        const support = WP.mseStreamSupport(sniff, win.MediaSource)
+        if (!support.supported) return streamFallback(support.reason)
+        const video = doc.getElementById('webvideo')
+        if (!video) return streamFallback('no_mse')
+        stream.video = video
+        // Keep the web shell's broken-media timer from declaring the
+        // MSE source dead while the first buffer fills.
+        if (video.classList) video.classList.add('seb-ready')
+        const feeder = WP.createMseStreamPlayer({
+          video, header,
+          MediaSourceImpl: win.MediaSource,
+          URLImpl: win.URL,
+          hasChunk: (i) => !!(receiverSession &&
+            receiverSession.bitmap() && receiverSession.bitmap().has(i)),
+          readChunk: (i) => store.readAt(i * header.chunkBytes,
+            WP.chunkLengthAt(header, i)),
+          onEvent: (ev, data) => {
+            if (ev === 'error') streamFallback(data.code)
+            if (ev === 'cursor') updateStreamBuffer()
+          }
+        })
+        stream.feeder = feeder
+        await feeder.attach(support.mime)
+        // Init bytes + media start, chunk-granular cursor after:
+        //  - moov in tail: ftyp+moov, then chunk 0 from its mdat box
+        //  - moov in head / webm: chunk 0 as-is (init is its prefix)
+        let initBytes; let cursorAfter = 1
+        if (sniff.moovAt === 'tail') {
+          const chunk0 = await readStoreChunks(store, header, [0])
+          const boxes = WP.mp4Boxes(chunk0)
+          const mdat = boxes.find((b) => b.type === 'mdat')
+          initBytes = WP.concatBytes([sniff.initBytes,
+            mdat ? chunk0.subarray(mdat.offset) : chunk0])
+        } else {
+          initBytes = await readStoreChunks(store, header, [0])
+        }
+        if (header.chunkCount === 1) cursorAfter = 1
+        await feeder.appendInit(initBytes, cursorAfter)
+        stream.started = true
+        installStreamHooks()
+        showStreamPlayer()
+        if (receiverSession) {
+          receiverSession.setPlayhead(streamRoomPosition(),
+            { seek: true })
+        }
+        updateStreamBuffer()
+        maybeStartStreamPlayback()
+      } catch (e) {
+        streamFallback('mse_append_failed')
+      } finally {
+        if (stream) stream.setupBusy = false
+      }
+    }
+    function showStreamPlayer () {
+      if (!stream) return
+      const ar = appState.lang === 'ar'
+      const item = { name: ar ? 'بث من الهوست' : 'Stream from host',
+        kind: 'video', size: stream.header.sizeBytes,
+        partyStream: true }
+      appState.current = item
+      appState.audio = false
+      appState.duration = stream.header.durationSec * 1000
+      appState.loaded = true
+      const title = $('title')
+      if (title) title.textContent = item.name
+      const picture = $('picture')
+      if (picture) picture.hidden = false
+      const card = $('card')
+      if (card) card.hidden = true
+      // Desktop: hide the mpv surface so the renderer <video> (MSE)
+      // is what shows; playItem() re-shows mpv for local files.
+      if (win.seb && win.seb.partyStoreOpen && win.seb.setVideoVisible) {
+        win.seb.setVideoVisible(false)
+      }
+      if (typeof win.show === 'function') win.show('player')
+      dockPanel()
+    }
+    function updateStreamBuffer () {
+      if (!stream || !receiverSession) return
+      const prog = receiverSession.progress()
+      const ahead = stream.feeder
+        ? stream.feeder.bufferedAheadSec() : 0
+      if (panel.setStreamBuffer) {
+        panel.setStreamBuffer({
+          state: stream.fallback ? 'fallback'
+            : stream.playing ? 'streaming' : 'buffering',
+          bufferedAheadSec: ahead,
+          percent: prog ? prog.percent : (stream.complete ? 100 : 0) })
+      }
+    }
+    function maybeStartStreamPlayback () {
+      if (!stream || !stream.started || stream.playing ||
+          stream.fallback) return
+      const buf = receiverSession && receiverSession.streamBuffer()
+      const ahead = stream.feeder
+        ? stream.feeder.bufferedAheadSec() : 0
+      if (!buf || (!buf.readyToPlay && ahead < 1.5)) return
+      stream.playing = true
+      const ar = appState.lang === 'ar'
+      panel.setStatus(ar
+        ? 'البث بدأ — باقي الملف بيتنزّل في الخلفية وكل حاجة متزامنة.'
+        : 'Streaming — the rest of the file downloads behind it, everything in sync.')
+      panel.setTransfer(receiverSession.progress(), stream.mode,
+        'streaming')
+      party.setReady(true)
+      panel.setReady(true)
+      // Land on the room position (scheduled play / pause state
+      // included); with no room state yet, just play.
+      if (party.state) party.applyState(party.state)
+      else if (stream.video) stream.video.play().catch(() => {})
+      updateStreamBuffer()
+    }
+    function startStreamLoop () {
+      if (!stream || stream.loop) return
+      let lastPos = 0
+      stream.loop = setInterval(() => {
+        if (!stream) return
+        if (panel.setLanguage) panel.setLanguage(appState.lang)
+        const video = stream.video
+        if (video && stream.started) {
+          const pos = video.currentTime || 0
+          appState.pos = pos * 1000
+          appState.duration = stream.header.durationSec * 1000
+          appState.paused = !!video.paused
+          appState.speed = video.playbackRate || 1
+          appState.loaded = true
+          if (receiverSession) {
+            const jumped = Math.abs(pos - lastPos) > 2.5
+            receiverSession.setPlayhead(pos, { seek: jumped })
+          }
+          lastPos = pos
+          const ahead = stream.feeder
+            ? stream.feeder.bufferedAheadSec() : 0
+          if (!video.paused && ahead < 0.5 &&
+              receiverSession && !receiverSession.bitmap().isComplete()) {
+            if (!stream.buffering) {
+              stream.buffering = true
+              party.setBuffering(true)
+              panel.setStatus(appState.lang === 'ar'
+                ? 'بيحمّل بافر…' : 'Buffering…')
+            }
+          } else if (stream.buffering && ahead >= 1.5) {
+            stream.buffering = false
+            party.setBuffering(false)
+          }
+        }
+        updateStreamBuffer()
+        maybeStartStreamPlayback()
+      }, 250)
+    }
+    async function completeHostFile (header, store, result, mode,
+        connectedMode) {
+      const fin = await store.finalize()
+      downloadedStore = store
+      const ext = stream && stream.sniff &&
+        ['mp4', 'webm'].includes(stream.sniff.container)
+        ? stream.sniff.container : (header.container || 'mkv')
+      const displayName = 'Watch Party film.' + ext
+      const item = fin.path
+        ? { file: fin.path, name: displayName,
+            size: fin.size, kind: 'video', mtime: Date.now(),
+            partyDownload: true, partyChunkRoot: header.chunkRoot }
+        : { file: fin.file, name: displayName, size: fin.size,
+            kind: 'video', mtime: Date.now(), partyDownload: true,
+            partyChunkRoot: header.chunkRoot }
+      downloadedItem = addToLibrary(item)
+      if (settings.keepFile) {
+        registerKept({ chunkRoot: header.chunkRoot, name: displayName,
+          size: fin.size, container: ext,
+          keptAt: Date.now(),
+          path: fin.path || null,
+          opfsName: store.kind === 'opfs'
+            ? header.chunkRoot.slice(0, 32) + '.' +
+              (header.container || 'mkv') : null })
+      }
+      const wasStreaming = mode === 'host-stream' && stream &&
+        stream.started && !stream.fallback
+      if (wasStreaming) {
+        stream.complete = true
+        // Do not yank a playing stream onto the local file mid-film:
+        // MSE ends cleanly, the verified copy is in the library.
+        if (stream.feeder) stream.feeder.endOfStream()
+        panel.setStatus(settings.keepFile
+          ? 'Stream complete — the verified file is kept in your library.'
+          : 'Stream complete. (Keep-file is off: this copy is deleted when you leave.)')
+      } else {
+        if (stream) stopStream()
+        if (playItem) await playItem(downloadedItem)
+        if (party.state) party.applyState(party.state)
+        panel.setStatus(settings.keepFile
+          ? 'Download verified and kept in your library. Same local file — ready when the host plays.'
+          : 'Download verified. Same local file — ready when the host plays. (Keep-file is off: this copy is deleted when you leave.)')
+      }
+      party.announceFile(WP.identityFromManifest(result.header))
+      party.setReady(true)
+      panel.setReady(true)
+      panel.setVerdict('exact')
+      panel.setTransfer(result.progress, connectedMode, 'complete')
+      if (panel.setStreamBuffer && !wasStreaming) {
+        panel.setStreamBuffer(null)
+      }
+    }
+    async function startHostFile (mode) {
+      const streaming = mode === 'host-stream'
       if (!party || party.role !== 'guest' || !party.hostFile) {
         throw new Error('join_a_room_first')
       }
+      if (receiverSession) throw new Error('transfer_already_running')
       if (!await checkTransferEnabled()) {
         panel.setStatus('File download is not enabled on this relay yet (sync/chat still work). Pick your own copy for now.')
         throw new Error('transfer_disabled')
@@ -607,7 +1013,8 @@
       const store = await pickGuestStore(header)
       // Accept with the resume bitmap from any earlier partial download
       // (empty bitmap first time). This is the guest's consent click;
-      // the host starts its sender on transfer_accept.
+      // the host starts its sender on transfer_accept. For streaming
+      // this click is also the "accept stream" consent.
       let bitmap = WP.createBitmap(header.chunkCount)
       try {
         const meta = await store.loadMeta()
@@ -616,8 +1023,21 @@
         }
       } catch (_) {}
       party.transferAccept(WP.bytesToBase64Url(bitmap.bytes))
-      panel.setTransfer(null, null, 'downloading')
-      panel.setStatus('Connecting to the host for the download…')
+      panel.setTransfer(null, null, streaming ? 'buffering' : 'downloading')
+      panel.setStatus(streaming
+        ? (appState.lang === 'ar'
+          ? 'بيتصل بالهوست عشان البث…'
+          : 'Connecting to the host for the stream…')
+        : 'Connecting to the host for the download…')
+      if (streaming) {
+        stream = { header, store, mode: null, feeder: null, video: null,
+          sniff: null, started: false, playing: false, fallback: null,
+          buffering: false, setupBusy: false, loop: null }
+        if (panel.setStreamBuffer) {
+          panel.setStreamBuffer({ state: 'buffering',
+            bufferedAheadSec: 0, percent: 0 })
+        }
+      }
       let connected
       try {
         connected = await WP.connectTransferChannel({
@@ -629,75 +1049,74 @@
         })
       } catch (e) {
         panel.setTransfer(null, null, 'error')
+        if (stream) stopStream()
         panel.setStatus(transferKey
-          ? 'Could not connect to the host for the download. Try again, or pick your own copy.'
-          : 'Direct download failed and relay fallback needs the invite link (with its key). Rejoin from the invite link, or pick your own copy.')
+          ? 'Could not connect to the host. Try again, or pick your own copy.'
+          : 'Direct connection failed and relay fallback needs the invite link (with its key). Rejoin from the invite link, or pick your own copy.')
         throw e
       }
+      if (stream) stream.mode = connected.mode
       panel.setStatus(connected.mode === 'webrtc'
-        ? 'Downloading directly from the host…'
-        : 'Direct connection failed — encrypted relay fallback (slower, quota’d).')
+        ? (streaming ? 'Streaming directly from the host…'
+                     : 'Downloading directly from the host…')
+        : 'Direct connection failed — encrypted relay fallback (slower, quota’d). The relay only sees ciphertext.')
       receiverSession = WP.createTransferReceiver({
         channel: connected.channel, store,
         expectedHeader: party.hostFile,
         cipher: cipherFor(party.hostFile.chunkRoot),
+        stream: streaming ? {
+          playheadSec: () => stream && stream.started && stream.video
+            ? stream.video.currentTime || 0 : streamRoomPosition(),
+          appendCursorChunk: () => stream && stream.feeder
+            ? stream.feeder.appendCursor : 0
+        } : null,
         onEvent: (ev, data) => {
           if (ev === 'progress' || ev === 'manifest') {
             panel.setTransfer(data.progress || data, connected.mode,
-              'downloading')
+              streaming && stream && !stream.fallback
+                ? (stream.playing ? 'streaming' : 'buffering')
+                : 'downloading')
+          }
+          if (ev === 'chunk' && streaming) {
+            if (stream && stream.feeder) {
+              stream.feeder.notifyChunk(data.index)
+            } else trySetupStream().catch(() => {})
+            updateStreamBuffer()
+            maybeStartStreamPlayback()
+          }
+          if (ev === 'stream-ready' && streaming) {
+            trySetupStream().then(maybeStartStreamPlayback)
+              .catch(() => {})
           }
           if (ev === 'resuming') {
-            panel.setStatus(`Resuming download: ${data.haveChunks}/${data.totalChunks} chunks already verified.`)
+            panel.setStatus(`Resuming: ${data.haveChunks}/${data.totalChunks} chunks already verified.`)
+            if (streaming) trySetupStream().catch(() => {})
           }
           if (ev === 'error') panel.setTransfer(null, connected.mode, 'error')
         }
       })
-      receiverSession.start()
+      const session = receiverSession
+      session.start()
+      if (streaming) startStreamLoop()
       let result
       try {
-        result = await receiverSession.done
+        result = await session.done
       } catch (e) {
         panel.setTransfer(null, connected.mode, 'error')
-        panel.setStatus('Download stopped (' + (e.message || e) +
-          '). Verified chunks are kept — Download again to resume.')
+        panel.setStatus('Transfer stopped (' + (e.message || e) +
+          '). Verified chunks are kept — try again to resume.')
+        if (receiverSession === session) receiverSession = null
+        if (streaming && stream) stopStream()
         throw e
       }
-      const fin = await receiverSession.finalize()
-      downloadedStore = store
-      receiverSession = null
-      // Display name is ours (host filename is never shared); the
-      // store filename is a hash, unusable in the library.
-      const displayName = 'Watch Party film.' +
-        (header.container || 'mkv')
-      const item = fin.path
-        ? { file: fin.path, name: displayName,
-            size: fin.size, kind: 'video', mtime: Date.now(),
-            partyDownload: true, partyChunkRoot: header.chunkRoot }
-        : { file: fin.file, name: displayName, size: fin.size,
-            kind: 'video', mtime: Date.now(), partyDownload: true,
-            partyChunkRoot: header.chunkRoot }
-      downloadedItem = addToLibrary(item)
-      if (settings.keepFile) {
-        registerKept({ chunkRoot: header.chunkRoot, name: displayName,
-          size: fin.size, container: header.container || 'mkv',
-          keptAt: Date.now(),
-          path: fin.path || null,
-          opfsName: store.kind === 'opfs'
-            ? header.chunkRoot.slice(0, 32) + '.' +
-              (header.container || 'mkv') : null })
-      }
-      if (playItem) await playItem(downloadedItem) // auto-load local copy
-      party.announceFile(WP.identityFromManifest(result.header))
-      party.setReady(true)
-      panel.setReady(true)
-      panel.setVerdict('exact')
-      panel.setTransfer(result.progress, connected.mode, 'complete')
-      panel.setStatus(settings.keepFile
-        ? 'Download verified and kept in your library. Same local file — ready when the host plays.'
-        : 'Download verified. Same local file — ready when the host plays. (Keep-file is off: this copy is deleted when you leave.)')
+      if (receiverSession === session) receiverSession = null
+      await completeHostFile(header, store, result, mode, connected.mode)
     }
+    function downloadFromHost () { return startHostFile('host-transfer') }
+    function streamFromHost () { return startHostFile('host-stream') }
     async function transferAction (action) {
       if (action === 'download') return downloadFromHost()
+      if (action === 'stream') return streamFromHost()
       if (!receiverSession) return
       if (action === 'pause') {
         receiverSession.pause()
@@ -705,13 +1124,15 @@
       }
       if (action === 'resume') {
         receiverSession.resume()
-        panel.setTransfer(receiverSession.progress(), null, 'downloading')
+        panel.setTransfer(receiverSession.progress(), null,
+          stream && !stream.fallback ? 'streaming' : 'downloading')
       }
       if (action === 'cancel') {
         receiverSession.cancel()
         receiverSession = null
+        if (stream) stopStream()
         panel.setTransfer(null, null, 'idle')
-        panel.setStatus('Download cancelled. Verified chunks are kept for resume.')
+        panel.setStatus('Transfer cancelled. Verified chunks are kept for resume.')
       }
     }
     function startControlWatcher () {
@@ -851,6 +1272,7 @@
       offeredTo.clear()
       if (receiverSession) receiverSession.cancel()
       receiverSession = null
+      if (stream) stopStream()
       pendingOffer = null
       if (party) party.leave()
       party = null
