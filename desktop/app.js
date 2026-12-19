@@ -19,6 +19,7 @@ const state = {
   sort: 'mtime',
   kind: 'video',
   queue: [],
+  userQueue: [],
   index: -1,
   audio: false,
   web: false,
@@ -111,6 +112,14 @@ function rowItem (it, onClick) {
     bar.innerHTML = '<i></i>'
     bar.querySelector('i').style.width = pct + '%'
     d.appendChild(bar)
+  }
+  if (it.kind === 'video' || it.kind === 'audio' || /\\.(mp4|mkv|webm|mov|avi|m4v|mp3|m4a|flac|wav|ogg|opus|aac)$/i.test(it.name)) {
+    const q = document.createElement('button')
+    q.className = 'rowq icon small'
+    q.title = 'Add to queue'
+    q.textContent = '＋'
+    q.onclick = (e) => { e.stopPropagation(); addToQueue(it) }
+    d.appendChild(q)
   }
   d.onclick = onClick
   return d
@@ -568,7 +577,9 @@ function closePlayer () {
 async function play (it) {
   const audio = isAudio(it)
   state.audio = audio
-  state.queue = (state.view && state.view.length ? state.view : state.items).filter((x) => isAudio(x) === audio)
+  const explicit = state.userQueue.filter((x) => isAudio(x) === audio)
+  state.queue = explicit.length ? explicit
+    : (state.view && state.view.length ? state.view : state.items).filter((x) => isAudio(x) === audio)
   state.index = state.queue.findIndex((x) => x.name === it.name)
   state.current = it
   state.loaded = false
@@ -586,6 +597,7 @@ async function play (it) {
   // stepping through the queue is not audio-only: video episodes use it too
   $('prev').hidden = false
   $('next').hidden = false
+  $('queuebtn').textContent = state.userQueue.length ? 'QUEUE ' + state.userQueue.length : 'QUEUE'
   $('subbtn').hidden = audio
   $('audbtn').hidden = audio
   $('npTitle').textContent = it.name
@@ -674,6 +686,61 @@ function openAudioMenu () {
   }
   m.hidden = false
   $('menuHost').hidden = false
+}
+
+function addToQueue (it) {
+  if (!it) return
+  if (state.userQueue.some((x) => x.name === it.name && x.size === it.size)) {
+    toast('Already in the queue'); return
+  }
+  state.userQueue.push(it)
+  toast('Added to queue · ' + state.userQueue.length)
+  if (state.screen === 'player') $('queuebtn').textContent = 'QUEUE ' + state.userQueue.length
+}
+
+function openQueueMenu () {
+  closeMenus()
+  const m = $('queuemenu')
+  m.innerHTML = ''
+  const head = document.createElement('div')
+  head.className = 'menu-head'
+  head.textContent = state.userQueue.length ? 'Queue · ' + state.userQueue.length : 'Queue is empty'
+  m.appendChild(head)
+  if (!state.userQueue.length) {
+    const hint = document.createElement('div')
+    hint.className = 'menu-hint'
+    hint.textContent = 'Use the + on a row to add a file, or just play the library in order.'
+    m.appendChild(hint)
+  }
+  state.userQueue.forEach((it, i) => {
+    const row = document.createElement('button')
+    row.className = 'menu-item'
+    const name = document.createElement('span')
+    name.className = 'mi-name'
+    name.textContent = (i + 1) + '. ' + it.name
+    row.appendChild(name)
+    const x = document.createElement('span')
+    x.className = 'mi-x'
+    x.textContent = '✕'
+    x.title = 'Remove from queue'
+    x.onclick = (e) => {
+      e.stopPropagation()
+      state.userQueue.splice(i, 1)
+      openQueueMenu()
+    }
+    row.appendChild(x)
+    row.onclick = () => { closeMenus(); play(it) }
+    m.appendChild(row)
+  })
+  if (state.userQueue.length) {
+    const clear = document.createElement('button')
+    clear.className = 'menu-item add'
+    clear.textContent = 'Clear queue'
+    clear.onclick = () => { state.userQueue = []; closeMenus(); toast('Queue cleared') }
+    m.appendChild(clear)
+  }
+  $('menuHost').hidden = false
+  m.hidden = false
 }
 
 function openSubMenu () {
@@ -840,6 +907,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'p' || k === 'P') { step(-1); return }
   if (k === 'f' || k === 'F') { window.seb.setFullscreen(); return }
   if (k === 'i' || k === 'I') { $('pipbtn').click(); return }
+  if (k === 'q' || k === 'Q') { $('queuemenu').hidden ? openQueueMenu() : closeMenus(); return }
   if (k === '?') { toggleKeys(); return }
   if (k === 'Escape') { if (!$('shortcuts').hidden) toggleKeys(false); return }
   if (/^[0-9]$/.test(k) && state.duration) { seekTo((state.duration / 1000) * (Number(k) / 10)); return }
@@ -896,6 +964,7 @@ $('speedbtn').onclick = () => {
 $('subbtn').onclick = () => { $('submenu').hidden ? openSubMenu() : closeMenus() }
 $('audbtn').onclick = () => { $('audmenu').hidden ? openAudioMenu() : closeMenus() }
 $('keysbtn').onclick = () => toggleKeys()
+$('queuebtn').onclick = () => { $('queuemenu').hidden ? openQueueMenu() : closeMenus() }
 $('pipbtn').hidden = !(state.web && 'pictureInPictureEnabled' in document && document.pictureInPictureEnabled)
 $('fsbtn').onclick = () => window.seb.setFullscreen()
 $('pipbtn').onclick = async () => {
@@ -1261,6 +1330,15 @@ async function demoRun () {
     setVolume(70)
     setSpeed(1.25)
     console.log('DEMO: webplay ready')
+  } else if (d === 'queue') {
+    const vids = state.items.filter((i) => !isAudio(i) && !isDoc(i) && !isBook(i))
+    if (!vids.length) return console.log('DEMO: no video file')
+    addToQueue(vids[vids.length - 1])
+    if (vids.length > 1) addToQueue(vids[0])
+    await play(vids[Math.min(1, vids.length - 1)])
+    await sleep(1200)
+    openQueueMenu()
+    console.log('DEMO: queue ready n=' + state.userQueue.length)
   } else if (d === 'shortcuts') {
     const it = find('hevc')
     if (!it) return console.log('DEMO: no hevc file')
