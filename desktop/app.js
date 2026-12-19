@@ -186,22 +186,43 @@ $('miniOpen').onclick = () => { show('player'); if (window.seb.setVideoVisible) 
 // The controls are one object: they slide and fade together, and they get out
 // of the picture while the pointer rests. Nothing here changes layout, so the
 // video rect that is mirrored to the native window never moves.
+//
+// Auto-hide is exactly 3s of no activity, and only while playing: paused,
+// a menu/shortcuts panel open, or scrubbing the seek bar all keep the
+// controls (and the cursor) on screen. Any of mousemove / pointerdown /
+// touchstart / keydown reveals them and restarts the 3s. The transitions
+// that end a keep-visible state (resume, file loaded, menu close, scrub
+// release) call revealControls() too, so the 3s runs from that moment
+// instead of the controls staying up until the next stray activity.
+const CONTROLS_HIDE_MS = 3000
 let controlsIdle = 0
 function controlsMenuOpen () {
   return !!document.querySelector('#audmenu:not([hidden]),#submenu:not([hidden]),#queuemenu:not([hidden]),#viewmenu:not([hidden]),#chapmenu:not([hidden]),.menu:not([hidden]),#shortcuts:not([hidden])')
+}
+function controlsCanHide () {
+  return state.screen === 'player' && state.loaded && !state.paused &&
+    !state.dragging && !controlsMenuOpen()
 }
 function revealControls () {
   const c = $('controls')
   if (!c) return
   c.classList.remove('hidden-controls')
+  const p = $('player')
+  if (p) p.classList.remove('controls-hidden')
   clearTimeout(controlsIdle)
-  if (state.screen !== 'player' || state.paused || controlsMenuOpen()) return
+  if (!controlsCanHide()) return
   controlsIdle = setTimeout(() => {
-    if (state.screen !== 'player' || state.paused || controlsMenuOpen()) return
+    // Re-check at fire time: pausing, opening a menu or starting a scrub
+    // inside the 3s must cancel the hide, not just delay the scheduling.
+    if (!controlsCanHide()) return
     $('controls').classList.add('hidden-controls')
-  }, 2600)
+    const pl = $('player')
+    if (pl) pl.classList.add('controls-hidden')
+  }, CONTROLS_HIDE_MS)
 }
 document.addEventListener('mousemove', () => revealControls(), { passive: true })
+document.addEventListener('pointerdown', () => revealControls(), { passive: true })
+document.addEventListener('touchstart', () => revealControls(), { passive: true })
 document.addEventListener('keydown', () => revealControls(), true)
 $('miniStop').onclick = () => { closePlayer(); state.current = null; paintMini() }
 
@@ -1521,7 +1542,7 @@ async function syncPull () {
   }
 }
 
-const SEB_VERSION = '0.9.48'
+const SEB_VERSION = '0.9.49'
 async function readVersion () {
   try { if (window.seb.version) return await window.seb.version() } catch (_) {}
   try { const r = await fetch('version.txt'); const v=(await r.text()).trim(); if(v) return v } catch (_) {}
@@ -2588,6 +2609,7 @@ function closeMenus () {
   for (const id of ['submenu','audmenu','chapmenu','queuemenu','viewmenu','speedmenu']) { const el=$(id); if(el) el.hidden=true }
   $('menuHost').hidden = true
   const sb=$('speedbtn'); if(sb) sb.setAttribute('aria-expanded','false')
+  revealControls()
 }
 
 function chapterIndex () {
@@ -3420,6 +3442,7 @@ function toggleKeys (force) {
   const open = force === undefined ? $('shortcuts').hidden : force
   $('shortcuts').hidden = !open
   $('keysbtn').classList.toggle('on', open)
+  revealControls()
   if (state.screen === 'player') setTimeout(reportRect, 60)
 }
 
@@ -3658,6 +3681,7 @@ trackEl.addEventListener('pointerleave', () => {
 trackEl.addEventListener('pointerup', (e) => {
   if (!state.dragging) return
   state.dragging = false
+  revealControls()
   $('seekhint').hidden = true
   // Commit the fraction stored during the drag, not a fresh read of the
   // release event: a pointerup can arrive with clientX 0 (capture release,
@@ -3671,6 +3695,7 @@ trackEl.addEventListener('pointerup', (e) => {
 })
 trackEl.addEventListener('pointercancel', () => {
   state.dragging = false
+  revealControls()
   state.dragFrac = null
   $('seekhint').hidden = true
 })
@@ -3680,7 +3705,7 @@ window.seb.onRelayout(() => { if (state.screen === 'player') reportRect() })
 window.seb.onMpv((ev) => {
   if (ev.type === 'prop') {
     if (ev.name === 'time-pos') { const v = Number(ev.value); if (isFinite(v) && v >= 0) state.pos = v * 1000 } else if (ev.name === 'duration') { const v = Number(ev.value); if (isFinite(v) && v > 0) state.duration = v * 1000 }
-    else if (ev.name === 'pause') { state.paused = !!ev.value; if (state.paused) saveResume() }
+    else if (ev.name === 'pause') { const wasPaused = state.paused; state.paused = !!ev.value; if (state.paused) saveResume(); if (wasPaused !== state.paused) revealControls() }
     else if (ev.name === 'volume') state.volume = Math.round(ev.value || 0)
     else if (ev.name === 'mute') state.mute = !!ev.value
     else if (ev.name === 'speed') state.speed = Number(ev.value || 1)
@@ -3701,6 +3726,7 @@ window.seb.onMpv((ev) => {
   }
   if (ev.type === 'mpv' && ev.event === 'file-loaded') {
     state.loaded = true
+    revealControls()
     // Chapters are a real part of a film file; the chip only appears when the
     // file actually carries them.
     state.chapters = []

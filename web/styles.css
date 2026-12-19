@@ -504,6 +504,11 @@ body::before{
 #mini:not([hidden]){animation:miniIn 220ms var(--ease-slide) both}
 #mini.leaving{animation:miniOut 170ms var(--ease) both}
 #controls.hidden-controls{opacity:0;transform:translateY(14px);pointer-events:none}
+/* Cursor goes with the controls (3s auto-hide in app.js): hidden only while
+   the player controls are hidden, restored by the same activity that
+   reveals them. Descendants included so pointer-cursor children (track,
+   buttons) cannot keep a cursor floating over the picture. */
+#player.controls-hidden,#player.controls-hidden *{cursor:none!important}
 .row-item,.mode,.chip,.ghost,.icon{will-change:auto}
 body.dropping::after{
   content:"Drop to play · several files to queue · a folder to queue · a subtitle to attach";
@@ -1424,4 +1429,53 @@ html[dir="rtl"] .prof-toggle.on .prof-switch::after{transform:translateX(-19px)}
   .prof-ed-card{padding:16px}
   .prof-avatar-lg{width:64px;height:64px;font-size:28px}
   .gate-meta{max-width:104px;font-size:10.5px}
+}
+
+/* ---------- 0.9.49 profile gate layout (shared web + desktop) ----------
+   One geometry for both shells; themes keep their colours/card style and
+   only set tile width. Fixes: logo "SeB." pinned physical top-left with
+   the dot unclipped in Arabic too, equal-height tiles (Add included),
+   name/meta/last lines wrap instead of truncating, bottom actions one
+   centred group, no visible scrollbar or horizontal ghost, and the
+   right MENU edge tab never floats over the gate. */
+body:has(#intro:not([hidden])) #proTab,
+body:has(#intro:not([hidden])) #proScrim,
+body:has(#intro:not([hidden])) #proDrawer{display:none!important}
+body #intro{overflow-x:hidden;overflow-y:auto;scrollbar-width:none}
+body #intro::-webkit-scrollbar{display:none;width:0;height:0}
+body #intro .intro-dock{display:none}
+body #intro>.gate-logo{position:fixed;z-index:96;
+  top:calc(18px + env(safe-area-inset-top));
+  left:calc(20px + env(safe-area-inset-left));right:auto;
+  direction:ltr;unicode-bidi:isolate;overflow:visible;max-height:none;
+  line-height:1.15;letter-spacing:-.02em;text-transform:none;
+  padding-inline-end:.1em;white-space:nowrap}
+body #intro>.gate-logo::after{content:".";color:var(--ember,#c93b22)}
+body #intro .intro-body.gate{width:min(1040px,100%);max-width:100%;
+  padding:8px 8px 10px}
+body #intro .gate-profiles{align-items:stretch;justify-content:center}
+body #intro .gate-profile{height:auto;min-width:0}
+body #intro .gate-profile .gate-name,
+body #intro .gate-profile .gate-meta,
+body #intro .gate-profile .gate-last{width:100%;max-width:100%;
+  text-align:center;white-space:normal;overflow:visible;
+  text-overflow:clip;overflow-wrap:break-word}
+body #intro .gate-profile .gate-name{line-height:1.3;min-height:1.3em}
+body #intro .gate-profile .gate-meta{line-height:1.35;min-height:2.7em}
+body #intro .gate-profile .gate-last{line-height:1.35;min-height:1.35em}
+body #intro .gate-actions{display:flex;flex-wrap:wrap;gap:10px;
+  justify-content:center;align-items:stretch;margin-top:26px}
+body #intro .gate-actions>*{margin:0;min-height:44px;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px}
+body #intro .gate-foot{margin-top:14px;text-align:center}
+@media(max-width:640px){
+  body #intro .intro-body.gate{padding:2px 2px 6px}
+  body #intro .gate-actions{margin-top:18px;gap:8px}
+  body #intro .gate-foot{margin-top:10px}
+}
+@media(max-width:640px){
+  /* Long names / last-active wrap to a second line on narrow tiles;
+     reserve it so every tile (Add included) is the same height. */
+  body #intro .gate-profile .gate-name{min-height:2.6em}
+  body #intro .gate-profile .gate-last{min-height:2.7em}
 }
