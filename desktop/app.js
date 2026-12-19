@@ -110,8 +110,10 @@ function paintChips (hostId, value) {
 
 const SYNC_KEY = 'seb.sync.v1'
 
+// The sync worker this build ships pointed at, so a fresh install only needs the key.
+const SYNC_DEFAULT_URL = 'https://seb-sync.shehabem60.workers.dev'
 function loadSync () {
-  try { return Object.assign({ url: '', key: '', rev: 0, last: '' }, JSON.parse(localStorage.getItem(SYNC_KEY) || '{}') || {}) } catch (_) { return { url: '', key: '', rev: 0, last: '' } }
+  try { return Object.assign({ url: SYNC_DEFAULT_URL, key: '', rev: 0, last: '' }, JSON.parse(localStorage.getItem(SYNC_KEY) || '{}') || {}) } catch (_) { return { url: SYNC_DEFAULT_URL, key: '', rev: 0, last: '' } }
 }
 function saveSync () {
   try { localStorage.setItem(SYNC_KEY, JSON.stringify(state.sync)) } catch (_) {}
