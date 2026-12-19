@@ -5,11 +5,12 @@
 <br>
 
 [![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-D9A441?style=for-the-badge&labelColor=141311)](LICENSE)
-[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=141311)](#download)
-[![Kotlin](https://img.shields.io/badge/Kotlin-Android-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white&labelColor=141311)](docs/ARCHITECTURE.md)
-[![Jetpack Compose](https://img.shields.io/badge/Jetpack-Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white&labelColor=141311)](docs/ARCHITECTURE.md)
-[![Build APK](https://img.shields.io/github/actions/workflow/status/CestKsra/SeB-Player/build.yml?branch=main&style=for-the-badge&label=Build&labelColor=141311)](https://github.com/CestKsra/SeB-Player/actions/workflows/build.yml)
-[![Latest release](https://img.shields.io/github/v/release/CestKsra/SeB-Player?style=for-the-badge&label=Release&labelColor=141311&color=D9A441)](https://github.com/CestKsra/SeB-Player/releases/latest)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=141311)](#android)
+[![Windows](https://img.shields.io/badge/Windows-x64-0078D4?style=for-the-badge&logo=windows&logoColor=white&labelColor=141311)](#windows--linux--web)
+[![Linux](https://img.shields.io/badge/Linux-x64-FCC624?style=for-the-badge&logo=linux&logoColor=black&labelColor=141311)](#windows--linux--web)
+[![Web](https://img.shields.io/badge/Web-PWA-D9A441?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=141311)](#windows--linux--web)
+[![Desktop and Web CI](https://img.shields.io/badge/Desktop_%26_Web-CI-2EA44F?style=for-the-badge&logo=githubactions&logoColor=white&labelColor=141311)](https://github.com/CestKsra/SeB-Player/actions/workflows/desktop-windows.yml)
+[![Downloads](https://img.shields.io/badge/Downloads-v0.9.30-D9A441?style=for-the-badge&logo=github&logoColor=white&labelColor=141311)](https://github.com/CestKsra/SeB-Player/releases/tag/v0.9.30)
 
 ### A calm, offline-first home for your films, music, books and photos.
 
@@ -25,20 +26,50 @@
 
 Most media apps split your library across five different apps — and then
 ask for an account. SeB Player keeps everything you already own on your
-phone in one dark, quiet place: films and series, songs and podcasts,
+devices in one dark, quiet place: films and series, songs and podcasts,
 books and documents, photos, downloads and a private Vault.
 
 It is designed first for real, modest hardware: fast library scans,
 hardware decoding when available, and a software-decoder fallback when
 a weak chip cannot handle a format such as HEVC Main10.
 
-> **Current version:** 3.15 (code185) · Android 8.0+ (API 26) ·
-> English UI · Arabic + English subtitles
+> **Current versions:** Android 3.15 (code185) in this repository ·
+> Desktop/Web 0.9.30 · English UI · Arabic + English subtitles
+>
+> This repository is currently a **private preview**. Download links
+> require access to the repository until the public release.
 
 ## Download
 
-Get the APK for your phone from the
-[**Releases**](https://github.com/CestKsra/SeB-Player/releases) page:
+### Windows / Linux / Web
+
+Desktop and Web **0.9.30** are attached to the
+[**v0.9.30 release**](https://github.com/CestKsra/SeB-Player/releases/tag/v0.9.30):
+
+| Platform | Download | Size | How to run |
+|---|---|---:|---|
+| Windows x64 | [**SeB-0.9.30-win64.zip**](https://github.com/CestKsra/SeB-Player/releases/download/v0.9.30/SeB-0.9.30-win64.zip) | 155.3 MiB | Unzip, then run `SeB.exe`. mpv is bundled. |
+| Linux x64 | [**SeB-0.9.30-linux-x64.zip**](https://github.com/CestKsra/SeB-Player/releases/download/v0.9.30/SeB-0.9.30-linux-x64.zip) | 103.9 MiB | Install `mpv` from your distribution, unzip, then run the `seb-desktop` binary. |
+| Web | [**SeB-web-0.9.30.zip**](https://github.com/CestKsra/SeB-Player/releases/download/v0.9.30/SeB-web-0.9.30.zip) | 65 KiB | Unzip and serve the folder from any static host, then open `index.html`. |
+
+SHA-256 checksums for the 0.9.30 assets:
+
+```text
+9b3b0e376c3ec473584d275f0c21411bad5dff849bcbb6249cdff69b4d18f5d7  SeB-0.9.30-win64.zip
+678d93651adbf85052f925a30cf06f1c7bc5a420c94d0c04e0a38a4551d30759  SeB-0.9.30-linux-x64.zip
+e8fb1b544b40a9ce9d1b784d3e88089539d8cd2574ec84dc79fda5e43a5ab6ea  SeB-web-0.9.30.zip
+```
+
+Known Web limits: HEVC files do not play in the browser, audio-track
+switching is unavailable, and downloads need the desktop app. The Web
+player says so on screen instead of hiding the controls.
+
+### Android
+
+Android is still in its private trial. The APK is **not attached to
+the v0.9.30 Desktop/Web release**; trial builds are delivered through
+the in-app updater so updates install over the previous version with
+small delta patches. You never need to uninstall first.
 
 | Build | Who it is for | Size |
 |---|---|---:|
@@ -46,14 +77,9 @@ Get the APK for your phone from the
 | `armeabi-v7a` | Older 32-bit phones | ~68 MB |
 | `universal` | Both ABIs in one file, if you are not sure | ~129 MB |
 
-1. Download the APK that matches your phone.
-2. Verify its SHA-256 checksum against the release notes.
-3. Install it. Android will warn about installing outside the Play
-   Store — only install builds from this repository's releases.
-
-Updates install over the previous version; you never need to uninstall
-first. SeB Player can also check for updates in-app and download a
-small delta patch instead of the whole APK.
+Only install Android builds supplied by the maintainer or, after the
+public release, from this repository's releases. Verify the SHA-256
+checksum supplied with the build before installing.
 
 ## Screenshots
 
@@ -133,6 +159,8 @@ feature. Read the full [privacy notes](docs/PRIVACY.md).
 
 ## Build from source
 
+### Android
+
 Requirements: **JDK 17**, **Android SDK 35**, **Gradle 8.9**.
 
 Binary assets (entry clips, fonts, covers, the vendored ZXing jar) are
@@ -154,6 +182,13 @@ the `SEB_KEYSTORE` environment variable. **Never commit a keystore.**
 
 More detail: [docs/BUILDING.md](docs/BUILDING.md) ·
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+
+### Desktop and Web
+
+The shared Desktop/Web source lives in [`desktop/`](desktop/). CI
+builds Windows, Linux and Web in
+[`.github/workflows/desktop-windows.yml`](.github/workflows/desktop-windows.yml).
+See [`desktop/README.md`](desktop/README.md) for local development.
 
 ## Documentation
 
