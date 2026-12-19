@@ -1,0 +1,693 @@
+/* ==========================================================================
+   SeB Web 0.9.36 — cinematic streaming theme (web only, distinct from PC)
+   Near-black warm stage, SeB amber identity with a deep ember undertone,
+   translucent top nav floating over a billboard hero, horizontal snap rows
+   of poster cards that lift on hover, and a profile gate of square tiles.
+   Direction is never forced: logical properties throughout, so the welcome,
+   hero and rows mirror cleanly for Arabic RTL. Phone -> 2K/4K.
+   ========================================================================== */
+
+/* ---------- tokens ---------- */
+body.web{
+  --gutter:clamp(20px,4vw,64px);
+  --nav-h:68px;
+  --amber2:color-mix(in srgb,var(--amber) 72%,#ffd98a);
+  --ember:#c93b22;
+  --ink-dim:color-mix(in srgb,var(--text) 74%,transparent);
+  --ink-faint:color-mix(in srgb,var(--text) 52%,transparent);
+  --panel:color-mix(in srgb,var(--text) 5%,transparent);
+  --panel-2:color-mix(in srgb,var(--text) 9%,transparent);
+  --hair:color-mix(in srgb,var(--text) 11%,transparent);
+  --nav-bg:color-mix(in srgb,var(--bg) 68%,transparent);
+  --card-shadow:0 18px 38px -18px rgba(0,0,0,.75);
+  --card-shadow-lift:0 34px 64px -22px rgba(0,0,0,.88);
+  --ease-out:cubic-bezier(.22,.9,.26,1);
+  --ease-lift:cubic-bezier(.2,.75,.25,1.12);
+  font-family:"Inter","Segoe UI","Noto Kufi Arabic","Noto Sans Arabic",Tahoma,system-ui,-apple-system,sans-serif;
+}
+/* Warm near-black stage for the dark theme (no cold navy anywhere). */
+html:not([data-theme="light"]):not([data-theme="sepia"]) body.web{
+  --bg:#0b0a09; --card:#1b1815; --card2:#26211c; --line:#2e2924;
+}
+body.web{background:var(--bg);color:var(--text)}
+body.web::before{
+  background:
+    radial-gradient(1100px 620px at 86% -14%,rgba(217,164,65,.16),transparent 60%),
+    radial-gradient(840px 540px at -14% 112%,rgba(160,55,28,.11),transparent 62%),
+    linear-gradient(168deg,color-mix(in srgb,var(--bg) 88%,#2a1e10),var(--bg) 56%);
+}
+body.web ::selection{background:var(--amber);color:#1a1408}
+body.web :focus-visible{outline:2px solid var(--amber2);outline-offset:3px;border-radius:6px}
+
+/* The document direction (user language) rules every shell surface. */
+body.web #app,body.web .screen,body.web #rail,body.web #bar,body.web #tabbar,
+body.web #home,body.web #settings,body.web #library,body.web #downloads,
+body.web #podcasts,body.web #intro,body.web .stats{direction:inherit}
+body.web .hello,body.web .section,body.web .hero-title,body.web .hero-sub,
+body.web .gate-title,body.web .gate-sub{text-align:center;unicode-bidi:plaintext}
+
+/* Arabic script must never be letter-spaced (it breaks letter joining). */
+html[dir="rtl"] body.web .section,html[dir="rtl"] body.web .hero-kicker,
+html[dir="rtl"] body.web .gate-manage,html[dir="rtl"] body.web .rail-ver,
+html[dir="rtl"] body.web .statk,body.web :lang(ar){letter-spacing:0}
+html[dir="rtl"] body.web .hero-title,html[dir="rtl"] body.web .gate-title,
+html[dir="rtl"] body.web .hello{letter-spacing:0;line-height:1.28}
+
+/* ---------- shared surfaces ---------- */
+body.web .primary{
+  background:linear-gradient(180deg,var(--amber2),var(--amber));
+  color:#1c1407;border:0;border-radius:8px;font-weight:700;
+  box-shadow:0 10px 24px -12px color-mix(in srgb,var(--amber) 80%,transparent);
+}
+body.web .ghost{
+  border:1px solid var(--hair);color:var(--ink-dim);border-radius:8px;
+  background:var(--panel);backdrop-filter:blur(8px);
+}
+body.web .ghost:hover{color:var(--text);border-color:color-mix(in srgb,var(--text) 32%,transparent)}
+body.web .chip{border-radius:999px;border-color:var(--hair);background:var(--panel);color:var(--ink-dim)}
+body.web .chip:hover{color:var(--text)}
+body.web .screen{scrollbar-color:color-mix(in srgb,var(--text) 22%,transparent) transparent}
+body.web .screen::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text) 18%,transparent)}
+body.web .screen:not([hidden]){animation:webScreenIn var(--slide) var(--ease-out) both}
+@keyframes webScreenIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+body.web.dropping::after{animation:webFadeIn .18s ease both;border-color:color-mix(in srgb,var(--amber) 60%,transparent)}
+@keyframes webFadeIn{from{opacity:0}to{opacity:1}}
+
+/* Non-home screens sit in a calm centred column; home is full-bleed. */
+body.web #settings,body.web #library,body.web #downloads,body.web #podcasts{
+  width:100%;max-width:1560px;margin-inline:auto;padding-inline:var(--gutter);
+}
+body.web #settings{max-width:920px}
+body.web #settings .section,body.web #library .section{color:var(--amber2);letter-spacing:.18em}
+body.web .setrow{border-bottom:1px solid var(--hair)}
+
+/* Library / podcast rows (home rows get poster treatment further down). */
+body.web .row-item{
+  border-radius:12px;border:1px solid transparent;
+  transition:background .2s var(--ease-out),border-color .2s var(--ease-out),transform .3s var(--ease-lift),box-shadow .3s var(--ease-out);
+}
+body.web .row-item:hover{background:var(--panel);border-color:var(--hair)}
+body.web .row-item .thumb{border-radius:8px;background:linear-gradient(150deg,var(--card2),var(--card));color:var(--amber2)}
+body.web .row-item .thumb.has-art{background-size:cover;background-position:center;color:transparent}
+body.web .rowbar{inset-inline:0;left:auto;right:auto;bottom:0;height:4px;background:rgba(255,255,255,.18);border-radius:0 0 12px 12px;overflow:hidden}
+body.web .rowbar i{background:linear-gradient(90deg,var(--ember),var(--amber))}
+
+/* ==========================================================================
+   Profile gate (#intro) — "who is watching" tiles over the warm dark
+   ========================================================================== */
+body.web #intro:not([hidden]){
+  position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;justify-content:safe center;overflow-y:auto;cursor:default;
+  padding:calc(28px + env(safe-area-inset-top)) var(--gutter) calc(32px + env(safe-area-inset-bottom));
+  color:#f6f1e7;text-align:center;
+  background:
+    radial-gradient(900px 560px at 50% -18%,rgba(217,164,65,.20),transparent 62%),
+    radial-gradient(760px 520px at 108% 116%,rgba(160,55,28,.14),transparent 60%),
+    linear-gradient(180deg,#14100c,#0a0908 58%);
+}
+/* If the old film/veil are still in the DOM behind the gate, keep them as
+   a dim backdrop and retire the old copy once gate tiles exist. */
+body.web #intro .intro-bg{opacity:.32}
+body.web #intro .intro-veil{background:radial-gradient(120% 90% at 50% 42%,rgba(8,7,6,.24),rgba(8,7,6,.86) 78%)}
+body.web #intro:has(.gate-profiles) .intro-body:not(.gate),
+body.web #intro:has(.gate-profiles) .intro-dock{display:none}
+body.web #intro>*:not(.intro-bg):not(.intro-veil):not(.intro-web):not(.gate-logo){position:relative;z-index:2}
+
+body.web .gate-logo{
+  position:absolute;inset-block-start:calc(20px + env(safe-area-inset-top));
+  inset-inline-start:var(--gutter);z-index:3;
+  font-size:clamp(28px,3.4vw,40px);font-weight:850;letter-spacing:-.03em;line-height:1;
+  color:var(--amber);text-decoration:none;max-height:52px;
+}
+body.web .gate-logo::after{content:".";color:var(--ember)}
+body.web img.gate-logo{object-fit:contain}
+body.web .gate-title{
+  margin:0;text-align:center;text-wrap:balance;
+  font-size:clamp(32px,5vw,56px);font-weight:650;letter-spacing:-.02em;line-height:1.12;color:#f8f3ea;
+  animation:webGateIn .6s var(--ease-out) both;
+}
+body.web .gate-sub{
+  margin:14px auto 0;text-align:center;max-width:52ch;
+  font-size:clamp(14px,1.6vw,17px);line-height:1.65;color:rgba(246,241,231,.68);
+  animation:webGateIn .6s var(--ease-out) .08s both;
+}
+body.web .gate-profiles{
+  display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;
+  gap:clamp(16px,3vw,34px);margin-block:clamp(30px,5vh,52px) 8px;max-width:1080px;
+}
+body.web .gate-profile{
+  appearance:none;background:none;border:0;cursor:pointer;font:inherit;
+  display:flex;flex-direction:column;align-items:center;gap:14px;
+  width:clamp(104px,14vw,168px);padding:0;color:rgba(246,241,231,.62);
+  font-size:clamp(15px,1.6vw,20px);font-weight:550;line-height:1.3;
+  transition:color .22s var(--ease-out);
+  animation:webGateIn .55s var(--ease-out) both;
+}
+body.web .gate-profile:nth-child(2){animation-delay:.06s}
+body.web .gate-profile:nth-child(3){animation-delay:.12s}
+body.web .gate-profile:nth-child(4){animation-delay:.18s}
+body.web .gate-profile:nth-child(5){animation-delay:.24s}
+body.web .gate-profile:nth-child(n+6){animation-delay:.3s}
+body.web .gate-avatar{
+  width:100%;aspect-ratio:1;border-radius:10px;object-fit:cover;
+  display:grid;place-items:center;overflow:hidden;
+  font-size:clamp(42px,6vw,74px);font-weight:800;color:rgba(255,248,235,.94);
+  border:3px solid transparent;box-shadow:0 26px 48px -22px rgba(0,0,0,.9);
+  background:linear-gradient(155deg,#c96a12,#7a3c05 80%);
+  transition:transform var(--t3) var(--ease-lift),border-color .22s var(--ease-out),box-shadow var(--t3) var(--ease-out);
+}
+body.web .gate-profile:nth-child(2) .gate-avatar{background:linear-gradient(155deg,#a31616,#4d0707 80%)}
+body.web .gate-profile:nth-child(3) .gate-avatar{background:linear-gradient(155deg,#5d7031,#26320f 80%)}
+body.web .gate-profile:nth-child(4) .gate-avatar{background:linear-gradient(155deg,#8a2450,#3d0d24 80%)}
+body.web .gate-profile:nth-child(5) .gate-avatar{background:linear-gradient(155deg,#8a6a2f,#3d2c0d 80%)}
+body.web .gate-profile:nth-child(6) .gate-avatar{background:linear-gradient(155deg,#5a4a33,#241c11 80%)}
+body.web .gate-profile:hover,body.web .gate-profile:focus-visible{color:#fff;outline:none}
+body.web .gate-profile:hover .gate-avatar,body.web .gate-profile:focus-visible .gate-avatar{
+  transform:scale(1.045);border-color:#f8f3ea;
+  box-shadow:0 34px 60px -22px rgba(0,0,0,.95),0 0 0 1px rgba(0,0,0,.4);
+}
+body.web .gate-profile:active .gate-avatar{transform:scale(.985)}
+/* Add-profile: a dashed tile inside the row, a dashed pill on its own. */
+body.web .gate-add{
+  appearance:none;cursor:pointer;font:inherit;color:rgba(246,241,231,.72);
+  display:inline-flex;align-items:center;justify-content:center;gap:10px;
+  padding:12px 22px;border-radius:999px;background:rgba(255,255,255,.04);
+  border:1.5px dashed rgba(246,241,231,.34);font-size:15px;font-weight:600;
+  transition:color .22s,border-color .22s,background .22s,transform .3s var(--ease-lift);
+}
+body.web .gate-add:hover,body.web .gate-add:focus-visible{color:#fff;border-color:var(--amber2);background:rgba(217,164,65,.10);outline:none}
+body.web .gate-profiles>.gate-add{
+  flex-direction:column;width:clamp(104px,14vw,168px);aspect-ratio:1;
+  border-radius:10px;padding:0;font-size:clamp(38px,5vw,58px);font-weight:300;line-height:1;
+}
+body.web .gate-profiles>.gate-add:hover{transform:scale(1.045)}
+body.web .gate-profiles>.gate-add span{font-size:15px;font-weight:600;line-height:1.3}
+body.web .gate-lang{
+  margin:26px auto 0;appearance:none;cursor:pointer;font:inherit;
+  display:inline-flex;align-items:center;gap:8px;
+  padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600;
+  color:#f0e9db;background:rgba(255,255,255,.06);
+  border:1px solid rgba(246,241,231,.26);backdrop-filter:blur(10px);
+  transition:border-color .22s,background .22s,color .22s;
+}
+body.web select.gate-lang{background-color:#1b1815}
+body.web .gate-lang:hover,body.web .gate-lang:focus-visible{border-color:var(--amber2);color:#fff;outline:none}
+body.web .gate-manage{
+  margin:18px auto 0;appearance:none;cursor:pointer;font:inherit;
+  padding:11px 30px;border-radius:6px;background:transparent;
+  border:1px solid rgba(246,241,231,.42);color:rgba(246,241,231,.78);
+  font-size:13px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;
+  transition:color .22s,border-color .22s,background .22s;
+}
+body.web .gate-manage:hover,body.web .gate-manage:focus-visible{color:#fff;border-color:#f8f3ea;background:rgba(255,255,255,.06);outline:none}
+@keyframes webGateIn{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
+
+/* ==========================================================================
+   Billboard hero
+   ========================================================================== */
+body.web #hero{
+  position:relative;isolation:isolate;overflow:hidden;width:100%;
+  display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;
+  min-height:clamp(430px,74vh,820px);min-height:clamp(430px,74svh,820px);
+  padding:calc(var(--nav-h) + 48px) var(--gutter) clamp(44px,7vh,84px);
+  color:#f8f3ea;background-color:#14100c;
+  background-image:
+    radial-gradient(980px 600px at 88% 6%,rgba(240,184,74,.34),transparent 58%),
+    radial-gradient(760px 560px at 6% 108%,rgba(165,48,24,.34),transparent 62%),
+    linear-gradient(158deg,#3a2410 0%,#1d140c 46%,#0b0a09 100%);
+  background-size:cover;background-position:center;
+}
+/* Cinematic shading over whatever art the hero carries: dark at the
+   reading edge, dissolving into the page at the bottom. */
+body.web #hero::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:
+    linear-gradient(to right,rgba(8,7,6,.82) 0%,rgba(8,7,6,.44) 46%,rgba(8,7,6,.06) 78%),
+    linear-gradient(to top,var(--bg) 0%,rgba(11,10,9,.55) 26%,transparent 58%),
+    linear-gradient(to bottom,rgba(8,7,6,.55),transparent 30%);
+}
+html[dir="rtl"] body.web #hero::before{
+  background:
+    linear-gradient(to left,rgba(8,7,6,.82) 0%,rgba(8,7,6,.44) 46%,rgba(8,7,6,.06) 78%),
+    linear-gradient(to top,var(--bg) 0%,rgba(11,10,9,.55) 26%,transparent 58%),
+    linear-gradient(to bottom,rgba(8,7,6,.55),transparent 30%);
+}
+body.web .hero-kicker{
+  display:flex;align-items:center;gap:12px;margin:0 0 18px;
+  font-size:clamp(12px,1.3vw,15px);font-weight:800;letter-spacing:.34em;text-transform:uppercase;
+  color:var(--amber2);text-shadow:0 2px 18px rgba(0,0,0,.6);
+  animation:webHeroIn var(--t3) var(--ease-out) .05s both;
+}
+body.web .hero-kicker::before{content:"";width:34px;height:3px;border-radius:2px;background:linear-gradient(90deg,var(--ember),var(--amber))}
+body.web .hero-title{
+  margin:0;max-width:15ch;text-wrap:balance;
+  font-size:clamp(42px,6.4vw,96px);font-weight:850;letter-spacing:-.025em;line-height:1.02;
+  color:#fdfaf3;text-shadow:0 6px 42px rgba(0,0,0,.65);
+  animation:webHeroIn var(--t3) var(--ease-out) .14s both;
+}
+body.web .hero-sub{
+  margin:20px 0 0;max-width:56ch;
+  font-size:clamp(15px,1.7vw,20px);line-height:1.65;color:rgba(248,243,234,.86);
+  text-shadow:0 2px 20px rgba(0,0,0,.7);
+  animation:webHeroIn var(--t3) var(--ease-out) .23s both;
+}
+body.web .hero-actions{
+  display:flex;flex-wrap:wrap;gap:14px;margin-top:32px;
+  animation:webHeroIn var(--t3) var(--ease-out) .24s both;
+}
+body.web .hero-actions button{
+  appearance:none;cursor:pointer;font:inherit;
+  display:inline-flex;align-items:center;justify-content:center;gap:10px;
+  min-height:52px;padding:12px 30px;border-radius:8px;border:0;
+  font-size:clamp(15px,1.5vw,18px);font-weight:750;line-height:1.2;
+  transition:transform .28s var(--ease-lift),background .2s,filter .2s,box-shadow .28s;
+}
+body.web .hero-actions .primary,body.web .hero-actions button:first-child{
+  background:#f8f3ea;color:#171310;box-shadow:0 18px 36px -16px rgba(0,0,0,.85);
+}
+body.web .hero-actions .ghost,body.web .hero-actions button:not(:first-child){
+  background:rgba(109,100,92,.52);color:#fff;border:0;backdrop-filter:blur(12px);
+}
+body.web .hero-actions button:hover{transform:translateY(-2px) scale(1.02);filter:brightness(1.07)}
+body.web .hero-actions button:active{transform:scale(.98)}
+@keyframes webHeroIn{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+
+/* ==========================================================================
+   Home: greeting, row titles, poster rows
+   ========================================================================== */
+body.web #home{padding-inline:0;padding-bottom:56px}
+body.web #home .hello{
+  margin:34px var(--gutter) 6px;
+  font-size:clamp(30px,4.4vw,54px);font-weight:800;letter-spacing:-.02em;line-height:1.12;
+}
+body.web #home:has(#hero) .hello{font-size:clamp(22px,2.6vw,32px);margin-top:8px}
+body.web #home .section{
+  display:flex;align-items:baseline;gap:10px;
+  margin:clamp(30px,4.5vh,48px) var(--gutter) 4px;
+  font-size:clamp(19px,2vw,26px);font-weight:750;letter-spacing:.01em;
+  color:var(--text);text-transform:none;
+}
+body.web #home .section::after{
+  content:"›";color:var(--amber);font-weight:800;opacity:0;transform:translateX(-4px);
+  transition:opacity .25s,transform .25s var(--ease-out);
+}
+html[dir="rtl"] body.web #home .section::after{transform:scaleX(-1) translateX(-4px)}
+body.web #home .section:hover::after{opacity:1;transform:none}
+html[dir="rtl"] body.web #home .section:hover::after{transform:scaleX(-1)}
+
+/* Library modes: five poster tiles. */
+body.web #home .grid{
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:clamp(12px,1.4vw,20px);padding:20px var(--gutter) 10px;
+}
+body.web #home .mode{
+  position:relative;overflow:hidden;isolation:isolate;
+  min-height:clamp(250px,26vw,360px);border:0;border-radius:12px;
+  padding:22px;justify-content:flex-end;gap:10px;color:#fff;text-align:start;
+  box-shadow:var(--card-shadow);
+  transition:transform var(--t3) var(--ease-lift),box-shadow var(--t3) var(--ease-out);
+}
+body.web #home .mode::before{
+  content:"";position:absolute;z-index:-1;width:78%;aspect-ratio:1;border-radius:50%;
+  inset-inline-end:-26%;inset-block-start:-20%;
+  background:radial-gradient(circle,rgba(255,238,205,.42),transparent 68%);
+}
+body.web #home .mode::after{
+  content:"";position:absolute;z-index:-1;inset:0;
+  background:linear-gradient(to top,rgba(0,0,0,.62),transparent 56%);
+}
+body.web #home .mode:nth-child(1){background:linear-gradient(165deg,#c96a12,#6e3504 82%)}
+body.web #home .mode:nth-child(2){background:linear-gradient(165deg,#5a4a33,#20180e 82%)}
+body.web #home .mode:nth-child(3){background:linear-gradient(165deg,#a31616,#450606 82%)}
+body.web #home .mode:nth-child(4){background:linear-gradient(165deg,#5d7031,#212d0c 82%)}
+body.web #home .mode:nth-child(5){background:linear-gradient(165deg,#8a2450,#360b20 82%)}
+body.web #home .mode .dot{
+  position:relative;z-index:1;width:46px;height:46px;border-radius:50%;
+  background:rgba(0,0,0,.34)!important;color:#ffe9bd;font-size:19px;
+  backdrop-filter:blur(6px);box-shadow:inset 0 0 0 1px rgba(255,240,214,.28);
+}
+body.web #home .mode .name{position:relative;z-index:1;font-size:clamp(19px,1.8vw,24px);font-weight:800;letter-spacing:-.01em}
+body.web #home .mode .meta{position:relative;z-index:1;color:rgba(255,244,220,.82);font-size:13px;line-height:1.5}
+
+/* Continue / recent: horizontal snap rows of landscape poster cards. */
+body.web #home .list#continue,body.web #home .list#recent{
+  display:flex;flex-direction:row;gap:clamp(10px,1.2vw,16px);
+  overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;
+  scroll-padding-inline:var(--gutter);
+  padding:22px var(--gutter) 26px;margin-block:-12px -8px;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch;
+}
+body.web #home .list#continue::-webkit-scrollbar,
+body.web #home .list#recent::-webkit-scrollbar{display:none}
+body.web #home .list .row-item{
+  position:relative;flex:0 0 clamp(230px,24vw,330px);scroll-snap-align:start;
+  display:flex;flex-direction:column;align-items:stretch;gap:0;
+  padding:0;overflow:hidden;border-radius:12px;background:var(--card);
+  border:1px solid var(--hair);box-shadow:var(--card-shadow);cursor:pointer;
+}
+body.web #home .list .thumb{
+  width:100%;height:auto;aspect-ratio:16/9;flex:0 0 auto;border-radius:0;
+  display:grid;place-items:center;font-size:38px;color:rgba(255,240,214,.9);
+  background:linear-gradient(150deg,#7a4a14,#2c1c0a 82%);
+}
+body.web #home .list .row-item:nth-child(5n+2) .thumb:not(.has-art){background:linear-gradient(150deg,#8c1d12,#33100a 82%)}
+body.web #home .list .row-item:nth-child(5n+3) .thumb:not(.has-art){background:linear-gradient(150deg,#5d7031,#1e2a0e 82%)}
+body.web #home .list .row-item:nth-child(5n+4) .thumb:not(.has-art){background:linear-gradient(150deg,#8a2450,#2e0a1c 82%)}
+body.web #home .list .row-item:nth-child(5n+5) .thumb:not(.has-art){background:linear-gradient(150deg,#6b5a38,#241c11 82%)}
+body.web #home .list .thumb.has-art{background-size:cover;background-position:center;color:transparent}
+body.web #home .list .rowbody{padding:13px 15px 15px;min-width:0}
+body.web #home .list .row-item .t{
+  font-size:15px;font-weight:650;color:var(--text);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+body.web #home .list .row-item .m{font-size:12px;color:var(--ink-faint);margin-top:4px}
+body.web #home .list .row-spacer{display:none}
+body.web #home .list .rowq{
+  position:absolute;inset-block-start:10px;inset-inline-end:10px;z-index:2;
+  width:34px;height:34px;border-radius:50%;margin:0;
+  display:grid;place-items:center;font-size:16px;color:#fff;
+  background:rgba(10,9,8,.62);border:1px solid rgba(255,255,255,.34);backdrop-filter:blur(8px);
+  opacity:0;transition:opacity .22s,background .22s,transform .28s var(--ease-lift);
+}
+body.web #home .list .rowq:hover{background:var(--amber);color:#1c1407;transform:scale(1.1)}
+body.web #home .list .empty{flex:1;padding:26px 4px;color:var(--ink-faint);font-size:14px}
+
+/* Hover lift only where a real pointer exists; touch keeps clean taps. */
+@media (hover:hover) and (pointer:fine){
+  body.web #home .mode:hover{transform:scale(1.045) translateY(-6px);box-shadow:var(--card-shadow-lift);z-index:3}
+  body.web #home .list .row-item:hover{
+    transform:scale(1.06) translateY(-5px);z-index:3;
+    border-color:color-mix(in srgb,var(--amber) 46%,transparent);
+    box-shadow:var(--card-shadow-lift);background:var(--card);
+  }
+  body.web #home .list .row-item:hover .rowq,
+  body.web #home .list .row-item:focus-within .rowq{opacity:1}
+}
+@media (hover:none){
+  body.web #home .list .rowq{opacity:1}
+}
+body.web #home .mode:focus-visible,body.web #home .list .row-item:focus-visible{
+  transform:scale(1.04);z-index:3;box-shadow:var(--card-shadow-lift);
+}
+body.web #home .mode:active,body.web #home .list .row-item:active{transform:scale(.985)}
+
+/* Device stats as quiet dark cards. */
+body.web #home .stats{margin:14px var(--gutter) 6px;gap:clamp(10px,1.2vw,16px)}
+body.web .stat{
+  background:var(--panel);border:1px solid var(--hair);border-radius:12px;
+  padding:16px 18px;transition:background .2s,border-color .2s,transform .3s var(--ease-lift);
+}
+body.web .stat:hover{background:var(--panel-2);transform:translateY(-2px)}
+body.web .statv{font-size:clamp(20px,2vw,27px);font-weight:800;letter-spacing:-.02em}
+body.web .statk{color:var(--ink-faint);letter-spacing:.14em;text-transform:uppercase;font-size:10.5px}
+
+/* ==========================================================================
+   Desktop: translucent top nav floating over the billboard
+   ========================================================================== */
+@media (min-width:1024px){
+  body.web #app{
+    display:grid;grid-template-columns:minmax(0,1fr);
+    grid-template-rows:var(--nav-h) minmax(0,1fr);height:100%;
+  }
+  body.web #rail{
+    grid-column:1;grid-row:1;z-index:60;position:relative;
+    display:flex;flex-direction:row;align-items:center;gap:8px;
+    margin:0;padding:0 var(--gutter);width:100%;border:0;border-radius:0;
+    background:linear-gradient(to bottom,var(--nav-bg),color-mix(in srgb,var(--bg) 34%,transparent));
+    backdrop-filter:blur(16px) saturate(1.35);-webkit-backdrop-filter:blur(16px) saturate(1.35);
+    box-shadow:0 1px 0 var(--hair),0 18px 38px -30px rgba(0,0,0,.9);
+  }
+  body.web .rail-brand{display:flex;align-items:baseline;padding:0;padding-inline-end:30px}
+  body.web .rail-logo{font-size:32px;font-weight:850;letter-spacing:-.03em;color:var(--amber);line-height:1}
+  body.web .rail-logo::after{content:".";color:var(--ember)}
+  body.web .rail-sub{display:none}
+  body.web .rail-group{display:flex;flex-direction:row;flex:1;justify-content:flex-start;gap:2px;min-width:0}
+  body.web .rail-foot{margin:0;margin-inline-end:52px;display:flex;flex-direction:row;align-items:center;gap:12px}
+  body.web .rail-item{
+    position:relative;width:auto;border:0;border-radius:8px;background:transparent;
+    padding:10px 13px;font-size:14.5px;font-weight:550;color:var(--ink-dim);
+    transition:color .2s,background .2s;
+  }
+  body.web .rail-item .ri{display:none}
+  body.web .rail-item:hover{background:transparent;border-color:transparent;color:var(--text)}
+  body.web .rail-item[aria-current="page"]{background:transparent;border-color:transparent;color:var(--text);font-weight:750;box-shadow:none}
+  body.web .rail-item[aria-current="page"]::after{
+    content:"";position:absolute;inset-inline:13px;bottom:3px;height:3px;border-radius:2px;
+    background:linear-gradient(90deg,var(--ember),var(--amber));
+  }
+  body.web .rail-foot .rail-item{border:1px solid color-mix(in srgb,var(--amber) 48%,transparent);border-radius:999px;color:var(--amber2);font-weight:650;padding:8px 18px}
+  body.web .rail-foot .rail-item:hover{background:color-mix(in srgb,var(--amber) 13%,transparent);color:var(--amber2)}
+  body.web .rail-foot .rail-item[aria-current="page"]::after{display:none}
+  body.web .rail-ver{padding:0;font-size:10px;letter-spacing:.16em;color:var(--ink-faint)}
+  /* The utility bar shares the nav row: back/title at the reading edge,
+     settings gear at the far edge, clicks pass through the empty middle. */
+  body.web #bar{
+    grid-column:1;grid-row:1;z-index:61;position:relative;height:var(--nav-h);
+    padding:0 var(--gutter);background:transparent;pointer-events:none;
+  }
+  body.web #bar>*{pointer-events:auto}
+  body.web #brand{display:none}
+  body.web #bar .icon{
+    width:40px;height:40px;border-radius:50%;display:grid;place-items:center;
+    background:var(--panel);border:1px solid var(--hair);color:var(--text);
+    backdrop-filter:blur(10px);transition:background .2s,transform .28s var(--ease-lift);
+  }
+  body.web #bar .icon:hover{background:var(--panel-2);transform:scale(1.06)}
+  body.web .screen{grid-column:1;grid-row:1/span 2;min-height:0;padding-top:calc(var(--nav-h) + 26px)}
+  body.web #home{padding-top:0}
+  body.web #home #hero{margin-top:0}
+  body.web #tabbar{display:none}
+}
+
+/* ==========================================================================
+   Phone / tablet: slim top bar, bottom tab bar, peek-and-snap rows
+   ========================================================================== */
+@media (max-width:1023px){
+  body.web{--nav-h:58px;--gutter:clamp(16px,4.5vw,30px)}
+  body.web #rail{display:none}
+  body.web #bar{
+    height:var(--nav-h);padding:0 var(--gutter);z-index:55;position:relative;
+    background:linear-gradient(to bottom,var(--nav-bg),color-mix(in srgb,var(--bg) 40%,transparent));
+    backdrop-filter:blur(16px) saturate(1.35);-webkit-backdrop-filter:blur(16px) saturate(1.35);
+    box-shadow:0 1px 0 var(--hair);
+  }
+  body.web #brand{font-size:26px;font-weight:850;letter-spacing:-.03em;color:var(--amber)}
+  body.web #brand::after{content:".";color:var(--ember)}
+  body.web #bar .icon{
+    width:38px;height:38px;border-radius:50%;display:grid;place-items:center;
+    background:var(--panel);border:1px solid var(--hair);color:var(--text);
+  }
+  body.web #hero{
+    min-height:clamp(400px,64vh,600px);min-height:clamp(400px,64svh,600px);
+    padding:56px var(--gutter) 40px;
+  }
+  body.web .hero-title{font-size:clamp(36px,10.5vw,58px)}
+  body.web .hero-actions{gap:10px;margin-top:26px}
+  body.web .hero-actions button{min-height:48px;padding:11px 22px}
+  body.web #home .hello{margin-top:24px}
+  /* Modes become a poster row you flick through, next card peeking. */
+  body.web #home .grid{
+    display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;
+    scroll-padding-inline:var(--gutter);scrollbar-width:none;
+    padding:20px var(--gutter) 24px;margin-block:-10px -12px;
+  }
+  body.web #home .grid::-webkit-scrollbar{display:none}
+  body.web #home .mode{
+    flex:0 0 clamp(150px,40vw,205px);scroll-snap-align:start;
+    min-height:0;aspect-ratio:3/4.1;padding:18px;
+  }
+  body.web #home .list .row-item{flex-basis:clamp(218px,68vw,300px)}
+  body.web #home .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.web .screen{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  body.web #home{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+
+  body.web #tabbar{
+    display:flex;position:fixed;inset-inline:0;bottom:0;z-index:65;gap:2px;
+    padding:7px 6px calc(7px + env(safe-area-inset-bottom));
+    background:color-mix(in srgb,var(--bg) 82%,transparent);
+    backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);
+    border-top:1px solid var(--hair);
+    box-shadow:0 -18px 38px -28px rgba(0,0,0,.9);
+  }
+  body.web #tabbar .tab{
+    position:relative;flex:1 1 0;min-width:0;border-radius:12px;padding:6px 2px 5px;
+    color:var(--ink-faint);transition:color .2s,background .2s,transform .28s var(--ease-lift);
+  }
+  body.web #tabbar .tab .ti{font-size:19px;line-height:1.1}
+  body.web #tabbar .tab .tl{font-size:10px;font-weight:600;letter-spacing:.01em}
+  body.web #tabbar .tab[aria-current="page"]{color:var(--amber2);background:color-mix(in srgb,var(--amber) 12%,transparent)}
+  body.web #tabbar .tab[aria-current="page"]::before{
+    content:"";position:absolute;inset-block-start:-8px;inset-inline:26%;height:3px;
+    border-radius:0 0 3px 3px;background:linear-gradient(90deg,var(--ember),var(--amber));
+  }
+  body.web #tabbar .tab:active{transform:scale(.94)}
+
+  body.web .gate-logo{font-size:28px}
+  body.web .gate-profiles{gap:18px}
+  body.web .gate-profile,body.web .gate-profiles>.gate-add{width:clamp(96px,27vw,132px)}
+}
+@media (min-width:641px) and (max-width:1023px){
+  body.web #home .mode{flex-basis:clamp(180px,26vw,230px)}
+  body.web #home .list .row-item{flex-basis:clamp(260px,42vw,340px)}
+  body.web #home .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media (max-width:420px){
+  body.web .hero-actions button{flex:1 1 auto}
+  body.web #home .section{font-size:19px}
+  body.web .gate-title{font-size:31px}
+  body.web .gate-manage{letter-spacing:.16em;padding-inline:24px}
+  html[dir="rtl"] body.web .gate-manage{letter-spacing:0}
+}
+
+/* ---------- 2K / 4K: wider gutters, larger billboard and cards ---------- */
+@media (min-width:1900px){
+  body.web{--gutter:96px;--nav-h:80px;font-size:16.5px}
+  body.web #hero{min-height:clamp(640px,78vh,1020px)}
+  body.web .hero-title{font-size:clamp(84px,5.4vw,128px)}
+  body.web .hero-sub{font-size:22px}
+  body.web #home .mode{min-height:420px}
+  body.web #home .list .row-item{flex-basis:clamp(330px,21vw,430px)}
+  body.web .rail-item{font-size:16px}
+  body.web .rail-logo{font-size:38px}
+  body.web .gate-profile,body.web .gate-profiles>.gate-add{width:196px}
+  body.web #settings,body.web #library,body.web #downloads,body.web #podcasts{max-width:1900px}
+  body.web #settings{max-width:1080px}
+}
+@media (min-width:3000px){
+  body.web{--gutter:150px;--nav-h:96px;font-size:20px}
+  body.web #hero{min-height:80vh}
+  body.web .hero-title{font-size:158px}
+  body.web .hero-sub{font-size:27px;max-width:62ch}
+  body.web .hero-actions button{min-height:66px;padding:16px 42px;font-size:22px}
+  body.web #home .mode{min-height:540px}
+  body.web #home .mode .name{font-size:31px}
+  body.web #home .list .row-item{flex-basis:520px}
+  body.web #home .section{font-size:34px}
+  body.web .rail-item{font-size:19px}
+  body.web .rail-logo{font-size:46px}
+  body.web .gate-title{font-size:72px}
+  body.web .gate-profile,body.web .gate-profiles>.gate-add{width:240px}
+}
+
+/* ==========================================================================
+   Light theme: warm paper, same layout; billboard stays a dark poster
+   ========================================================================== */
+html[data-theme="light"] body.web{
+  --nav-bg:rgba(250,247,240,.72);
+  --card-shadow:0 16px 34px -20px rgba(74,52,20,.38);
+  --card-shadow-lift:0 32px 58px -24px rgba(74,52,20,.5);
+}
+html[data-theme="light"] body.web::before{
+  background:
+    radial-gradient(1100px 620px at 86% -14%,rgba(217,164,65,.22),transparent 60%),
+    radial-gradient(840px 540px at -14% 112%,rgba(190,90,50,.12),transparent 62%),
+    linear-gradient(168deg,#faf6ec,var(--bg) 56%);
+}
+html[data-theme="light"] body.web #rail,
+html[data-theme="light"] body.web #bar{box-shadow:0 1px 0 var(--hair),0 16px 34px -30px rgba(74,52,20,.55)}
+html[data-theme="light"] body.web #hero::before{
+  background:
+    linear-gradient(to right,rgba(10,8,6,.84) 0%,rgba(10,8,6,.46) 46%,rgba(10,8,6,.08) 78%),
+    linear-gradient(to top,var(--bg) 0%,rgba(246,244,239,.5) 24%,transparent 56%),
+    linear-gradient(to bottom,rgba(10,8,6,.5),transparent 30%);
+}
+html[dir="rtl"][data-theme="light"] body.web #hero::before{
+  background:
+    linear-gradient(to left,rgba(10,8,6,.84) 0%,rgba(10,8,6,.46) 46%,rgba(10,8,6,.08) 78%),
+    linear-gradient(to top,var(--bg) 0%,rgba(246,244,239,.5) 24%,transparent 56%),
+    linear-gradient(to bottom,rgba(10,8,6,.5),transparent 30%);
+}
+html[data-theme="light"] body.web #home .list .row-item{background:#fff}
+html[data-theme="light"] body.web .stat{background:#fff}
+html[data-theme="light"] body.web #tabbar{background:rgba(250,247,240,.86)}
+/* The gate follows the chosen theme too: paper stage, ink text. */
+html[data-theme="light"] body.web #intro:not([hidden]){
+  color:#241c12;
+  background:
+    radial-gradient(900px 560px at 50% -18%,rgba(217,164,65,.34),transparent 62%),
+    radial-gradient(760px 520px at 108% 116%,rgba(190,90,50,.16),transparent 60%),
+    linear-gradient(180deg,#fbf7ee,#f3ecdd 62%);
+}
+html[data-theme="light"] body.web .gate-title{color:#241c12}
+html[data-theme="light"] body.web .gate-sub{color:rgba(36,28,18,.66)}
+html[data-theme="light"] body.web .gate-profile{color:rgba(36,28,18,.62)}
+html[data-theme="light"] body.web .gate-profile:hover,
+html[data-theme="light"] body.web .gate-profile:focus-visible{color:#171208}
+html[data-theme="light"] body.web .gate-profile:hover .gate-avatar,
+html[data-theme="light"] body.web .gate-profile:focus-visible .gate-avatar{border-color:#241c12}
+html[data-theme="light"] body.web .gate-add{color:rgba(36,28,18,.72);border-color:rgba(36,28,18,.36);background:rgba(255,255,255,.5)}
+html[data-theme="light"] body.web .gate-add:hover,
+html[data-theme="light"] body.web .gate-add:focus-visible{color:#171208;border-color:var(--amber)}
+html[data-theme="light"] body.web .gate-lang{color:#332818;background:rgba(255,255,255,.72);border-color:rgba(36,28,18,.24)}
+html[data-theme="light"] body.web select.gate-lang{background-color:#fff}
+html[data-theme="light"] body.web .gate-manage{color:rgba(36,28,18,.74);border-color:rgba(36,28,18,.42)}
+html[data-theme="light"] body.web .gate-manage:hover,
+html[data-theme="light"] body.web .gate-manage:focus-visible{color:#171208;border-color:#241c12;background:rgba(255,255,255,.6)}
+
+/* ---------- reduced motion (system setting or in-app toggle) ---------- */
+@media (prefers-reduced-motion:reduce){
+  body.web *,body.web *::before,body.web *::after{
+    animation:none!important;transition:none!important;scroll-behavior:auto!important;
+  }
+  body.web #home .mode:hover,body.web #home .list .row-item:hover,
+  body.web .gate-profile:hover .gate-avatar{transform:none}
+}
+body.web.no-motion *,body.web.no-motion *::before,body.web.no-motion *::after{
+  animation:none!important;transition:none!important;
+}
+
+/* 0.9.36 integration fixes (gate DOM lives inside .intro-body.gate) */
+body.web .intro-body.gate{position:static}
+body.web .gate-profiles>.gate-add{aspect-ratio:auto}
+body.web .gate-profiles>.gate-add .gate-plus{width:100%;aspect-ratio:1}
+@media(max-width:640px){body.web #tabbar .tab{font-size:10px;min-width:0;padding-inline:2px}body.web #tabbar .tl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}}
+
+/* 0.9.36: full-bleed everywhere, no side cuts, cheaper nav blur */
+body.web #settings,body.web #library,body.web #downloads,body.web #podcasts{
+  width:100%;max-width:none;margin-inline:0}
+body.web #home{width:100%;max-width:none;margin-inline:0;padding-inline:0}
+body.web #hero{width:100%;max-width:none;margin:0;border-radius:0}
+body.web #rail,body.web #bar{width:100%;max-width:none}
+body.web .rail-foot{margin-inline-end:56px}
+body.web #rail{backdrop-filter:blur(8px) saturate(1.15);-webkit-backdrop-filter:blur(8px) saturate(1.15)}
+body.web #bar .icon{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+@media (min-width:1024px) and (max-width:1500px){
+  body.web .rail-item{padding:10px 8px;font-size:13.5px}
+  body.web .rail-brand{padding-inline-end:14px}
+  body.web .rail-logo{font-size:27px}
+}
+@media (min-width:1900px){
+  body.web #settings,body.web #library,body.web #downloads,body.web #podcasts{max-width:none}
+  body.web #settings{max-width:none}
+}
+
+/* Gate logo text is LTR (never .SeB) and stays on the physical left side
+   in every language, including Arabic RTL. */
+body.web .gate-logo{inset-inline-start:auto;left:var(--gutter);right:auto}
+
+/* Player screen: #bar (back + file title + gear) normally shares the nav
+   row with #rail, so on the player the title/back sat on top of the logo
+   and nav items. Drop the whole bar into the row below the nav, floating
+   over the top of the picture instead; the nav row stays clean. Other
+   screens keep the shared-row bar. Browsers without :has() keep the old
+   overlap rather than breaking. */
+@media (min-width:1024px){
+  body.web:has(#player:not([hidden])) #bar{
+    grid-row:2;align-self:start;
+  }
+  body.web:has(#player:not([hidden])) #bar #title{
+    max-width:min(52vw,720px);padding:9px 16px;border-radius:999px;
+    background:var(--nav-bg);border:1px solid var(--hair);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  }
+}
+
+/* 0.9.40: the gate logo is pinned to the physical top-left of the window
+   in every language. It lived inside the centred .intro-body.gate column,
+   so in Arabic it floated ~290px from the edge instead of sitting left. */
+body.web .gate-logo{position:fixed;top:calc(20px + env(safe-area-inset-top));inset-inline-start:auto;left:var(--gutter);right:auto;z-index:96}
+
+/* 0.9.40: five tiles (4 profiles + add) fit one row at desktop widths
+   now that tiles carry meta + last-active lines. */
+body.web .gate-profile,body.web .gate-profiles>.gate-add{width:clamp(104px,12.5vw,156px)}
+body.web .gate-profiles{gap:clamp(14px,2.4vw,28px)}

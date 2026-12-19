@@ -1,0 +1,1436 @@
+:root{
+  --bg:#0D0D0F; --card:#1C1A17; --card2:#262320; --line:#2E2A25;
+  --text:#F4F1EA; --muted:#AAA49B; --amber:#D9A441;
+  --video:#D98A6A; --audio:#9B7BE0; --docs:#5B84D6; --books:#63B27A;
+  /* One motion scale for the whole desktop shell: press, panel, screen.
+     --slide is the screen-change beat, in the band where a person can see it;
+     --spring settles a pressed surface back without wobbling. */
+  --t1:120ms; --t2:180ms; --t3:280ms; --ease:cubic-bezier(.2,.7,.2,1);
+  --slide:240ms; --ease-slide:cubic-bezier(.22,.9,.24,1); --spring:cubic-bezier(.34,1.26,.64,1);
+}
+html[data-theme="sepia"]{--bg:#171310;--card:#241E18;--card2:#2E2721;--line:#3A322A;--text:#F1E7D0;--muted:#B7A992}
+html[data-theme="light"]{--bg:#F6F4EF;--card:#FFFFFF;--card2:#F0ECE3;--line:#DCD5C8;--text:#1D1A16;--muted:#6B6357}
+html[data-accent="blue"]{--amber:#5B84D6}
+html[data-accent="green"]{--amber:#63B27A}
+html[data-accent="rose"]{--amber:#D97A9B}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  background:var(--bg); color:var(--text);
+  font-family:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;
+  font-size:14px; -webkit-font-smoothing:antialiased; overflow:hidden;
+  user-select:none;
+}
+#app{display:flex;flex-direction:column;height:100%}
+#bar{height:56px;display:flex;align-items:center;gap:12px;padding:0 18px;flex:0 0 auto}
+#brand{font-size:20px;font-weight:600;letter-spacing:-.2px;color:var(--amber)}
+#title{font-size:15px;color:var(--text);opacity:.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw}
+.grow{flex:1}
+#engine{font-size:11px;letter-spacing:1.4px;color:var(--muted);text-transform:uppercase}
+.screen{flex:1;overflow:auto;padding:0 18px 24px}
+.hello{font-size:22px;font-weight:600;margin:6px 0 18px}
+.section{font-size:11px;font-weight:700;letter-spacing:1.6px;color:var(--muted);margin:18px 0 10px}
+#libtitle{direction:ltr;unicode-bidi:plaintext;text-align:right;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.mode{
+  background:var(--card); border:1px solid var(--line); border-radius:16px;
+  padding:16px 14px; text-align:start; cursor:pointer; color:var(--text);
+  display:flex;flex-direction:column;gap:26px;min-height:118px;
+  transition:background var(--t1) var(--ease), border-color var(--t1) var(--ease);
+}
+.mode:hover{background:var(--card2);border-color:#3a352e}
+.mode .dot{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:15px}
+.mode .name{font-size:15px;font-weight:600}
+.mode .meta{font-size:11px;color:var(--muted);margin-top:3px}
+.list{display:flex;flex-direction:column;gap:6px}
+.row-item{
+  display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;
+  cursor:pointer;border:1px solid transparent
+}
+.row-item:hover{background:var(--card);border-color:var(--line)}
+.thumb{width:46px;height:46px;border-radius:10px;background:#000;flex:0 0 auto;
+  display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--muted)}
+.row-item .t{font-size:14px}
+.row-item .m{font-size:11px;color:var(--muted);margin-top:2px}
+.empty{color:var(--muted);font-size:13px;padding:18px 0}
+#player{display:flex;flex-direction:column;padding:0;overflow:hidden}
+#picture{flex:1;background:#000;min-height:0}
+#controls{flex:0 0 auto;padding:12px 18px 16px;background:var(--bg);border-top:1px solid var(--line)}
+.track{height:4px;border-radius:2px;background:#2a2723;position:relative;cursor:pointer}
+.track .fill{position:absolute;inset:0 auto 0 0;width:0;background:var(--amber);border-radius:2px}
+.row{display:flex;align-items:center;gap:14px;margin-top:12px}
+.icon{background:none;border:0;color:var(--text);font-size:22px;cursor:pointer;padding:4px 8px;border-radius:8px}
+.icon:hover{background:var(--card2)}
+.icon.big{font-size:20px;width:44px;height:44px;border-radius:22px;background:var(--amber);color:#1a1408;font-weight:700}
+.mono{font-variant-numeric:tabular-nums;font-size:12px;color:var(--muted)}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:10px;padding:8px 12px;font-size:12px;cursor:pointer}
+.ghost:hover{color:var(--text);border-color:#3a352e}
+[hidden]{display:none !important}
+.m,.mono{unicode-bidi:isolate;direction:ltr}
+.row-item .m{text-align:start}
+
+/* ---------- stage 2: player parity ---------- */
+#stage{flex:1;display:flex;min-height:0;position:relative;background:#000}
+#picture{flex:1;min-height:0}
+#player #controls{direction:ltr;position:relative}
+.libhead{display:flex;align-items:center;gap:12px}
+#controls .row{gap:10px}
+.chip{
+  background:var(--card);border:1px solid var(--line);color:var(--muted);
+  border-radius:9px;padding:6px 10px;font-size:12px;font-variant-numeric:tabular-nums;
+  cursor:pointer;min-width:44px
+}
+.chip:hover{color:var(--text);border-color:#3a352e}
+.chip.on{color:#1a1408;background:var(--amber);border-color:var(--amber);font-weight:600}
+.slider{
+  -webkit-appearance:none;appearance:none;width:110px;height:4px;border-radius:2px;
+  background:#2a2723;outline:none;cursor:pointer
+}
+.slider::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;width:13px;height:13px;border-radius:50%;
+  background:var(--text);border:0;cursor:pointer
+}
+#vollabel{min-width:28px;text-align:center}
+.track{height:6px}
+.track .knob{
+  position:absolute;top:50%;left:0;width:11px;height:11px;border-radius:50%;
+  background:var(--text);transform:translate(-50%,-50%);pointer-events:none;opacity:0
+}
+#controls:hover .knob,#controls.dragging .knob{opacity:1}
+.track .hint{
+  position:absolute;top:12px;transform:translateX(-50%);z-index:9;
+  background:var(--card2);color:var(--text);border:1px solid var(--line);
+  border-radius:8px;padding:3px 8px;font-size:11px;font-weight:600;
+  font-variant-numeric:tabular-nums;pointer-events:none;
+  box-shadow:0 6px 18px rgba(0,0,0,.45)
+}
+.menu{
+  min-width:300px;max-width:520px;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:6px;box-shadow:0 18px 40px rgba(0,0,0,.55);
+  max-height:190px;overflow:auto
+}
+#menuHost{flex:0 0 auto;display:flex;gap:10px;padding:8px 18px;background:var(--bg);border-top:1px solid var(--line)}
+.menu-item{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;
+  background:none;border:0;color:var(--text);text-align:left;padding:8px 10px;
+  border-radius:8px;font-size:13px;cursor:pointer
+}
+.menu-item:hover{background:var(--card2)}
+.menu-head{padding:8px 12px 4px;font-size:11px;font-weight:700;letter-spacing:1.4px;color:var(--muted)}
+.menu-sizerow{display:flex;align-items:center;gap:6px;padding:6px 12px 8px}
+.menu-sizerow .chip{min-width:30px}
+.menu-hint{padding:2px 12px 10px;font-size:11px;line-height:1.5;color:var(--muted);max-width:260px}
+.mi-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start}
+.mi-x{flex:0 0 auto;margin-inline-start:10px;opacity:.7}
+.menu-item:hover .mi-x{opacity:1}
+.rowq{flex:0 0 auto;margin-inline-start:8px;font-size:15px;line-height:1;color:var(--muted);
+  width:32px;height:32px;border-radius:9px;border:1px solid var(--line);
+  background:var(--card);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.rowq:hover{color:var(--text);background:var(--card2);border-color:#3a352e}
+.menu-item.on{background:var(--card2)}
+.menu-item.on .mi-name::before{content:"● ";color:var(--amber)}
+.menu-item .mi-meta{color:var(--muted);font-size:11px}
+.menu-item.add{color:var(--amber);justify-content:flex-start}
+.menu-empty{padding:10px;color:var(--muted);font-size:12px}
+#toast{
+  flex:0 0 auto;margin:8px 18px 0;display:flex;align-items:center;gap:10px;align-self:flex-start;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:10px 12px;font-size:13px;box-shadow:0 12px 30px rgba(0,0,0,.5);z-index:6
+}
+.linkbtn{background:none;border:0;color:var(--amber);font-size:13px;cursor:pointer;padding:0 4px;text-decoration:underline}
+.icon.small{font-size:12px;padding:2px 6px;color:var(--muted)}
+#card{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:10px;background:#0A0A0C;padding:40px;text-align:center
+}
+.err-icon{
+  width:44px;height:44px;border-radius:22px;background:#3A1F16;color:#E08A63;
+  display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700
+}
+.err-title{font-size:19px;font-weight:600}
+.err-hint{font-size:13px;color:var(--muted);max-width:520px;line-height:1.6}
+.err-file{font-size:12px;color:var(--text);opacity:.8;margin-top:6px}
+.err-raw{
+  font-size:12px;color:#E08A63;background:#1A1210;border:1px solid #3A1F16;
+  border-radius:8px;padding:8px 12px;margin-top:4px;max-width:620px;white-space:pre-wrap;word-break:break-word
+}
+.err-actions{display:flex;gap:10px;margin-top:14px}
+#shortcuts{
+  flex:0 0 auto;max-height:190px;overflow:auto;padding:14px 18px;
+  background:var(--card);border-top:1px solid var(--line)
+}
+.sc-title{font-size:11px;font-weight:700;letter-spacing:1.6px;color:var(--muted);margin-bottom:10px}
+.sc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 22px}
+.sc-row{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
+.sc-row kbd{
+  background:#000;border:1px solid var(--line);border-radius:6px;padding:2px 7px;
+  color:var(--text);font-family:inherit;font-size:11px;min-width:74px;text-align:center
+}
+
+.dot-video{background:#D98A6A22;color:var(--video)}
+.dot-music{background:#9B7BE022;color:var(--audio)}
+.dot-books{background:#63B27A22;color:var(--books)}
+.dot-documents{background:#5B84D622;color:var(--docs)}
+.dot-downloads{background:#D9A44122;color:var(--amber)}
+#card,#toast,.menu{direction:ltr}
+
+/* ---------- stage 4: shared library ---------- */
+#webvideo{width:100%;height:100%;object-fit:contain;background:#000;display:block}
+/* The browser draws its cue at the bottom of the video box, so leave the box a
+   little room: without it the last line of a subtitle meets the controls. */
+#picture{padding-bottom:38px}
+#picture.audio-mode{padding-bottom:0}
+.field{
+  background:var(--card);border:1px solid var(--line);color:var(--text);
+  border-radius:9px;padding:7px 10px;font-size:12px;font-family:inherit;outline:none
+}
+.field:focus{border-color:#3a352e}
+input[type="search"].field{width:170px}
+select.field{appearance:none;padding-right:10px}
+.linkrow{display:flex;align-items:center;gap:10px;margin:10px 0 4px}
+.linkrow .field{flex:1}
+.note{font-size:12px;color:var(--muted)}
+.rowbody{flex:1;min-width:0}
+.row-item{position:relative;overflow:hidden}
+.row-item .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rowbar{position:absolute;left:12px;right:12px;bottom:6px;height:3px;background:#2a2723;border-radius:2px}
+.rowbar i{display:block;height:100%;background:var(--amber);border-radius:2px}
+
+#libcount{padding-inline:4px;white-space:nowrap;overflow:visible}
+.rowbar{left:auto;width:38%;bottom:8px;opacity:.9}
+
+/* ---------- stage 5: music ---------- */
+#nowplaying{
+  position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:10px;background:#0A0A0C;text-align:center
+}
+.np-icon{
+  width:84px;height:84px;border-radius:22px;background:#9B7BE022;color:var(--audio);
+  display:flex;align-items:center;justify-content:center;font-size:36px
+}
+.np-title{font-size:20px;font-weight:600;max-width:70%;word-break:break-word}
+.np-meta{font-size:12px;color:var(--muted)}
+/* library rows: name and meta are one unit, right aligned in RTL */
+.row-item{display:flex;align-items:center;gap:12px}
+.rowbody{flex:0 1 auto;min-width:0;text-align:start}
+.row-item .m{direction:rtl;unicode-bidi:plaintext;text-align:start}
+.row-spacer{flex:1 1 auto}
+#picture{position:relative}
+/* the video is hidden for audio by a class on its container, never by touching
+   the media element itself */
+#picture.audio-mode #webvideo{display:none}
+#libcount{direction:ltr;text-align:right}
+
+/* ---------- stage 6: documents ---------- */
+#docs{display:flex;flex-direction:column;padding:0}
+#docFrame{flex:1;border:0;margin:0 18px 18px;border-radius:10px;background:#fff;min-height:0}
+.doctext{
+  flex:1;overflow:auto;margin:0 18px 18px;padding:18px 20px;background:var(--card);
+  border:1px solid var(--line);border-radius:10px;color:var(--text);font-size:14px;
+  line-height:1.7;white-space:pre-wrap;direction:ltr;text-align:left;font-family:ui-monospace,Menlo,monospace
+}
+
+.bookbar{display:flex;align-items:center;gap:12px;padding:0 18px 10px}
+.bookbar #bookPos{flex:1;text-align:center;direction:ltr}
+#docs .libhead,#downloads .libhead{
+  padding:10px 22px 12px;margin:0 0 10px;border-bottom:1px solid var(--line);
+  display:grid;grid-template-columns:minmax(0,1fr)
+}
+#downloads .libhead .grow{display:none}
+#downloads .libhead{grid-template-columns:minmax(0,1fr) auto}
+.dochead{display:flex;align-items:center;gap:10px;min-width:0;max-width:100%;overflow:hidden}
+.dochead .section{margin:0;min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlerr{background:#2A1D17;border:1px solid #4A2E22;color:#E8B98F;border-radius:10px;
+  padding:9px 12px;margin:8px 0 0;font-size:12px;line-height:1.5;
+  direction:ltr;unicode-bidi:plaintext;text-align:right}
+#docMeta{
+  direction:ltr;unicode-bidi:isolate;flex:0 0 auto;font-size:11px;letter-spacing:.4px;
+  color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 9px;
+  white-space:nowrap;font-variant-numeric:tabular-nums
+}
+
+/* ---------- stage 7: downloads ---------- */
+.dlpath{direction:ltr;unicode-bidi:plaintext;text-align:right;margin:6px 0 2px;font-size:11px;opacity:.8}
+.dlneed{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);
+  border-radius:12px;padding:12px 14px;margin:10px 0}
+.dlneedtext{flex:1;font-size:12px;color:var(--muted);line-height:1.6;direction:ltr;unicode-bidi:plaintext;text-align:right}
+.dlcard{display:flex;gap:14px;align-items:flex-start;background:var(--card);border:1px solid var(--line);
+  border-radius:14px;padding:12px;margin:10px 0}
+.dlthumb{width:132px;height:74px;object-fit:cover;border-radius:9px;flex:0 0 auto;background:#000}
+.dlbody{flex:1;min-width:0}
+.dltitle{font-size:14px;font-weight:600;color:var(--text);direction:ltr;unicode-bidi:plaintext;text-align:right;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlmeta{font-size:11px;color:var(--muted);margin-top:4px;direction:ltr;unicode-bidi:plaintext;text-align:right}
+.dlpick{display:flex;align-items:center;gap:10px;margin-top:10px}
+.dlpick select{max-width:260px;min-width:180px}
+.dlpick .chip.on{border:0}
+.dlrow .dlcancel{flex:0 0 auto;margin-inline-start:8px}
+#dlWebNote{display:block;background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:12px 14px;margin:8px 0;font-size:12px;line-height:1.7;color:var(--muted);
+  direction:ltr;unicode-bidi:plaintext;text-align:right}
+.empty{unicode-bidi:plaintext;text-align:right}
+
+.ghost:disabled,.field:disabled{opacity:.42;cursor:default}
+
+/* ---------- narrow screens (phone browsers, small windows) ---------- */
+@media (max-width: 760px) {
+  .screen{padding:0 12px 20px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  /* five cards in two columns leaves one alone on the last row: let it
+     take the whole row instead of hanging off one side */
+  .grid .mode:last-child:nth-child(odd){grid-column:1 / -1}
+  .mode{min-height:96px;gap:14px;padding:12px}
+  .mode .name{font-size:14px}
+  .libhead{flex-wrap:wrap;row-gap:8px}
+  .libhead .section{flex:1 1 100%}
+  /* the library header line is a sentence, not a label: let it wrap
+     instead of running off the edge of a phone */
+  #libtitle{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%;line-height:1.45}
+  #search{flex:1 1 100%;min-width:0}
+  .linkrow{flex-wrap:wrap}
+  .linkrow .field{flex:1 1 100%}
+  #controls .row{flex-wrap:wrap;row-gap:8px;column-gap:8px}
+  .slider{width:74px}
+  .icon.big{font-size:20px}
+  #time{font-size:11px}
+  .bookbar{padding:0 12px 8px;flex-wrap:wrap}
+  .bookbar #bookPos{flex:1 1 100%;text-align:center;order:-1}
+  #docFrame,.doctext{margin:0 12px 12px}
+  .dlcard{flex-direction:column}
+  .dlthumb{width:100%;height:150px}
+  .dlpick{flex-wrap:wrap}
+  .dlpick select{flex:1 1 100%;max-width:none}
+  .dlerr{font-size:11px}
+  #docs .libhead,#downloads .libhead{padding:8px 12px 10px}
+  .dochead .section{font-size:10px}
+}
+
+/* ---------- motion ----------
+   Short, small, and one direction only: nothing bounces, nothing loops, and
+   nothing animates under the video while a file is playing. */
+@keyframes screenIn{from{opacity:0}to{opacity:1}}
+/* A screen arrives from the side it belongs to on the rail: the new screen
+   slides in a short distance while it fades, so the switch reads as movement
+   rather than a swap. data-dir is set in show(). */
+@keyframes screenInL{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+@keyframes screenInR{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+@keyframes rowIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes popIn{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
+
+.screen:not([hidden]){animation:screenInL var(--slide) var(--ease-slide) both}
+.screen:not([hidden])[data-dir="r"]{animation-name:screenInR}
+.screen:not([hidden])[data-dir="flat"]{animation-name:screenIn;animation-duration:var(--t2)}
+/* The player only fades: its picture rect is mirrored to a native window, and
+   a moving transform would pull that window out of place for a frame. It gets
+   the full slide duration so the fade is a transition you can see, not 3 frames. */
+#player.screen:not([hidden]){animation:screenIn var(--slide) var(--ease-slide) both}
+
+.list .row-item{animation:rowIn .2s ease-out both}
+.list .row-item:nth-child(1){animation-delay:0ms}
+.list .row-item:nth-child(2){animation-delay:16ms}
+.list .row-item:nth-child(3){animation-delay:32ms}
+.list .row-item:nth-child(4){animation-delay:48ms}
+.list .row-item:nth-child(5){animation-delay:64ms}
+.list .row-item:nth-child(6){animation-delay:80ms}
+.list .row-item:nth-child(7){animation-delay:96ms}
+.list .row-item:nth-child(n+8){animation-delay:112ms}
+
+/* A card is a physical thing: it lifts on hover, compresses under the press,
+   and settles back on the spring when you let go. */
+.mode{transition:background var(--t2) var(--ease),border-color var(--t2) var(--ease),transform 240ms var(--spring)}
+.mode:hover{transform:translateY(-2px)}
+.mode:active{transform:translateY(0) scale(.978);transition-duration:var(--t1);transition-timing-function:var(--ease)}
+.row-item{transition:background var(--t2) var(--ease),border-color var(--t2) var(--ease),transform 200ms var(--spring)}
+.row-item:active{transform:scale(.994)}
+
+.menu{animation:popIn .14s ease-out both;transform-origin:top right}
+#toast{animation:popIn .16s ease-out both}
+
+.ghost,.chip,.icon,.menu-item{transition:background var(--t1) var(--ease),color var(--t1) var(--ease),border-color var(--t1) var(--ease),transform var(--t1) var(--ease)}
+.ghost:active,.chip:active,.icon:active{transform:scale(.97)}
+
+.dlrow .rowbar i{transition:width var(--t3) linear}
+#docFrame.turn{animation:screenIn .18s ease-out both}
+
+@media (prefers-reduced-motion: reduce){
+  *{animation:none !important;transition:none !important}
+}
+
+/* settings */
+.setrow{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:12px 4px;border-bottom:1px solid var(--line)}
+.setlabel{min-width:0;flex:1 1 auto}
+.setname{font-size:14px}
+.setmeta{font-size:12px;color:var(--muted);margin-top:3px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start}
+.setfield{max-width:none;width:100%;text-align:start}
+.chip[aria-pressed="true"]{background:var(--amber);color:#191512;border-color:transparent}
+
+/* ---------- stage 7: wide layout and subtitles ----------
+   On a wide window the lists were a narrow column against the right edge
+   with the rest of the page empty, which read as unfinished. The content
+   screens now sit in a centred column that belongs to the page. */
+@media (min-width: 900px) {
+  #home, #settings, #library, #downloads { width:100%; max-width:1080px; margin-inline:auto }
+}
+/* The bundled subtitle fonts, so a browser without Noto Sans still draws every
+   script the way the desktop app does. */
+@font-face{font-family:"SebSans";src:url("resources/fonts/NotoSans-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"SebSans";src:url("resources/fonts/NotoSans-Medium.ttf") format("truetype");font-weight:500;font-display:swap}
+@font-face{font-family:"SebArabic";src:url("resources/fonts/NotoSansArabic-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"SebArabic";src:url("resources/fonts/NotoSansArabic-Medium.ttf") format("truetype");font-weight:500;font-display:swap}
+@font-face{font-family:"SebHebrew";src:url("resources/fonts/NotoSansHebrew-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"SebHebrew";src:url("resources/fonts/NotoSansHebrew-Medium.ttf") format("truetype");font-weight:500;font-display:swap}
+@font-face{font-family:"SebThai";src:url("resources/fonts/NotoSansThai-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"SebThai";src:url("resources/fonts/NotoSansThai-Medium.ttf") format("truetype");font-weight:500;font-display:swap}
+@font-face{font-family:"SebDeva";src:url("resources/fonts/NotoSansDevanagari-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"SebDeva";src:url("resources/fonts/NotoSansDevanagari-Medium.ttf") format("truetype");font-weight:500;font-display:swap}
+
+/* Subtitles: a phone screen is small, so the default cue size is small.
+   The player's SUB menu still offers S, M and L. */
+#webvideo::cue {
+  font-size: min(3.6vw, 20px); line-height: 1.45;
+  background: var(--cue-bg, transparent);
+  text-shadow: var(--cue-shadow, 0 1px 2px rgba(0,0,0,.95));
+  font-family: "SebSans", "SebArabic", "SebHebrew", "SebThai", "SebDeva", "Noto Sans", system-ui, sans-serif;
+  font-weight: 500
+}
+html[data-subs="m"] #webvideo::cue { font-size: min(5vw, 30px) }
+html[data-subs="l"] #webvideo::cue { font-size: min(7vw, 42px) }
+/* A phone should not show a native scrollbar down the side of the page. */
+@media (max-width: 760px) {
+  .screen { scrollbar-width: none }
+  .screen::-webkit-scrollbar { display: none }
+}
+
+/* A placeholder <img> with no src makes Chromium draw a broken-image glyph.
+   Hide any image that has no source at all instead of showing it broken. */
+img:not([src]), img[src=""], img[src="about:blank"]{display:none!important}
+/* ---------------- desktop shell ----------------
+   One renderer, two shells: everything here is gated on width, so the phone
+   layout is untouched and a narrow desktop window falls back to it. */
+.screen{scrollbar-width:thin;scrollbar-color:#3a352e transparent}
+.screen::-webkit-scrollbar{width:10px;height:10px}
+.screen::-webkit-scrollbar-track{background:transparent}
+.screen::-webkit-scrollbar-thumb{background:#2E2A25;border-radius:9px;border:2px solid transparent;background-clip:content-box}
+.screen::-webkit-scrollbar-thumb:hover{background:#4A443A;background-clip:content-box}
+#rail{display:none}
+
+/* Calm light, two static glows: no drift, no grain, nothing that moves while you read. */
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(820px 520px at 88% -12%, rgba(217,138,106,.10), transparent 62%),
+    radial-gradient(760px 540px at -8% 112%, rgba(155,123,224,.10), transparent 62%);
+}
+#app{position:relative;z-index:1}
+
+
+@media (min-width:1024px){
+  #app{
+    display:grid;grid-template-columns:248px minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr);height:100%;direction:ltr;
+  }
+  #rail{
+    display:flex;flex-direction:column;gap:4px;direction:ltr;
+    grid-column:1;grid-row:1 / span 2;min-height:0;
+    padding:20px 14px 16px;border-right:1px solid var(--line);
+    background:linear-gradient(180deg,rgba(28,26,23,.72),rgba(13,13,15,.35));
+  }
+  #bar{grid-column:2;grid-row:1;direction:rtl;height:60px;padding:0 28px}
+  .screen{grid-column:2;grid-row:2;min-height:0;padding:12px 28px 28px;direction:rtl}
+  #brand{display:none}
+  #bar .icon{width:34px;height:34px;border-radius:10px;transition:background var(--t2) var(--ease),color var(--t2) var(--ease)}
+  #bar .icon:hover{background:var(--card);color:var(--text)}
+
+  .rail-brand{display:flex;align-items:baseline;gap:9px;padding:2px 12px 20px}
+  .rail-logo{font-size:20px;font-weight:700;letter-spacing:-.3px;color:var(--amber)}
+  .rail-sub{font-size:10px;letter-spacing:1.7px;text-transform:uppercase;color:var(--muted);opacity:.8}
+  .rail-group{display:flex;flex-direction:column;gap:3px}
+  .rail-item{
+    display:flex;align-items:center;gap:12px;width:100%;
+    padding:10px 12px;border-radius:12px;border:1px solid transparent;
+    background:transparent;color:var(--muted);font:inherit;font-size:13.5px;
+    text-align:left;cursor:pointer;
+    transition:background var(--t2) var(--ease),color var(--t2) var(--ease),border-color var(--t2) var(--ease);
+  }
+  .rail-item .ri{width:20px;text-align:center;font-size:14px;opacity:.85}
+  .rail-item:hover{background:var(--card);color:var(--text);border-color:var(--line)}
+  .rail-item[aria-current="page"]{
+    background:linear-gradient(90deg,rgba(217,164,65,.16),rgba(217,164,65,.02));
+    border-color:rgba(217,164,65,.30);color:var(--text);
+  }
+  .rail-item[aria-current="page"] .ri{color:var(--amber);opacity:1}
+  .rail-item:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+  .rail-foot{margin-top:auto;display:flex;flex-direction:column;gap:10px}
+  .rail-ver{font-size:10px;letter-spacing:1.1px;color:var(--muted);opacity:.65;padding:0 12px}
+
+  .hello{font-size:27px;margin:6px 0 18px}
+  .section{margin:22px 0 10px}
+  .grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+  .mode{min-height:108px;gap:20px;transition:background var(--t2) var(--ease),border-color var(--t2) var(--ease),transform var(--t1) var(--ease),box-shadow var(--t2) var(--ease)}
+  .mode:hover{transform:translateY(-2px);box-shadow:0 16px 30px -26px #000}
+  .mode:active{transform:translateY(0) scale(.996)}
+  .list#continue{display:grid;grid-template-columns:1fr 1fr;gap:2px 22px;align-content:start}
+  .list#recent{display:grid;grid-template-columns:1fr 1fr;gap:2px 22px;align-content:start}
+  .list#recent .row-item,.list#continue .row-item{min-width:0}
+  .row-item .row-spacer{display:none}
+  .list#recent .rowq,.list#continue .rowq{margin-inline-start:auto}
+  .row-item{padding:9px 12px;transition:background var(--t2) var(--ease),border-color var(--t2) var(--ease)}
+  .chip{padding:6px 9px;font-size:11px;white-space:nowrap}
+  #controls .row{gap:7px}
+  #time{white-space:nowrap;font-size:11.5px}
+  #vollabel{white-space:nowrap}
+  .row-item .thumb{width:40px;height:40px;border-radius:10px;font-size:14px}
+  #settings .section,#settings .setrow{max-width:940px}
+  #settings{margin:0 auto}
+  .setrow{padding:14px 0}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+}
+
+/* ---------------- motion, overlays, sheets ---------------- */
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes cardIn{from{opacity:0;transform:translateY(10px) scale(.992)}to{opacity:1;transform:none}}
+@keyframes menuIn{from{opacity:0;transform:translateY(-4px) scale(.985)}to{opacity:1;transform:none}}
+.menu:not([hidden]),#shortcuts:not([hidden]){animation:menuIn .14s cubic-bezier(.2,.7,.3,1) both;transform-origin:top right}
+#controls{transition:opacity var(--t2) var(--ease),transform var(--t2) var(--ease)}
+#card:not([hidden]){animation:cardIn 220ms var(--ease-slide) both}
+@keyframes miniIn{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes miniOut{to{opacity:0;transform:translateY(10px) scale(.97)}}
+/* The mini player is the same object as the player bar, so it arrives from the
+   bottom edge it lives on and leaves the same way. */
+#mini:not([hidden]){animation:miniIn 220ms var(--ease-slide) both}
+#mini.leaving{animation:miniOut 170ms var(--ease) both}
+#controls.hidden-controls{opacity:0;transform:translateY(14px);pointer-events:none}
+.row-item,.mode,.chip,.ghost,.icon{will-change:auto}
+body.dropping::after{
+  content:"Drop to play · several files to queue · a folder to queue · a subtitle to attach";
+  position:fixed;inset:14px;z-index:70;display:flex;align-items:center;justify-content:center;
+  border:2px dashed rgba(217,164,65,.55);border-radius:20px;background:rgba(13,13,15,.74);
+  color:var(--amber);font-size:14px;letter-spacing:.2px;pointer-events:none;animation:fadeIn .12s ease both;
+}
+
+/* first run + tour */
+#intro,#tutorial{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;
+  background:rgba(6,6,8,.72);backdrop-filter:blur(2px)}
+#intro[hidden],#tutorial[hidden]{display:none}
+/* The intro is a gate, not a card: the whole window is the welcome, and one
+   click or Enter goes in. Themes rotate between visits and the last one is
+   remembered, so it does not look the same twice in a row. */
+#intro{background:#0B0B0D;backdrop-filter:none;overflow:hidden;cursor:pointer}
+.intro-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:1}
+#intro[data-intro-theme="1"] .intro-bg{filter:hue-rotate(-26deg) saturate(1.05)}
+#intro[data-intro-theme="2"] .intro-bg{filter:hue-rotate(38deg) saturate(.95)}
+.intro-veil{position:absolute;inset:0;
+  background:radial-gradient(120% 90% at 50% 45%,rgba(8,8,10,.06) 0%,rgba(8,8,10,.52) 62%,rgba(8,8,10,.88) 100%)}
+.intro-body{position:relative;z-index:2;width:min(620px,88vw);text-align:center}
+/* The gate comes in on beats: the film first, then the wordmark, then the three
+   points one after another, then the buttons. Leaving is a door opening. */
+@keyframes filmIn{from{opacity:0;transform:scale(1.045)}to{opacity:1;transform:none}}
+@keyframes beatIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes doorOut{to{opacity:0;transform:scale(1.03)}}
+@keyframes veilOut{to{opacity:0}}
+#intro .intro-bg{animation:filmIn 1100ms ease-out both}
+#intro .intro-veil{animation:fadeIn 900ms ease-out both}
+#intro .intro-mark,#intro .intro-title,#intro .intro-sub,
+#intro .intro-point,#intro .intro-actions,#intro .intro-foot{animation:beatIn .46s var(--ease-slide) both}
+#intro .intro-mark{animation-delay:160ms}
+#intro .intro-title{animation-delay:250ms}
+#intro .intro-sub{animation-delay:330ms}
+#intro .intro-point:nth-child(1){animation-delay:430ms}
+#intro .intro-point:nth-child(2){animation-delay:520ms}
+#intro .intro-point:nth-child(3){animation-delay:610ms}
+#intro .intro-actions{animation-delay:720ms}
+#intro .intro-foot{animation-delay:800ms}
+#intro.leaving .intro-body{animation:doorOut 300ms var(--ease) both}
+#intro.leaving .intro-bg,#intro.leaving .intro-veil{animation:veilOut 300ms var(--ease) both}
+#intro.no-motion .intro-body,#intro.no-motion .intro-bg,#intro.no-motion .intro-veil{animation:none}
+#intro.no-motion .intro-mark,#intro.no-motion .intro-title,#intro.no-motion .intro-sub,
+#intro.no-motion .intro-point,#intro.no-motion .intro-actions,#intro.no-motion .intro-foot{animation:none}
+@keyframes introIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.intro-mark{font-size:15px;font-weight:700;letter-spacing:.24em;color:var(--amber);text-transform:uppercase}
+.intro-title{font-size:34px;font-weight:600;letter-spacing:-.5px;margin:14px 0 10px;line-height:1.15}
+.intro-sub{font-size:15px;color:var(--muted);margin-bottom:26px}
+.intro-points{display:flex;flex-direction:column;gap:12px;text-align:left;margin:0 auto 26px;max-width:520px}
+.intro-point{display:flex;gap:12px;align-items:flex-start;color:var(--muted);font-size:13px;line-height:1.55}
+.intro-point span{flex:0 0 26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;
+  background:var(--card2);color:var(--amber);font-size:13px}
+.intro-point b{color:var(--text);font-weight:600}
+.intro-actions{display:flex;gap:10px;justify-content:center;margin-top:4px}
+.intro-actions .primary{min-width:150px}
+.intro-foot{margin-top:16px;font-size:11px;color:var(--muted);opacity:.7}
+.primary{background:var(--amber);color:#141210;border:1px solid var(--amber);border-radius:11px;
+  padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;transition:transform var(--t1) var(--ease),filter var(--t1) var(--ease)}
+.primary:hover{filter:brightness(1.06);transform:translateY(-1px)}
+.primary:active{transform:none}
+.tut-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.tut-kicker{font-size:10px;letter-spacing:1.8px;color:var(--muted)}
+.tut-step{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.tut-title{font-size:19px;font-weight:650;margin-bottom:8px}
+.tut-text{font-size:13.5px;line-height:1.6;color:var(--muted)}
+.tut-actions{display:flex;gap:10px;align-items:center;margin-top:20px}
+.tut-actions .grow{flex:1}
+#tutorial .ghost[disabled]{opacity:.4;cursor:default}
+
+@media (min-width:1024px){
+  #settings .setrow{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:space-between;
+    gap:18px;padding:12px 16px;margin:0 0 8px;border:1px solid var(--line);border-radius:14px;background:rgba(28,26,23,.55)}
+  #settings .setlabel{flex:1 1 auto;min-width:0;text-align:start}
+  #settings .chips{flex:0 0 auto;justify-content:flex-end}
+  #settings .setfield{flex:0 1 340px;width:340px;max-width:46%}
+  #settings .setrow .ghost,#settings .setrow .primary{flex:0 0 auto}
+  #settings .setrow:last-of-type{margin-bottom:0}
+  #settings .section{margin:24px 0 10px}
+}
+.no-motion *{animation:none!important;transition:none!important}
+
+/* ---------- stage 7: desktop rows, settings grid, reading column ---------- */
+.setval{font-size:12px;color:var(--muted);line-height:1.55;direction:ltr;unicode-bidi:plaintext;text-align:start}
+
+@media (min-width:1024px){
+  /* One row is one object. Thumb, then the name with its size right beside it,
+     then the row's own controls at the far end. LTR on purpose: the name starts
+     at the left edge instead of hugging the right one with an empty middle. */
+  .list#liblist .row-item,
+  .list#recent .row-item,
+  .list#continue .row-item{
+    display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
+    gap:14px;direction:ltr;width:100%;padding:10px 14px;border-radius:12px
+  }
+  .list#liblist .rowbody,
+  .list#recent .rowbody,
+  .list#continue .rowbody{
+    display:flex;align-items:baseline;gap:10px;min-width:0;direction:ltr;flex:1 1 auto
+  }
+  .list#liblist .rowbody .t,
+  .list#recent .rowbody .t,
+  .list#continue .rowbody .t{
+    flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    direction:ltr;unicode-bidi:plaintext;text-align:left
+  }
+  .list#liblist .rowbody .m,
+  .list#recent .rowbody .m,
+  .list#continue .rowbody .m{
+    flex:0 0 auto;margin:0;white-space:nowrap;direction:ltr;text-align:left;
+    font-variant-numeric:tabular-nums
+  }
+  .list#liblist .rowq,
+  .list#recent .rowq,
+  .list#continue .rowq{
+    margin:0;justify-self:end;width:28px;height:28px;border-radius:9px;
+    opacity:.5;transition:opacity var(--t2) var(--ease),background var(--t2) var(--ease),border-color var(--t2) var(--ease)
+  }
+  .row-item:hover .rowq,.row-item:focus-within .rowq{opacity:1}
+
+  /* Settings: one fixed label column, one control column, both starting at the
+     left edge. Every row reads the same way, and a row with no control shows its
+     value in the control column instead of leaving a hole. */
+  #settings .setrow{
+    display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);align-items:center;
+    gap:24px;padding:13px 16px;margin:0 0 8px;border:1px solid var(--line);border-radius:14px;
+    background:rgba(28,26,23,.55);direction:ltr
+  }
+  #settings .setlabel{min-width:0;text-align:left;direction:ltr}
+  #settings .setname,#settings .setmeta{direction:ltr;unicode-bidi:plaintext;text-align:left}
+  #settings .chips{justify-content:flex-start}
+  #settings .setfield{width:100%;max-width:340px}
+  #settings .setrow .ghost,#settings .setrow .primary{justify-self:start}
+  #settings .setval{justify-self:start;max-width:100%;overflow-wrap:anywhere}
+
+  /* Reading: a page with a measure, not a line stretched across 1280px. */
+  #docText{margin:0 auto 18px;max-width:760px;width:100%}
+  #docFrame{margin:0 auto 18px;max-width:860px;width:100%}
+  #docs .bookbar{max-width:860px;margin:0 auto;width:100%;box-sizing:border-box}
+  #settings .section{text-align:left;direction:ltr}
+}
+
+/* ---------- stage 7b: the library header is one row ---------- */
+@media (min-width:1024px){
+  #library .libhead{
+    display:grid;grid-template-columns:minmax(0,1fr) 210px 148px auto auto;
+    align-items:center;gap:10px;direction:ltr;
+    padding:12px 22px 12px;margin:0 0 4px;border-bottom:1px solid var(--line)
+  }
+  #library .libhead #libtitle{justify-self:start;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #library .libhead #search{width:210px}
+  #library .libhead #sort{width:148px}
+  #library .libhead #pickfolder,#library .libhead #picklib{justify-self:end;white-space:nowrap}
+  #library .linkrow{padding:0 22px 10px;margin:0}
+  #library #libcount{text-align:left;direction:ltr;padding:6px 22px 0}
+}
+
+/* ---------- stage 7c: the header reads left to right, gear top right ---------- */
+@media (min-width:1024px){
+  #bar{direction:ltr}
+  #bar #brand,#bar #title,#bar #back{justify-self:start}
+  #bar #setbtn{margin-inline-start:auto;margin-inline-end:0}
+  #bar #title{font-size:13px;letter-spacing:.2px;color:var(--text)}
+}
+
+/* Profiles: a row per profile, and one PIN sheet for the lock. */
+#profList{direction:ltr}
+.prof-row{direction:ltr;text-align:left;display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:center;
+  padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card);margin-bottom:8px;
+  transition:background var(--t2) var(--ease),border-color var(--t2) var(--ease)}
+.prof-row.on{border-color:var(--amber)}
+.prof-badge{width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;
+  background:var(--card2);color:var(--amber);font-weight:600;font-size:14px}
+.prof-name{font-size:14px;font-weight:600;unicode-bidi:plaintext}
+.prof-meta{font-size:11px;color:var(--muted);margin-top:2px;unicode-bidi:plaintext}
+.prof-acts{display:flex;gap:8px}
+#pinDlg{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;
+  background:rgba(6,6,8,.62);backdrop-filter:blur(3px)}
+#pinDlg[hidden]{display:none}
+.pin-card{width:min(340px,92vw);background:var(--card);border:1px solid var(--line);border-radius:18px;
+  padding:22px;animation:introIn .22s var(--ease) both}
+.pin-title{font-size:16px;font-weight:600}
+.pin-sub{font-size:12px;color:var(--muted);margin:4px 0 14px}
+.pin-card input{width:100%;padding:11px 12px;border-radius:11px;border:1px solid var(--line);
+  background:var(--card2);color:var(--text);font:inherit;letter-spacing:.3em;text-align:center}
+.pin-card input:focus{outline:none;border-color:var(--amber)}
+.pin-err{min-height:16px;font-size:11px;color:#E0766A;margin-top:8px}
+.pin-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
+
+/* Mini player: the file keeps playing when you leave the player screen, and
+   this bar is where it lives until you come back. */
+#mini{position:fixed;right:18px;bottom:18px;z-index:70;display:flex;align-items:center;gap:10px;
+  width:min(420px,calc(100vw - 36px));padding:9px 12px;border:1px solid var(--line);border-radius:14px;
+  background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(10px);
+  box-shadow:0 12px 34px rgba(0,0,0,.35);animation:introIn .22s var(--ease) both}
+#mini[hidden]{display:none}
+.mini-mid{flex:1;min-width:0}
+.mini-name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-bar{height:3px;border-radius:2px;background:var(--line);margin-top:6px;overflow:hidden}
+.mini-bar i{display:block;height:100%;width:0;background:var(--amber);transition:width .25s linear}
+.mini-time{font-size:11px;color:var(--muted)}
+
+/* The web build has its own personality: the rail becomes a floating dock, the
+   cards carry a lit top edge, and the greeting sits tighter. Same accent, motion,
+   icons and type scale as the desktop app; nothing is missing, only dressed. */
+body.web #rail{margin:12px 0 12px 12px;border:1px solid var(--line);border-radius:18px;
+  background:var(--card);padding:10px 0}
+body.web .mode{position:relative;overflow:hidden}
+body.web .mode::before{content:'';position:absolute;inset:0 0 auto 0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--amber),transparent);opacity:.55}
+body.web .hello{letter-spacing:-.4px}
+body.web #bar{background:transparent}
+
+/* On a phone-width window the profile row has no room for three buttons beside
+   the name, so the actions drop to their own line instead of squeezing. */
+@media (max-width: 760px) {
+  .prof-row{grid-template-columns:36px 1fr;row-gap:8px}
+  .prof-acts{grid-column:1 / -1;justify-content:flex-start;flex-wrap:wrap}
+  .prof-name,.prof-meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+
+/* The podcasts screen reads left to right like the rest of the desktop shell,
+   whatever the profile name's direction is. */
+#podcasts{direction:ltr;text-align:left}
+#podcasts .libhead{direction:ltr}
+#podcasts .row-item{direction:ltr}
+#podcasts .section{text-align:left}
+#podcasts .linkinput{min-width:280px}
+#podcasts .row-item .rowq{margin-inline-start:auto}
+#podcasts .row-item .rowbody{min-width:0}
+#podcasts .row-item .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Web intro: the browser build gets its own gate, not the desktop film. Two
+   soft orbs and the dock rail it will open into, drawn in CSS so the tab loads
+   nothing extra and no sound is blocked by the browser. */
+.only-web,#intro:not(.web) .intro-web,#intro:not(.web) .intro-mark em{display:none}
+#intro.web .only-desktop{display:none}
+#intro.web .only-web{display:inline}
+/* The web gate is the same gate: same film, framed for the window it opens in,
+   with the dock under it. The orbs were a stand-in for the film and are gone,
+   so nothing warm sits at the edge of a phone screen. */
+#intro.web{background:#0B0B0D}
+#intro.web .intro-bg{display:block}
+#intro.web .intro-orb{display:none}
+#intro.web .intro-veil{background:radial-gradient(120% 90% at 50% 45%,rgba(8,8,10,.10) 0%,rgba(8,8,10,.55) 60%,rgba(8,8,10,.90) 100%)}
+.intro-web{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.intro-orb{position:absolute;width:520px;height:520px;border-radius:50%;filter:blur(70px);opacity:.5}
+.intro-orb-a{background:radial-gradient(circle,var(--amber) 0%,transparent 70%);left:-140px;top:-160px;
+  animation:orbA 18s ease-in-out infinite alternate}
+.intro-orb-b{background:radial-gradient(circle,#3a2f1d 0%,transparent 70%);right:-160px;bottom:-200px;
+  animation:orbB 22s ease-in-out infinite alternate}
+#intro.no-motion .intro-orb{animation:none}
+@keyframes orbA{to{transform:translate(60px,40px) scale(1.1)}}
+@keyframes orbB{to{transform:translate(-50px,-30px) scale(1.08)}}
+.intro-dock{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);display:flex;gap:6px;
+  padding:8px;border-radius:16px;background:rgba(20,20,23,.72);border:1px solid var(--line);
+  box-shadow:0 18px 44px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(14px)}
+.intro-dock span{font-size:11px;color:var(--muted);padding:7px 11px;border-radius:10px;letter-spacing:.2px}
+.intro-dock span.on{color:var(--text);background:rgba(255,255,255,.07)}
+#intro.web .intro-body{padding-bottom:76px}
+
+/* The home screen earns its lower half with real counts from this device, and
+   the empty state gets a button instead of a sentence in a void. */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:2px 0 10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.statv{font-size:20px;font-weight:600;letter-spacing:-.3px}
+.statk{font-size:11px;color:var(--muted);margin-top:3px;letter-spacing:.3px}
+@media (max-width:700px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.homeadd{margin:10px 0 4px;align-self:flex-start}
+body.web .hello{margin-top:16px;line-height:1.5}
+
+/* ---------------- phones ----------------
+   The web build is what he opens on his phone, so the renderer has to hold at
+   390: the rail becomes a bottom bar, the tour and the gate size to the
+   viewport, and nothing is allowed to be wider than the screen. */
+html,body{max-width:100%;overflow-x:hidden}
+.tut-card{transition:transform 240ms var(--ease-slide),opacity 200ms var(--ease);width:min(520px,calc(100vw - 28px));max-height:calc(100vh - 40px);overflow:auto;
+  background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;
+  text-align:start;animation:introIn .22s var(--ease) both}
+.tut-text,.tut-title{overflow-wrap:anywhere}
+#tabbar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:60;gap:2px;direction:ltr;
+  padding:6px 4px calc(6px + env(safe-area-inset-bottom));
+  background:color-mix(in srgb,var(--card) 95%,transparent);border-top:1px solid var(--line);
+  backdrop-filter:blur(12px)}
+#tabbar .tab{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;
+  background:none;border:0;color:var(--muted);font:inherit;padding:5px 0;border-radius:10px;cursor:pointer}
+#tabbar .tab .ti{font-size:16px;line-height:1}
+#tabbar .tab .tl{font-size:9px;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#tabbar .tab[aria-current="page"]{color:var(--amber);background:rgba(255,255,255,.05)}
+@media (max-width:1023px){
+  #tabbar{display:flex}
+  .screen{padding-bottom:88px}
+  #mini{bottom:78px}
+}
+@media (max-width:420px){#tabbar .tab .tl{font-size:8px}#tabbar .tab .ti{font-size:15px}}
+@media (max-width:760px){
+  .intro-body{width:calc(100vw - 32px);padding:0 4px}
+  .intro-title{font-size:clamp(22px,7vw,30px);line-height:1.22}
+  .intro-sub{font-size:14px;margin-bottom:18px}
+  .intro-points{max-width:100%;gap:10px;margin-bottom:18px}
+  .intro-point{font-size:12.5px}
+  .intro-actions{flex-wrap:wrap}
+  .intro-actions .primary,.intro-actions .ghost{flex:1 1 130px;min-width:0}
+  .intro-dock{max-width:calc(100vw - 20px);overflow:hidden;gap:2px;padding:6px;bottom:16px}
+  .intro-dock span{font-size:9.5px;padding:5px 6px}
+  #intro.web .intro-body{padding-bottom:66px}
+  .hello{font-size:22px;line-height:1.45;margin:8px 0 14px}
+}
+@media (max-width:520px){
+  .tut-actions{flex-wrap:wrap}
+  .tut-actions .grow{display:none}
+  .tut-card{padding:18px}
+}
+
+/* The gate's copy is Latin; the document is RTL for Arabic titles, so the
+   points and the dock carry their own direction instead of inheriting it. */
+.intro-points{direction:ltr;text-align:left}
+.intro-point{unicode-bidi:plaintext}
+.intro-dock{direction:ltr}
+.intro-title,.intro-sub,.intro-foot{direction:ltr;unicode-bidi:plaintext}
+
+.stats{direction:ltr}
+#tabbar .tab .tl{font-size:8.5px}
+
+/* The tour is written in English and must not inherit the document's RTL. */
+.tut-card{direction:ltr;text-align:left}
+.tut-head,.tut-step,.tut-title,.tut-text,.tut-actions{direction:ltr;unicode-bidi:plaintext}
+.tut-text{direction:ltr;text-align:left}
+
+/* The player is its own flex column with overflow hidden, so it ignored the
+   screen's bottom padding and the control rows ended up under the tab bar.
+   The bar's measured height becomes the player's bottom padding, and the rows
+   wrap inside that space instead of being cut. */
+@media (max-width:1023px){
+  #player{padding-bottom:calc(var(--tabbar-h,62px) + 10px)}
+  #player #controls{max-height:56%;overflow:auto;padding-bottom:10px}
+  #player #controls .row{flex-wrap:wrap;row-gap:8px}
+  #player .track{margin-bottom:2px}
+  .screen{padding-bottom:calc(var(--tabbar-h,62px) + 16px)}
+  #mini{bottom:calc(var(--tabbar-h,62px) + 10px)}
+  #docs .bookbar{flex-wrap:wrap;row-gap:8px}
+}
+
+/* ==========================================================================
+   section identities
+   One design system (type scale, accent, spacing, motion), eight different
+   structures. Nothing here changes behaviour: it changes what each section
+   looks like and how its content is laid out. Every rule is scoped by
+   body[data-sec], which show() sets from the active rail key.
+   ========================================================================== */
+
+/* shared: a section title that belongs to its own room */
+body[data-sec="video"] #libtitle,
+body[data-sec="music"] #libtitle,
+body[data-sec="books"] #libtitle,
+body[data-sec="documents"] #libtitle{
+  font-size:12px;font-weight:700;letter-spacing:2.6px;text-transform:uppercase;
+}
+
+/* ---------- video: the room is dark, the posters are the content ---------- */
+body[data-sec="video"] #library{
+  background:
+    radial-gradient(900px 340px at 50% -8%, rgba(217,138,106,.10), rgba(217,138,106,0) 70%),
+    #0A0A0C;
+}
+body[data-sec="video"] #libtitle{color:#E6B39A;padding-bottom:8px;border-bottom:1px solid rgba(217,138,106,.28)}
+body[data-sec="video"] #libcount{font-size:10.5px;letter-spacing:1.4px;text-transform:uppercase;color:#7d7870}
+body[data-sec="video"] #liblist{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));
+  gap:26px 18px;padding:8px 0 26px
+}
+body[data-sec="video"] #liblist .row-item{
+  position:relative;display:flex;flex-direction:column;align-items:stretch;gap:10px;
+  padding:0;border:0;border-radius:12px;background:transparent
+}
+body[data-sec="video"] #liblist .row-item:hover{background:transparent;border-color:transparent}
+body[data-sec="video"] #liblist .row-item .thumb{
+  width:100%;height:0;padding-bottom:56.25%;border-radius:10px;position:relative;
+  display:flex;align-items:center;justify-content:center;font-size:24px;
+  color:rgba(244,241,234,.72);
+  background:
+    radial-gradient(130% 100% at 26% 18%, rgba(217,138,106,.20), rgba(0,0,0,0) 62%),
+    linear-gradient(165deg,#241b18,#0b0a0a 72%);
+  box-shadow:0 14px 30px -20px #000, inset 0 0 0 1px rgba(255,255,255,.07);
+  transition:transform var(--t2) var(--ease), box-shadow var(--t2) var(--ease)
+}
+/* a film strip down the edge: a film frame, not a gradient */
+body[data-sec="video"] #liblist .row-item .thumb::before{
+  content:"";position:absolute;top:7px;bottom:7px;inset-inline-start:7px;width:6px;border-radius:3px;
+  background:repeating-linear-gradient(rgba(0,0,0,0) 0 5px, rgba(244,241,234,.30) 5px 9px);
+  opacity:.55
+}
+body[data-sec="video"] #liblist .row-item:hover .thumb{
+  transform:translateY(-3px);
+  box-shadow:0 22px 36px -20px #000, inset 0 0 0 1px rgba(217,138,106,.55)
+}
+body[data-sec="video"] .rowbody{padding:0 2px;min-width:0}
+body[data-sec="video"] #liblist .row-item .t{font-size:13px;font-weight:600;letter-spacing:.2px}
+body[data-sec="video"] #liblist .row-item .m{
+  font-size:10px;letter-spacing:.9px;text-transform:uppercase;color:#8b857c;margin-top:4px
+}
+body[data-sec="video"] .rowbar{display:none}
+body[data-sec="video"] .rowq{
+  position:absolute;top:8px;inset-inline-end:8px;background:rgba(0,0,0,.58);
+  border-radius:8px;padding:2px 6px
+}
+
+/* ---------- music: artwork first, a record on the platter ---------- */
+body[data-sec="music"] #library{
+  background:
+    radial-gradient(760px 320px at 18% -6%, rgba(155,123,224,.16), rgba(155,123,224,0) 66%),
+    #0B0A0E;
+}
+body[data-sec="music"] #libtitle{color:#BCA6F0;padding-bottom:8px;border-bottom:1px solid rgba(155,123,224,.28)}
+body[data-sec="music"] #libcount{font-size:10.5px;letter-spacing:1.4px;text-transform:uppercase;color:#807a8c}
+body[data-sec="music"] #liblist{gap:2px;padding:6px 0 24px}
+body[data-sec="music"] #liblist .row-item{gap:16px;padding:8px 10px;border-radius:10px}
+body[data-sec="music"] #liblist .row-item:hover{background:rgba(155,123,224,.10);border-color:transparent}
+body[data-sec="music"] #liblist .row-item .thumb{
+  width:58px;height:58px;border-radius:50%;font-size:11px;color:rgba(244,241,234,.55);
+  background:
+    radial-gradient(circle at 50% 50%,
+      #0d0c11 0 30%,
+      #241d33 30% 32%,
+      #12111a 32% 55%,
+      #2a2340 55% 57%,
+      #0f0e15 57% 100%);
+  box-shadow:inset 0 0 0 1px rgba(155,123,224,.32), 0 8px 18px -14px #000
+}
+body[data-sec="music"] #liblist .row-item .t{font-size:15px;font-weight:600;letter-spacing:.1px}
+body[data-sec="music"] #liblist .row-item .m{font-size:11px;letter-spacing:.5px;color:#8f889c;margin-top:3px}
+body[data-sec="music"] .rowbar{left:auto;width:120px;bottom:10px}
+
+/* ---------- books: paper, type, and a shelf that is a shelf ---------- */
+body[data-sec="books"] #library{
+  background:
+    linear-gradient(#14110D,#14110D) padding-box,
+    #14110D;
+}
+body[data-sec="books"] #libtitle{color:#9BD2AC;padding-bottom:8px;border-bottom:1px solid rgba(99,178,122,.26)}
+body[data-sec="books"] #libcount{font-family:Georgia,"Times New Roman",serif;font-size:11.5px;color:#8b8578}
+body[data-sec="books"] #liblist{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(258px,1fr));
+  gap:16px 20px;padding:10px 0 12px;align-items:end;
+  border-bottom:2px solid rgba(244,241,234,.12);
+  box-shadow:0 10px 18px -16px #000
+}
+body[data-sec="books"] #liblist .row-item{
+  align-items:flex-end;gap:0;padding:0;border:0;border-radius:0;background:transparent
+}
+body[data-sec="books"] #liblist .row-item:hover{background:transparent;border-color:transparent}
+body[data-sec="books"] #liblist .row-item .thumb{
+  width:52px;height:78px;border-radius:3px 6px 6px 3px;font-size:15px;
+  color:rgba(244,241,234,.42);
+  background:linear-gradient(90deg,#2b2219 0 7px,#3c3124 7px 100%);
+  box-shadow:inset -1px 0 0 rgba(255,255,255,.08), 0 8px 12px -10px #000;
+  transition:transform var(--t2) var(--ease)
+}
+body[data-sec="books"] #liblist .row-item:hover .thumb{transform:translateY(-4px)}
+body[data-sec="books"] .rowbody{padding:0 0 6px 12px;min-width:0}
+body[data-sec="books"] #liblist .row-item .t{
+  font-family:Georgia,"Times New Roman",serif;font-size:15px;line-height:1.35;letter-spacing:0
+}
+body[data-sec="books"] #liblist .row-item .m{
+  font-family:Georgia,"Times New Roman",serif;font-size:11px;color:#8b8578;margin-top:4px
+}
+body[data-sec="books"] .rowbar{display:none}
+
+/* ---------- documents: a file manager. dense, quiet, no flourish ---------- */
+body[data-sec="documents"] #library{background:#0C0D0F}
+body[data-sec="documents"] #libtitle{
+  color:#8FB0EE;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1.6px;font-size:11px;
+  padding-bottom:6px;border-bottom:1px solid rgba(91,132,214,.26)
+}
+body[data-sec="documents"] #libcount{
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;color:#767f8c;padding-inline-start:2px
+}
+body[data-sec="documents"] #liblist{gap:0;padding:2px 0 20px}
+body[data-sec="documents"] #liblist .row-item{
+  gap:10px;padding:7px 6px;border-radius:0;border-bottom:1px solid rgba(244,241,234,.055)
+}
+body[data-sec="documents"] #liblist .row-item:hover{
+  background:rgba(91,132,214,.10);border-color:transparent;border-bottom-color:rgba(91,132,214,.22)
+}
+body[data-sec="documents"] #liblist .row-item .thumb{
+  width:22px;height:22px;border-radius:4px;background:#14161b;font-size:10px;color:#7f8b9c
+}
+body[data-sec="documents"] #liblist .row-item .t{
+  font-size:12.5px;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.1px
+}
+body[data-sec="documents"] #liblist .row-item .m{
+  font-size:10.5px;font-family:ui-monospace,Menlo,Consolas,monospace;color:#79818d;margin-top:1px
+}
+body[data-sec="documents"] .rowbar{left:auto;width:60px;bottom:4px}
+
+/* ---------- downloads: a queue. states, progress, terminal manners ---------- */
+body[data-sec="downloads"] #downloads{background:#0B0C0D}
+body[data-sec="downloads"] #dlHead{
+  color:#B9D38A;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1.8px;font-size:11px
+}
+body[data-sec="downloads"] .dlpath,body[data-sec="downloads"] #dlDest{
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:#7f8a76
+}
+body[data-sec="downloads"] #dlList{gap:6px;font-family:ui-monospace,Menlo,Consolas,monospace}
+body[data-sec="downloads"] #dlList .row-item{
+  padding:10px 12px 16px;border-radius:8px;border:1px solid rgba(244,241,234,.07);background:#0d0f10
+}
+body[data-sec="downloads"] #dlList .row-item:hover{background:#111314;border-color:rgba(185,211,138,.22)}
+body[data-sec="downloads"] #dlList .row-item .thumb{
+  width:26px;height:26px;border-radius:6px;background:#12150f;color:#b9d38a;font-size:12px
+}
+body[data-sec="downloads"] #dlList .row-item .t{font-size:12px;letter-spacing:.1px}
+body[data-sec="downloads"] #dlList .row-item .m{font-size:10.5px;color:#8b948a;margin-top:3px}
+body[data-sec="downloads"] .rowbar{left:12px;right:12px;bottom:8px;height:3px;background:#1b201c}
+
+/* ---------- podcasts: audio. episodes, durations, a level meter ---------- */
+body[data-sec="podcasts"] #podcasts{
+  background:
+    radial-gradient(720px 300px at 12% -8%, rgba(99,178,122,.10), rgba(99,178,122,0) 68%),
+    #0B0C0C;
+}
+body[data-sec="podcasts"] #podtitle{
+  font-size:15px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#9BD2AC;margin:6px 0 2px
+}
+body[data-sec="podcasts"] #podList{gap:4px;padding-top:6px}
+body[data-sec="podcasts"] #podList .row-item{
+  position:relative;padding:12px 14px;border-radius:10px;border:1px solid rgba(244,241,234,.06);
+  background:#0e1010
+}
+body[data-sec="podcasts"] #podList .row-item:hover{background:#121515;border-color:rgba(99,178,122,.24)}
+body[data-sec="podcasts"] #podList .row-item .thumb{
+  width:34px;height:34px;border-radius:50%;background:#101413;
+  border:1px solid rgba(99,178,122,.28);font-size:13px;color:#9BD2AC
+}
+/* a level meter, not a flat rule: it reads as sound at a glance */
+body[data-sec="podcasts"] #podList .row-item::after{
+  content:"";position:absolute;bottom:9px;inset-inline-start:14px;width:96px;height:12px;
+  background:repeating-linear-gradient(90deg,
+    rgba(155,210,172,.55) 0 2px, rgba(0,0,0,0) 2px 5px,
+    rgba(155,210,172,.28) 5px 7px, rgba(0,0,0,0) 7px 11px);
+  border-radius:2px;opacity:.75;pointer-events:none
+}
+body[data-sec="podcasts"] #podList .row-item .t{font-size:14px;font-weight:600}
+body[data-sec="podcasts"] #podList .row-item .m{font-size:11px;color:#8a928c;margin-top:3px}
+
+/* ---------- settings: calm. a form, grouped, nothing competing ---------- */
+body[data-sec="settings"] #settings{background:#0C0C0E}
+body[data-sec="settings"] #settings > .section{
+  margin:26px 0 4px;font-size:10.5px;letter-spacing:2px;color:#7d7870
+}
+body[data-sec="settings"] .setrow{
+  padding:14px 2px;border-bottom:1px solid rgba(244,241,234,.06);align-items:center
+}
+body[data-sec="settings"] .setrow:hover{background:transparent}
+body[data-sec="settings"] .setname{font-size:13.5px;font-weight:500}
+body[data-sec="settings"] .setmeta{font-size:11.5px;color:#8b857c;margin-top:3px;line-height:1.45}
+body[data-sec="settings"] .setfield{background:#111113;border:1px solid rgba(244,241,234,.09)}
+
+/* ---------- home: the launcher. the one place a card grid belongs ---------- */
+body[data-sec="home"] #home{
+  background:
+    radial-gradient(1000px 380px at 50% -12%, rgba(217,164,65,.09), rgba(217,164,65,0) 72%),
+    #0D0D0F;
+}
+body[data-sec="home"] .mode{position:relative;overflow:hidden}
+body[data-sec="home"] .mode::before{
+  content:"";position:absolute;inset:0 0 auto 0;height:2px;background:#3a352e;opacity:.8;
+  transition:opacity var(--t2) var(--ease)
+}
+body[data-sec="home"] .mode:has(.dot-video)::before{background:var(--video)}
+body[data-sec="home"] .mode:has(.dot-music)::before{background:var(--audio)}
+body[data-sec="home"] .mode:has(.dot-books)::before{background:var(--books)}
+body[data-sec="home"] .mode:has(.dot-docs)::before{background:var(--docs)}
+body[data-sec="home"] .mode:has(.dot-downloads)::before{background:var(--amber)}
+body[data-sec="home"] .mode:hover{transform:translateY(-2px)}
+body[data-sec="home"] .mode{transition:background var(--t1) var(--ease),border-color var(--t1) var(--ease),transform var(--t2) var(--ease)}
+body[data-sec="home"] .hello{letter-spacing:-.3px}
+
+/* titles wrap instead of clipping: a cut-off name is worse than a second line */
+body[data-sec="video"] #liblist .rowbody,
+body[data-sec="music"] #liblist .rowbody,
+body[data-sec="books"] #liblist .rowbody,
+body[data-sec="documents"] #liblist .rowbody{display:block}
+body[data-sec="video"] #liblist .row-item .t,
+body[data-sec="music"] #liblist .row-item .t,
+body[data-sec="books"] #liblist .row-item .t,
+body[data-sec="documents"] #liblist .row-item .t,
+body[data-sec="podcasts"] #podList .row-item .t,
+body[data-sec="downloads"] #dlList .row-item .t{
+  white-space:normal;overflow:visible;text-overflow:clip;line-height:1.32
+}
+body[data-sec="video"] #liblist .row-item .m{display:block}
+
+/* the level meter belongs to the row's edge, not on top of the date */
+body[data-sec="podcasts"] #podList .row-item::after{
+  inset:auto 0 0 0;width:auto;height:3px;border-radius:0 0 10px 10px;opacity:.35;
+  background:repeating-linear-gradient(90deg,
+    rgba(155,210,172,.85) 0 2px, rgba(0,0,0,0) 2px 6px,
+    rgba(155,210,172,.45) 6px 8px, rgba(0,0,0,0) 8px 13px)
+}
+body[data-sec="podcasts"] #podList .row-item{padding-bottom:14px}
+/* a queue row keeps its progress line clear of its own text */
+body[data-sec="downloads"] #dlList .row-item{padding-bottom:22px}
+body[data-sec="downloads"] #dlList .rowbar{left:12px;right:12px;bottom:8px}
+body[data-sec="downloads"] #dlList .row-item .m{margin-bottom:2px}
+
+/* settings is a form, not a stack of cards: flatten every row to a rule */
+body[data-sec="settings"] #settings .setrow{
+  background:transparent;border:0;border-radius:0;border-bottom:1px solid rgba(244,241,234,.07);
+  padding:14px 2px;box-shadow:none
+}
+body[data-sec="settings"] #settings .setrow:hover{background:rgba(244,241,234,.02)}
+body[data-sec="settings"] #settings > .section,
+body[data-sec="settings"] #settings > .setrow,
+body[data-sec="settings"] #settings > #milList,
+body[data-sec="settings"] #settings > #profList,
+body[data-sec="settings"] #settings > #vaultList{max-width:860px}
+body[data-sec="settings"] #settings .prof-row{
+  background:transparent;border:0;border-bottom:1px solid rgba(244,241,234,.06);border-radius:0
+}
+
+/* ==========================================================================
+   redo pass: the one-item state is the state he actually has, so each of these
+   five is designed for one or two files and grows without falling apart.
+   ========================================================================== */
+
+/* ---------- video: the poster is a real frame from the film ---------- */
+body[data-sec="video"] #liblist{grid-template-columns:repeat(auto-fill,minmax(272px,1fr));gap:30px 20px}
+body[data-sec="video"] #liblist .row-item .thumb.has-art{
+  background-size:cover;background-position:center 42%;background-repeat:no-repeat
+}
+body[data-sec="video"] #liblist .row-item .thumb.has-art::before{opacity:.28}
+body[data-sec="video"] #liblist .row-item .thumb{
+  box-shadow:0 18px 34px -22px #000, inset 0 0 0 1px rgba(255,255,255,.10)
+}
+body[data-sec="video"] #liblist .row-item .t{font-size:13.5px}
+
+/* ---------- books: one book is a book on a shelf, not a lost row ---------- */
+body[data-sec="books"] #liblist{
+  display:flex;flex-wrap:wrap;gap:34px;align-items:flex-end;
+  padding:16px 10px 0;border-bottom:0;box-shadow:none;
+  border-top:1px solid rgba(244,241,234,.05)
+}
+body[data-sec="books"] #liblist .row-item{
+  width:168px;flex:0 0 auto;flex-direction:column;align-items:stretch;gap:12px;position:relative
+}
+body[data-sec="books"] #liblist .row-item .thumb{
+  width:100%;height:0;padding-bottom:150%;border-radius:3px 7px 7px 3px;
+  background:linear-gradient(100deg,#2f2519 0 9px,#463829 9px 100%);
+  box-shadow:inset -1px 0 0 rgba(255,255,255,.10), 0 16px 26px -18px #000;
+  position:relative;display:flex;align-items:center;justify-content:center;font-size:22px
+}
+/* the shelf board the row stands on */
+body[data-sec="books"] #liblist::after{
+  content:"";position:absolute;left:10px;right:10px;bottom:-10px;height:2px;
+  background:linear-gradient(90deg, rgba(244,241,234,0), rgba(244,241,234,.18), rgba(244,241,234,0))
+}
+body[data-sec="books"] #liblist{position:relative;padding-bottom:12px}
+body[data-sec="books"] #liblist .rowbody{padding:0}
+body[data-sec="books"] #liblist .row-item .t{font-size:15px}
+body[data-sec="books"] #liblist .row-item .m{font-size:11px;margin-top:2px}
+body[data-sec="books"] #liblist .row-item .row-spacer{display:none}
+
+/* ---------- music: big artwork and a now-playing panel ---------- */
+body[data-sec="music"] #liblist{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:8px 0 24px
+}
+body[data-sec="music"] #liblist .row-item{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:18px;
+  padding:10px 12px;border-radius:12px
+}
+/* the first track is the record on the platter */
+body[data-sec="music"] #liblist .row-item:first-child{
+  padding:20px;border-radius:16px;margin-bottom:10px;
+  background:radial-gradient(120% 140% at 18% 10%, rgba(155,123,224,.20), rgba(155,123,224,0) 62%), #121019;
+  box-shadow:inset 0 0 0 1px rgba(155,123,224,.18)
+}
+body[data-sec="music"] #liblist .row-item:first-child .thumb{
+  width:150px;height:150px;
+  background:
+    radial-gradient(circle at 50% 50%,
+      #0d0c11 0 30%,
+      #2b2340 30% 31%,
+      #12111a 31% 54%,
+      #322a4c 54% 55%,
+      #0f0e15 55% 100%);
+  box-shadow:inset 0 0 0 1px rgba(155,123,224,.35), 0 18px 30px -20px #000
+}
+body[data-sec="music"] #liblist .row-item:first-child .t{font-size:21px;letter-spacing:-.2px}
+body[data-sec="music"] #liblist .row-item:first-child .m{font-size:12px;margin-top:6px}
+body[data-sec="music"] #liblist .row-item .thumb{width:46px;height:46px}
+body[data-sec="music"] #liblist .row-item:first-child .rowbar{display:none}
+
+/* ---------- documents: dense, but readable at arm's length ---------- */
+body[data-sec="documents"] #liblist .row-item{padding:12px 8px;gap:14px}
+body[data-sec="documents"] #liblist .row-item .thumb{
+  width:30px;height:30px;border-radius:6px;background:#171a20;font-size:12px;color:#8ea0bd
+}
+body[data-sec="documents"] #liblist .row-item .t{
+  font-family:"Inter","Segoe UI",system-ui,sans-serif;font-size:14px;letter-spacing:0
+}
+body[data-sec="documents"] #liblist .row-item .m{
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:#828b98;margin-top:2px
+}
+body[data-sec="documents"] #libtitle{font-size:12px;letter-spacing:1.2px}
+
+/* ---------- downloads: a queue that reads left to right ---------- */
+body[data-sec="downloads"] #downloads{direction:ltr;text-align:left}
+body[data-sec="downloads"] #dlHead,body[data-sec="downloads"] #dlDest,
+body[data-sec="downloads"] #dlLinkRow,body[data-sec="downloads"] #dlWhere,
+body[data-sec="downloads"] #dlList,body[data-sec="downloads"] #dlListHead{text-align:left}
+body[data-sec="downloads"] #dlInfo{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;
+  padding:12px 14px;border-radius:10px;background:#0d0f10;border:1px solid rgba(244,241,234,.07)
+}
+body[data-sec="downloads"] #dlInfo .dlthumb{width:96px;height:54px;border-radius:6px;object-fit:cover}
+body[data-sec="downloads"] #dlThumb[hidden]{display:none}
+body[data-sec="downloads"] #dlInfo .dlbody{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+body[data-sec="downloads"] #dlList .row-item{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;text-align:left
+}
+body[data-sec="downloads"] #dlList .row-item .rowbody{text-align:left}
+body[data-sec="downloads"] #dlLinkRow{direction:ltr}
+
+/* the shelf rows are flex columns: the cover is the block, the text sits under it */
+body[data-sec="books"] #liblist .row-item{display:flex;flex-direction:column;align-items:stretch;gap:12px}
+body[data-sec="books"] #liblist .row-item .thumb{flex:0 0 auto}
+body[data-sec="books"] #liblist .row-item .rowbody{flex:0 0 auto}
+
+/* a cloth-bound cover, not a brown rectangle: a board, a hinge, a foil rule */
+body[data-sec="books"] #liblist .row-item .thumb{
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.06), rgba(0,0,0,.28)),
+    linear-gradient(100deg,#3a2c1d 0 10px,#4b3a27 10px 100%);
+  box-shadow:inset 0 0 0 1px rgba(233,205,150,.16), inset -2px 0 0 rgba(0,0,0,.35),
+    0 18px 28px -20px #000;
+  font-size:26px;color:rgba(233,205,150,.55)
+}
+body[data-sec="books"] #liblist .row-item .thumb::after{
+  content:"";position:absolute;left:18px;right:14px;top:20px;height:1px;
+  background:linear-gradient(90deg, rgba(233,205,150,.45), rgba(233,205,150,0))
+}
+/* the record on the platter gets a real play mark */
+body[data-sec="music"] #liblist .row-item:first-child .thumb{font-size:22px;color:#D9C9FF}
+body[data-sec="music"] #liblist .row-item:first-child .thumb::after{
+  content:"";position:absolute;inset:0;border-radius:50%;
+  box-shadow:inset 0 0 40px -12px rgba(155,123,224,.55)
+}
+body[data-sec="music"] #liblist .row-item:first-child .thumb{position:relative}
+
+
+/* ---------- 0.9.36 welcome gate + hero (base; themes restyle) ----------
+   Motion exception: gateIn/logoZoom + intro film/orbs below are the
+   intro/logo cinematic and hero ambient, intentionally >300ms.
+   All screen/mode UI motion uses --slide (240ms); cards/panels <=--t3. */
+#intro{cursor:default}
+.intro-body.gate{width:min(980px,94vw);padding:24px 12px 54px;animation:gateIn .55s var(--spring) both}
+@keyframes gateIn{from{opacity:0;transform:scale(.96) translateY(14px)}to{opacity:1;transform:none}}
+.gate-logo{font-size:clamp(40px,7vw,72px);font-weight:900;letter-spacing:-3px;color:var(--amber);text-shadow:0 18px 50px rgba(217,164,65,.35);animation:logoZoom 1s var(--spring) both}
+@keyframes logoZoom{from{opacity:0;transform:scale(1.6);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+.gate-title{font-size:clamp(30px,5vw,52px);font-weight:650;margin:10px 0 6px;letter-spacing:-.5px}
+.gate-sub{color:var(--muted);font-size:15px;margin-bottom:30px}
+.gate-profiles{display:flex;flex-wrap:wrap;gap:clamp(14px,3vw,30px);justify-content:center}
+.gate-profile{background:none;border:0;cursor:pointer;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:10px;padding:4px;transition:transform .25s var(--spring),color .2s;animation:gateIn .5s var(--spring) both}
+.gate-profile:nth-child(2){animation-delay:.06s}.gate-profile:nth-child(3){animation-delay:.12s}.gate-profile:nth-child(4){animation-delay:.18s}.gate-profile:nth-child(5){animation-delay:.24s}.gate-profile:nth-child(6){animation-delay:.3s}
+.gate-avatar{position:relative;width:clamp(92px,14vw,148px);aspect-ratio:1;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:clamp(42px,6vw,66px);font-weight:850;color:#fff;box-shadow:0 24px 50px -18px #000;transition:box-shadow .2s}
+.gate-profile:hover,.gate-profile:focus-visible{transform:translateY(-6px) scale(1.04);color:#fff;outline:none}
+.gate-profile:hover .gate-avatar,.gate-profile:focus-visible .gate-avatar{box-shadow:0 0 0 3px #fff,0 30px 60px -18px #000}
+.gate-name{font-size:15px;font-weight:600;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gate-lock{position:absolute;inset-inline-end:8px;bottom:8px;font-size:15px;font-style:normal;background:rgba(0,0,0,.45);border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center}
+.gate-plus{background:rgba(255,255,255,.06)!important;color:var(--muted);font-weight:300}
+.gate-addform{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:26px}
+.gate-addform .field{min-width:min(280px,80vw);font-size:15px;padding:12px 14px;border-radius:12px}
+.gate-actions{display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:34px}
+.gate-manage{letter-spacing:2px;text-transform:uppercase;padding:11px 22px}
+.gate-lang{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;color:var(--muted)}
+.gate-lang select{background:transparent;border:0;color:var(--text);font:inherit;outline:none}
+.gate-lang option{color:#111}
+.gate-foot{margin-top:18px;font-size:12px;color:var(--muted);opacity:.75}
+#pinDlg{z-index:95}
+#hero{position:relative;overflow:hidden;border-radius:22px;min-height:320px;margin:8px 0 22px;background:#14100b;isolation:isolate}
+#heroVid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.72}
+.hero-shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,4,3,.88),rgba(5,4,3,.35) 55%,transparent),linear-gradient(0deg,rgba(5,4,3,.75),transparent 55%)}
+html[dir="rtl"] .hero-shade{background:linear-gradient(-90deg,rgba(5,4,3,.88),rgba(5,4,3,.35) 55%,transparent),linear-gradient(0deg,rgba(5,4,3,.75),transparent 55%)}
+.hero-copy{position:relative;z-index:1;padding:clamp(24px,4vw,52px);max-width:680px;display:flex;flex-direction:column;justify-content:flex-end;min-height:320px}
+.hero-kicker{color:var(--amber);font-weight:800;letter-spacing:2.4px;text-transform:uppercase;font-size:12px}
+.hero-title{font-size:clamp(34px,5.4vw,64px);font-weight:850;line-height:1.02;letter-spacing:-1.5px;margin:10px 0;color:#fff;text-wrap:balance}
+.hero-sub{color:rgba(255,255,255,.82);font-size:15px;line-height:1.55;max-width:520px}
+.hero-actions{display:flex;gap:12px;margin-top:22px;flex-wrap:wrap}
+.hero-play{font-size:16px;padding:13px 28px;border-radius:10px}
+.hero-more{font-size:15px;padding:13px 22px;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;border:0;backdrop-filter:blur(8px)}
+@media(max-width:640px){#hero{min-height:300px}.hero-copy{min-height:300px}.gate-avatar{width:104px}}
+@media(prefers-reduced-motion:reduce){.gate-logo,.gate-profile,.intro-body.gate{animation:none}}
+body.no-motion .gate-logo,body.no-motion .gate-profile{animation:none}
+
+/* ---------- 0.9.36 full width + background lag ----------
+   No centred max-width column anywhere: every screen uses the whole
+   window (gutter padding only), so nothing is cut at the sides on
+   phone, PC, 2K or 4K. The fixed glow layer is promoted/contained so
+   scrolling does not repaint it, animated blur orbs are gone, and
+   backdrop blurs are capped — they were repainting over the moving
+   hero film every frame. */
+html,body,#app{width:100%;max-width:none}
+.screen,#home,#settings,#library,#downloads,#podcasts,#docs,#player{
+  width:100%;max-width:none;margin-inline:0}
+#settings .section,#settings .setrow,#settings>*{max-width:none}
+#hero{width:100%;max-width:none;margin-inline:0}
+#stage,#picture,#webvideo{width:100%;max-width:none}
+#webvideo{object-fit:contain}
+body::before{transform:translateZ(0);contain:strict}
+.intro-orb{display:none!important;animation:none!important}
+#heroVid,.intro-bg{transform:translateZ(0);will-change:auto}
+#tabbar,.intro-dock{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+
+/* 0.9.36: the SeB wordmark is a Latin logo — never mirror it in RTL.
+   Without this the trailing "." from ::after jumps to the left (.SeB). */
+#brand,.rail-logo,.gate-logo,.rail-brand,.rail-ver{direction:ltr;unicode-bidi:isolate}
+
+/* ---------- 0.9.40 profiles: avatars, cards, editor, manage gate ----------
+   Balanced motion only: one short lift on hover/focus, a gentle manage
+   wiggle, editor fade/slide <=280ms. body.no-motion and reduced-motion
+   turn all of it off. */
+#profList{direction:inherit}
+.prof-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:12px;margin-bottom:8px}
+.prof-card{display:flex;flex-direction:column;gap:12px;align-items:stretch;text-align:start;direction:inherit;
+  padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--card);margin:0;
+  transition:border-color var(--t2) var(--ease),transform var(--t2) var(--ease),box-shadow var(--t2) var(--ease)}
+.prof-card:hover{border-color:color-mix(in srgb,var(--amber) 45%,var(--line));transform:translateY(-2px)}
+.prof-card.on{border-color:var(--amber);box-shadow:0 14px 34px -22px rgba(0,0,0,.7)}
+.prof-card.dragging{opacity:.45}
+.prof-card.drop-hint{border-color:var(--amber);border-style:dashed}
+body[data-sec="settings"] #settings .prof-card{background:var(--card);border:1px solid var(--line);border-radius:18px}
+.prof-card-top{display:flex;gap:14px;align-items:center;min-width:0}
+.prof-card-mid{min-width:0;flex:1}
+.prof-card .prof-name{font-size:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.prof-inuse{font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#1d1503;
+  background:var(--amber);border-radius:999px;padding:2px 8px}
+.prof-badges{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.prof-badges span{font-size:10.5px;font-weight:650;color:var(--muted);border:1px solid var(--line);
+  border-radius:999px;padding:2px 8px;background:var(--card2);unicode-bidi:plaintext}
+.prof-card .prof-meta{font-size:11.5px;line-height:1.55;white-space:normal}
+.prof-last{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prof-card .prof-acts{display:flex;gap:6px;flex-wrap:wrap}
+.prof-act{padding:6px 10px;font-size:12px;border-radius:9px}
+.prof-act:disabled{opacity:.35;cursor:default}
+.prof-act.danger,.prof-ed-del.danger{color:#fff;background:#b3352b;border-color:#b3352b}
+
+/* Avatar: letter / emoji / photo, 10 colours, 4 shapes. The same element
+   renders on the gate, in Settings cards and in the editor preview. */
+.prof-avatar{position:relative;width:58px;height:58px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+  overflow:hidden;color:#fff;font-weight:850;font-size:24px;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 12px 24px -14px rgba(0,0,0,.8)}
+.prof-avatar-lg{width:84px;height:84px;font-size:36px}
+.prof-avatar img,.gate-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.av-rounded{border-radius:22%}
+.av-circle{border-radius:50%}
+.av-squircle{border-radius:36%}
+.av-ring{border-radius:50%;box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--amber),0 12px 24px -14px rgba(0,0,0,.8)}
+.gate-avatar.av-ring{box-shadow:0 0 0 3px rgba(0,0,0,.55),0 0 0 7px var(--amber),0 24px 50px -18px #000}
+.av-emoji{line-height:1;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
+.gate-avatar .av-emoji{font-size:.82em}
+.prof-avatar .gate-lock{width:20px;height:20px;font-size:10px;inset-inline-end:3px;bottom:3px}
+
+/* Gate: meta + last-active lines, manage mode */
+.gate-meta{font-size:11.5px;font-weight:600;color:inherit;opacity:.72;max-width:min(170px,100%);width:100%;text-align:center;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
+.gate-last{font-size:11px;color:inherit;opacity:.55;min-height:14px;unicode-bidi:plaintext;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gate-profile{gap:7px}
+.gate-edit-badge{position:absolute;inset-inline-end:8px;top:8px;font-style:normal;font-size:15px;
+  width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.55);color:#fff;border:1.5px solid rgba(255,255,255,.75)}
+#intro.gate-manage-on .gate-profile.managing .gate-avatar{animation:gateWiggle .55s ease-in-out infinite alternate}
+@keyframes gateWiggle{from{transform:rotate(-.7deg)}to{transform:rotate(.7deg)}}
+#intro.gate-manage-on .gate-manage{border-color:var(--amber);color:var(--amber)}
+body.no-motion #intro.gate-manage-on .gate-profile.managing .gate-avatar{animation:none}
+@media(prefers-reduced-motion:reduce){#intro.gate-manage-on .gate-profile.managing .gate-avatar{animation:none}}
+
+/* Editor overlay */
+#profEditor{position:fixed;inset:0;z-index:94;display:flex;align-items:center;justify-content:center;
+  background:rgba(6,6,8,.66);backdrop-filter:blur(4px);padding:14px}
+#profEditor[hidden]{display:none}
+.prof-ed-card{width:min(560px,96vw);max-height:min(92vh,92dvh);overflow:auto;background:var(--card);
+  border:1px solid var(--line);border-radius:22px;padding:20px 22px;color:var(--text);
+  box-shadow:0 34px 80px -30px rgba(0,0,0,.85);animation:profEdIn var(--t3) var(--ease) both}
+@keyframes profEdIn{from{opacity:.4;transform:translateY(10px) scale(.99)}to{opacity:1;transform:none}}
+body.no-motion .prof-ed-card{animation:none}
+@media(prefers-reduced-motion:reduce){.prof-ed-card{animation:none}}
+.prof-ed-head{display:flex;gap:16px;align-items:center;margin-bottom:6px}
+.prof-ed-title{flex:1;min-width:0}
+.prof-ed-title h2{margin:0;font-size:21px;letter-spacing:-.2px}
+.prof-ed-x{flex:0 0 auto}
+.prof-ed-label{font-size:11px;font-weight:800;letter-spacing:1.3px;text-transform:uppercase;color:var(--muted);margin:16px 0 8px}
+.prof-ed-label small{text-transform:none;letter-spacing:0}
+.prof-ed-name{width:100%;font-size:16px;padding:12px 14px;border-radius:12px}
+.prof-ed-pin{width:170px;font-size:16px;padding:10px 12px;border-radius:12px;letter-spacing:.35em;text-align:center}
+.prof-ed-select{width:100%;padding:10px 12px;border-radius:12px}
+.prof-ed-kinds{flex-wrap:wrap}
+.prof-emoji-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px;margin-top:10px}
+.prof-emoji{font-size:22px;padding:8px 0;border-radius:12px;border:1px solid var(--line);background:var(--card2);
+  cursor:pointer;transition:transform var(--t1) var(--ease),border-color var(--t1) var(--ease)}
+.prof-emoji:hover{transform:translateY(-2px)}
+.prof-emoji.on{border-color:var(--amber);box-shadow:0 0 0 2px color-mix(in srgb,var(--amber) 45%,transparent)}
+.prof-swatches{display:flex;flex-wrap:wrap;gap:9px}
+.prof-swatch{width:38px;height:38px;border-radius:12px;border:2px solid transparent;cursor:pointer;padding:0;
+  transition:transform var(--t1) var(--ease)}
+.prof-swatch:hover{transform:scale(1.1)}
+.prof-swatch.on{border-color:var(--text);box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--amber)}
+.prof-ed-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 16px}
+.prof-ed-grid .chips{flex-wrap:wrap}
+.prof-ed-toggles{display:flex;flex-direction:column;gap:8px;margin-top:18px}
+.prof-toggle{display:flex;align-items:center;gap:12px;width:100%;text-align:start;cursor:pointer;font:inherit;
+  color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:11px 14px;
+  transition:border-color var(--t2) var(--ease)}
+.prof-toggle.on{border-color:color-mix(in srgb,var(--amber) 60%,var(--line))}
+.prof-toggle-txt{flex:1;display:flex;flex-direction:column;gap:2px}
+.prof-toggle-txt b{font-size:13.5px}
+.prof-toggle-txt small{font-size:11.5px;color:var(--muted);line-height:1.45}
+.prof-switch{position:relative;width:44px;height:25px;flex:0 0 auto;border-radius:999px;background:var(--line);
+  transition:background var(--t2) var(--ease)}
+.prof-switch::after{content:'';position:absolute;top:3px;inset-inline-start:3px;width:19px;height:19px;border-radius:50%;
+  background:#fff;transition:transform var(--t2) var(--ease)}
+.prof-toggle.on .prof-switch{background:var(--amber)}
+.prof-toggle.on .prof-switch::after{transform:translateX(19px)}
+html[dir="rtl"] .prof-toggle.on .prof-switch::after{transform:translateX(-19px)}
+.prof-ed-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:22px}
+.prof-ed-actions .primary{padding:11px 20px}
+@media(max-width:560px){
+  .prof-ed-card{padding:16px}
+  .prof-avatar-lg{width:64px;height:64px;font-size:28px}
+  .gate-meta{max-width:104px;font-size:10.5px}
+}

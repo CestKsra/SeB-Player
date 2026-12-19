@@ -1,0 +1,286 @@
+/* ==========================================================================
+   SeB layout system — all modes, web + desktop (shared layer, loaded last)
+   One spacing/type/radius scale, per-mode accent identity, full-width with
+   gutters only (no centred column, no side cuts) from phone to 4K, Arabic
+   RTL + English, balanced density. Transform/opacity only for motion;
+   reduced-motion and profile motion-off make everything instant.
+   Web keeps its cinematic theme, PC keeps Studio Console: this layer only
+   unifies what both share. Logo is always LTR "SeB.".
+   ========================================================================== */
+
+:root{
+  --seb-gutter:clamp(16px,3.2vw,56px);
+  --seb-gap:clamp(10px,1.2vw,18px);
+  --seb-radius:16px; --seb-radius-s:12px; --seb-radius-l:22px;
+  --seb-touch:44px;
+  --seb-accent:var(--mode-accent,var(--amber));
+  --seb-hair:color-mix(in srgb,var(--text) 10%,transparent);
+  --seb-panel:color-mix(in srgb,var(--text) 4.5%,transparent);
+  --seb-panel-2:color-mix(in srgb,var(--text) 8%,transparent);
+  --seb-shadow:0 18px 40px -22px rgba(0,0,0,.8);
+  --seb-ease:cubic-bezier(.22,.9,.26,1);
+  --seb-spring:cubic-bezier(.22,1.25,.36,1);
+}
+html[data-theme="light"]{--seb-shadow:0 18px 38px -24px rgba(74,54,20,.45)}
+
+/* ---------- foundations: nothing wider than the window, ever ---------- */
+*,*::before,*::after{min-width:0}
+img,video,iframe{max-width:100%}
+.screen{padding-inline:var(--seb-gutter);scroll-padding-block:16px;
+  overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#bar{padding-inline:var(--seb-gutter);gap:10px}
+.hello,.section,.setname,.setmeta,.hero-title,.hero-sub,.gate-title,.gate-sub{
+  text-wrap:balance;overflow-wrap:break-word}
+.row-item .t,.pro-card .t,.pro-item .t,.dlmeta,.dltitle{overflow-wrap:anywhere}
+::selection{background:color-mix(in srgb,var(--seb-accent) 72%,transparent);color:#171207}
+.screen,.pro-body,.pro-screen,.menu{scrollbar-width:thin;
+  scrollbar-color:color-mix(in srgb,var(--text) 24%,transparent) transparent}
+.screen::-webkit-scrollbar,.pro-body::-webkit-scrollbar{width:10px;height:10px}
+.screen::-webkit-scrollbar-thumb,.pro-body::-webkit-scrollbar-thumb{
+  background:color-mix(in srgb,var(--text) 20%,transparent);border-radius:9px;
+  border:2px solid transparent;background-clip:content-box}
+
+/* Arabic: letter-spacing breaks letter joining — kill it everywhere RTL,
+   give Arabic a taller line and a real Arabic font stack on both builds. */
+html[dir="rtl"] body{font-family:"Inter","Segoe UI","Noto Kufi Arabic",
+  "Noto Sans Arabic",Tahoma,system-ui,-apple-system,sans-serif;line-height:1.55}
+html[dir="rtl"] .section,html[dir="rtl"] .hero-kicker,html[dir="rtl"] .statk,
+html[dir="rtl"] #libtitle,html[dir="rtl"] #podtitle,html[dir="rtl"] #dlHead,
+html[dir="rtl"] .pro-sec,html[dir="rtl"] .menu-head,html[dir="rtl"] .sc-title,
+html[dir="rtl"] .rail-sub,html[dir="rtl"] .gate-manage{letter-spacing:0}
+#brand,.rail-logo,.gate-logo,.rail-brand,.rail-ver,#proTab{
+  direction:ltr;unicode-bidi:isolate}
+.seb-dot{color:var(--seb-accent)}
+
+/* ---------- focus: one visible ring, mode-coloured, never clipped ---------- */
+:focus-visible{outline:2px solid var(--seb-accent);outline-offset:2px;
+  border-radius:8px}
+.row-item:focus-visible,.pro-card:focus-visible,.pro-item:focus-visible,
+.pro-photos figure:focus-visible,.mode:focus-visible{
+  outline:2px solid var(--seb-accent);outline-offset:2px;
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--seb-accent) 22%,transparent),
+    var(--seb-shadow)}
+.field:focus-visible,.pro-search:focus-visible{outline:none}
+.seb-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;
+  clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- section headings carry the mode identity ---------- */
+.section{display:flex;align-items:center;gap:10px}
+.section::before{content:"";flex:0 0 auto;width:18px;height:3px;border-radius:2px;
+  background:var(--seb-accent)}
+#libtitle::before,#podtitle::before,#dlHead::before{display:none}
+body[data-sec] #libtitle,body[data-sec="podcasts"] #podtitle,
+body[data-sec="downloads"] #dlHead{
+  border-bottom:1px solid color-mix(in srgb,var(--seb-accent) 34%,transparent)}
+
+/* ---------- cards & rows: same lift, same press, mode accent edge ---------- */
+.mode,.stat,.pro-btn,.pro-item,.dlcard{
+  border-radius:var(--seb-radius);box-shadow:var(--seb-shadow)}
+.mode{border-top:2px solid color-mix(in srgb,var(--seb-accent) 55%,transparent)}
+.row-item{border-radius:var(--seb-radius-s);
+  transition:background 180ms var(--seb-ease),border-color 180ms var(--seb-ease),
+    transform 220ms var(--seb-spring),box-shadow 220ms var(--seb-ease)}
+@media (hover:hover) and (pointer:fine){
+  .row-item:hover,.pro-item:hover{transform:translateY(-2px)}
+  .mode:hover,.pro-card:hover{transform:translateY(-4px)}
+  .pro-photos figure:hover img{transform:scale(1.04)}
+}
+.row-item:active,.pro-card:active,.pro-item:active,.mode:active{
+  transform:scale(.985)}
+.thumb{flex:0 0 auto}
+.rowbar i{background:var(--seb-accent)}
+.chip.on,.chip[aria-pressed="true"]{background:var(--seb-accent);
+  border-color:var(--seb-accent)}
+.primary{background:linear-gradient(180deg,
+  color-mix(in srgb,var(--seb-accent) 78%,#fff),var(--seb-accent))}
+
+/* ---------- empty / loading / error states: designed, not a sentence ---------- */
+.empty,.menu-empty{
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+  text-align:center;padding:clamp(22px,4vh,40px) 20px;margin:10px 0;
+  color:var(--muted);line-height:1.6;border-radius:var(--seb-radius);
+  border:1.5px dashed color-mix(in srgb,var(--seb-accent) 38%,transparent);
+  background:radial-gradient(420px 180px at 50% 0%,
+    color-mix(in srgb,var(--seb-accent) 10%,transparent),transparent 70%),
+    var(--seb-panel)}
+.empty::before{content:"◌";font-size:26px;line-height:1;color:var(--seb-accent)}
+.menu-empty{padding:16px 12px;margin:4px}
+.menu-empty::before{content:"◌";color:var(--seb-accent)}
+.seb-loading{position:relative;overflow:hidden;color:transparent!important;
+  min-height:120px;border-radius:var(--seb-radius);background:var(--seb-panel)}
+.seb-loading::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(100deg,transparent 20%,
+    color-mix(in srgb,var(--text) 9%,transparent) 50%,transparent 80%);
+  transform:translateX(-100%);animation:sebShimmer 1.3s var(--seb-ease) infinite}
+html[dir="rtl"] .seb-loading::after{animation-name:sebShimmerRtl}
+@keyframes sebShimmer{to{transform:translateX(100%)}}
+@keyframes sebShimmerRtl{from{transform:translateX(100%)}to{transform:translateX(-100%)}}
+#feedStatus,#dlWhere,.dlerr{line-height:1.6;overflow-wrap:anywhere}
+#card{padding:clamp(20px,5vw,48px)}
+.err-actions{flex-wrap:wrap;justify-content:center}
+#toast{max-width:min(560px,calc(100vw - 32px));line-height:1.5}
+
+/* ---------- library heads & search: wrap, never squeeze ---------- */
+.libhead{flex-wrap:wrap;row-gap:10px}
+.libhead .grow{flex:1 1 12px}
+#search{flex:1 1 190px;max-width:420px;width:auto}
+#sort{flex:0 1 auto}
+.linkrow{flex-wrap:wrap}
+.linkrow .field{flex:1 1 220px}
+#feedUrl{flex:1 1 220px}
+input,select,textarea{font:inherit}
+
+/* ---------- per-mode grids: balanced phone -> 4K ---------- */
+body[data-sec="video"] #liblist{
+  grid-template-columns:repeat(auto-fill,minmax(min(272px,100%),1fr))}
+body[data-sec="books"] #liblist .row-item{width:clamp(132px,40vw,172px)}
+body[data-sec="music"] #liblist .row-item:first-child .thumb{
+  width:clamp(96px,26vw,150px);height:clamp(96px,26vw,150px)}
+body[data-sec="documents"] #liblist .row-item{min-height:52px}
+body[data-sec="podcasts"] #podList .row-item{min-height:64px}
+.pro-cards{grid-auto-columns:minmax(138px,172px);scroll-padding-inline:4px;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 14px,
+    #000 calc(100% - 14px),transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 14px,
+    #000 calc(100% - 14px),transparent)}
+.pro-photos{grid-template-columns:repeat(auto-fill,minmax(min(170px,100%),1fr))}
+.pro-screen{padding-inline:var(--seb-gutter);
+  padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+.pro-top{gap:10px}
+.pro-search{flex:1 1 220px;max-width:460px;min-width:0}
+.dlcard,.dlneed{border-radius:var(--seb-radius)}
+#dlInfo .dlbody{min-width:0}
+
+/* ---------- settings: calm form, wraps cleanly, chips never clip ---------- */
+.setrow{flex-wrap:wrap;row-gap:10px;column-gap:18px}
+.setlabel{flex:1 1 240px;min-width:0}
+.chips{flex-wrap:wrap;row-gap:8px}
+.setfield{flex:0 1 360px;min-width:min(240px,100%)}
+.prof-row{min-width:0}
+
+/* ---------- reader: readable measure, full height, no side cut ---------- */
+#docText{width:100%;max-width:min(920px,100%);margin-inline:auto;
+  line-height:1.75;overflow-wrap:break-word}
+#docFrame{width:100%;max-width:min(980px,100%);margin-inline:auto}
+#docs .bookbar{flex-wrap:wrap;row-gap:8px;max-width:min(980px,100%);
+  margin-inline:auto}
+
+/* ---------- player: controls wrap, menus fit, big seek target ---------- */
+#controls{padding-inline:var(--seb-gutter)}
+#controls .row{flex-wrap:wrap;row-gap:8px}
+.track{height:8px;touch-action:none}
+.track::before{content:"";position:absolute;inset:-12px 0}
+#menuHost{overflow-x:auto;max-width:100%;padding-inline:var(--seb-gutter)}
+.menu{width:min(520px,calc(100vw - 28px));min-width:min(300px,calc(100vw - 28px));
+  max-height:min(46dvh,420px)}
+.np-icon{width:clamp(72px,18vw,104px);height:clamp(72px,18vw,104px)}
+.np-title{max-width:min(760px,92vw);text-wrap:balance}
+#mini{max-width:calc(100vw - 24px);
+  bottom:calc(14px + env(safe-area-inset-bottom))}
+.sc-grid{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+
+/* ---------- right slide menu: every mode, physical right, safe ---------- */
+#proDrawer{width:min(420px,94vw);visibility:hidden;
+  padding-bottom:env(safe-area-inset-bottom);
+  border-left:1px solid color-mix(in srgb,var(--seb-accent) 42%,transparent);
+  transition:transform var(--slide) var(--pro-ease),visibility 0s linear var(--slide)}
+#proDrawer.on{visibility:visible;transition:transform var(--slide) var(--pro-ease)}
+#proTab{right:env(safe-area-inset-right);min-height:var(--seb-touch);
+  border-color:color-mix(in srgb,var(--seb-accent) 45%,transparent)}
+#proScrim{backdrop-filter:blur(3px)}
+.pro-head h2{overflow-wrap:anywhere}
+.pro-btn{min-height:64px}
+.pro-chip{min-height:38px}
+#proViewer img{max-width:min(94vw,1600px)}
+
+/* ---------- Watch Party: fits phone landscape + desktop ---------- */
+.wp-panel,#partyHost{max-height:min(78dvh,720px)}
+.wp-panel{overflow:auto;overscroll-behavior:contain}
+
+/* ---------- nav identity ---------- */
+.rail-item[aria-current="page"],#tabbar .tab[aria-current="page"]{
+  color:var(--seb-accent)}
+.rail-item{border-radius:var(--seb-radius-s)}
+#tabbar{padding-bottom:calc(6px + env(safe-area-inset-bottom))}
+
+/* ---------- phone ---------- */
+@media (max-width:760px){
+  :root{--seb-gutter:16px}
+  body{font-size:14.5px}
+  /* 16px inputs stop iOS Safari zooming the whole shell on focus */
+  input.field,select.field,.pro-search,.wp-chatinput,#pinInput{font-size:16px}
+  #search{flex:1 1 100%;max-width:none;order:5}
+  #sort{flex:1 1 auto}
+  body[data-sec="video"] #liblist{
+    grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px}
+  body[data-sec="music"] #liblist .row-item{gap:12px;padding:10px}
+  body[data-sec="music"] #liblist .row-item:first-child{padding:16px}
+  body[data-sec="music"] #liblist .row-item:first-child .t{font-size:18px}
+  .pro-cards{grid-auto-columns:128px}
+  .pro-photos{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .pro-grid{grid-template-columns:1fr 1fr}
+  #dlInfo{grid-template-columns:minmax(0,1fr)!important}
+  #dlInfo .dlthumb{width:100%;height:auto;aspect-ratio:16/9}
+  .setfield{flex:1 1 100%}
+  .hero-actions .primary,.hero-actions .ghost{flex:1 1 140px;
+    min-height:var(--seb-touch)}
+  #controls .chip{min-height:38px}
+  .gate-profiles{gap:14px}
+}
+@media (max-width:420px){
+  .pro-photos{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pro-grid{grid-template-columns:1fr}
+  body[data-sec="books"] #liblist{gap:22px 16px}
+}
+
+/* ---------- touch: real targets, no hover lift ---------- */
+@media (pointer:coarse){
+  .chip,.ghost,.primary,.icon,.rail-item,#tabbar .tab,.menu-item,
+  .pro-chip,.wp-btn,.wp-chip{min-height:var(--seb-touch)}
+  .icon{min-width:var(--seb-touch)}
+  .row-item{min-height:56px}
+  .rowq{width:var(--seb-touch);height:var(--seb-touch)}
+}
+
+/* ---------- 2K / 4K: scale type and cards, stay full-width ---------- */
+@media (min-width:1900px){
+  :root{--seb-gutter:clamp(56px,3.4vw,96px);--seb-gap:22px}
+  body{font-size:16px}
+  .hello{font-size:30px}
+  .section{font-size:13px}
+  body[data-sec="video"] #liblist{
+    grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:36px 24px}
+  body[data-sec="books"] #liblist .row-item{width:196px}
+  .pro-cards{grid-auto-columns:196px}
+  .pro-photos{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+  .mode .name{font-size:17px}.mode .meta{font-size:12.5px}
+  .row-item .t{font-size:15px}
+  #docText{max-width:1040px;font-size:17px}
+  #proDrawer{width:min(460px,94vw)}
+}
+@media (min-width:3000px){
+  :root{--seb-gutter:clamp(88px,3.6vw,140px)}
+  body{font-size:18px}
+  .hello{font-size:36px}
+  body[data-sec="video"] #liblist{
+    grid-template-columns:repeat(auto-fill,minmax(380px,1fr))}
+  body[data-sec="books"] #liblist .row-item{width:232px}
+  .pro-cards{grid-auto-columns:232px}
+  .pro-photos{grid-template-columns:repeat(auto-fill,minmax(272px,1fr))}
+  .setname{font-size:16px}.setmeta{font-size:13.5px}
+  #docText{max-width:1180px;font-size:19px}
+  #proDrawer{width:min(520px,94vw)}
+}
+
+/* ---------- motion off / reduced motion: instant, ambient film still --- */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;
+    animation-iteration-count:1!important;transition-duration:.01ms!important;
+    scroll-behavior:auto!important}
+  .seb-loading::after{animation:none!important;transform:none;opacity:.5}
+  #proDrawer{transition:visibility 0s!important}
+}
+body.no-motion *,body[data-motion="off"] *{
+  animation-duration:.01ms!important;transition-duration:.01ms!important}
+body.no-motion .seb-loading::after,body[data-motion="off"] .seb-loading::after{
+  animation:none!important;transform:none;opacity:.5}
