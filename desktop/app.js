@@ -86,7 +86,7 @@ function show (name) {
   $('title').hidden = name === 'home'
   const railFor = (name === 'library' || name === 'player')
     ? ({ audio: 'music', doc: 'documents', book: 'books', video: 'video' })[state.kind] || 'home'
-    : (name === 'docs' ? 'documents' : name)
+    : (name === 'docs' ? (state.kind === 'book' ? 'books' : 'documents') : name)
   setRail(railFor)
   // Leaving the player no longer stops the file: it keeps playing and the mini
   // player takes over until the player screen is back.
@@ -1176,6 +1176,9 @@ function saveReaderPrefs () {
 function bookPosKey (name) { return 'seb.bookpos.' + name }
 
 async function openBook (it) {
+  // The book reader lives on the documents screen, but the rail should still say
+  // Books: the section the file came from is what the reader is reading.
+  state.kind = 'book'
   $('docTitle').textContent = ''
   $('docMeta').textContent = 'EPUB · ' + bytes(it.size)
   $('docFrame').hidden = true
