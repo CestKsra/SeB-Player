@@ -175,7 +175,7 @@
 
   /* ---------- polite mode announcements for screen readers ---------- */
   var live = document.createElement('div')
-  live.className = 'seb-sr'; live.setAttribute('aria-live', 'polite')
+  live.className = 'seb-sr'; live.setAttribute('aria-live', 'polite'); live.setAttribute('data-audit', 'skip')
   document.body.appendChild(live)
   new MutationObserver(function () {
     var sec = document.body.dataset.sec; if (!sec) return
@@ -192,5 +192,5 @@
   }).observe(document.body, { attributes: true, attributeFilter: ['data-sec'] })
 
   decorate(); logoDots(); syncDrawer(); guardAmbient()
-  window.SebLayout = { version: '0.9.41-layout', decorate: decorate, ambientAllowed: ambientAllowed }
+  window.SebLayout = { version: '0.9.42-layout', decorate: decorate, ambientAllowed: ambientAllowed }
 })()

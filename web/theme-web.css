@@ -665,20 +665,25 @@ body.web #bar .icon{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
    in every language, including Arabic RTL. */
 body.web .gate-logo{inset-inline-start:auto;left:var(--gutter);right:auto}
 
-/* Player screen: #bar (back + file title + gear) normally shares the nav
-   row with #rail, so on the player the title/back sat on top of the logo
-   and nav items. Drop the whole bar into the row below the nav, floating
-   over the top of the picture instead; the nav row stays clean. Other
-   screens keep the shared-row bar. Browsers without :has() keep the old
-   overlap rather than breaking. */
+/* #bar (back + title + gear) used to share the nav row with #rail, so the
+   back button and title sat on top of the logo and nav items. 0.9.38
+   dropped it below the nav only on the player screen; every other screen
+   (Settings, Video, Music, Books, Documents, Downloads, Podcasts) kept
+   the overlap. 0.9.42: unconditional — rail owns row 1, bar floats at the
+   top of row 2 on every screen, no :has() needed. Home is unaffected
+   (back hidden, title empty) and non-home screens get the extra top
+   padding below so their heading clears the floating bar. */
 @media (min-width:1024px){
-  body.web:has(#player:not([hidden])) #bar{
-    grid-row:2;align-self:start;
-  }
-  body.web:has(#player:not([hidden])) #bar #title{
+  body.web #rail{grid-row:1}
+  body.web #bar{grid-row:2;align-self:start}
+  body.web #bar #title{
     max-width:min(52vw,720px);padding:9px 16px;border-radius:999px;
     background:var(--nav-bg);border:1px solid var(--hair);
     backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  }
+  body.web #bar #title:empty{display:none}
+  body.web:not([data-sec="home"]):not([data-sec="player"]) .screen{
+    padding-top:calc(var(--nav-h) * 2 + 22px);
   }
 }
 

@@ -1,5 +1,5 @@
 'use strict';
-/* SeB Pro 0.9.41: right slide menu in every mode, Discovery, Photos, My List,
+/* SeB Pro 0.9.42: right slide menu in every mode, Discovery, Photos, My List,
    smart playlists, kids, voice search, stats, and PotPlayer-beating player tools.
    Additive layer: never touches the player core; web uses <video>/WebAudio,
    desktop drives mpv properties through the existing window.seb bridge. */
@@ -570,5 +570,5 @@
   // app.js boots async; add rail entries once it exists, retry briefly.
   let tries = 0
   const iv = setInterval(() => { addRail(); if (document.querySelector('[data-rail=discovery]') || ++tries > 20) clearInterval(iv) }, 400)
-  window.SebPro = { openDiscovery, openPhotos, setDrawer, setKids, kidsOn, checkUpdate, version: '0.9.41' }
+  window.SebPro = { openDiscovery, openPhotos, setDrawer, setKids, kidsOn, checkUpdate, version: '0.9.42' }
 })()

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   SeB transitions 0.9.41 — shared by web + desktop (themes stay distinct).
+   SeB transitions 0.9.42 — shared by web + desktop (themes stay distinct).
    Transform / opacity / clip-path only; nothing animates layout or
    backdrop-filter. body.no-motion (profile motion off) and
    prefers-reduced-motion already kill every CSS animation app-wide in
@@ -189,7 +189,7 @@ html[dir="rtl"]{--seb-nudge:-1}
 .stats .stat:nth-child(4){animation-delay:90ms}
 .hero-kicker,.hero-title,.hero-sub,.hero-actions{animation:sebChildIn 360ms var(--seb-ease) both}
 .hero-title{animation-delay:40ms}.hero-sub{animation-delay:80ms}.hero-actions{animation-delay:120ms}
-.hello{animation:sebChildIn 320ms var(--seb-ease) both}
+.hello{animation:sebChildIn 280ms var(--seb-ease) both}
 
 /* ---------- library rows: capped stagger is set inline by SebTrans ---------- */
 .list .row-item{animation-duration:260ms}
@@ -207,7 +207,7 @@ html[dir="rtl"]{--seb-nudge:-1}
 .mini-bar i{width:100%!important;transform:scaleX(0);transform-origin:left center;
   transition:transform 260ms linear}
 .rowbar i{width:100%;transform:scaleX(0);transform-origin:left center;
-  transition:transform 320ms var(--seb-ease)}
+  transition:transform 280ms var(--seb-ease)}
 .slider::-webkit-slider-thumb{transition:transform 180ms var(--seb-spring)}
 .slider:hover::-webkit-slider-thumb,.slider:active::-webkit-slider-thumb{transform:scale(1.15)}
 .slider::-moz-range-thumb{transition:transform 180ms var(--seb-spring)}

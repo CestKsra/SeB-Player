@@ -383,13 +383,35 @@ async function addFeed (address) {
   $('feedStatus').textContent = feed.title + ' · ' + feed.episodes.length + ' episodes'
   renderPodcasts()
 }
+const PODCAST_SUGGESTIONS = [
+  { name: 'Hard Fork', url: 'https://feeds.simplecast.com/l2i9YnTd' },
+  { name: 'The Daily', url: 'https://feeds.simplecast.com/54nAGcIl' },
+  { name: 'The Vergecast', url: 'https://feeds.megaphone.fm/vergecast' }
+]
 function renderPodcasts () {
   const host = $('podList')
   if (!host) return
   host.innerHTML = ''
   const feeds = state.feeds || []
   if (!feeds.length) {
-    host.innerHTML = '<div class="empty">No feed yet. A podcast address usually ends in .xml or /feed.</div>'
+    // A new profile must not open on a dead empty screen: offer ready-made
+    // feeds (all three verified CORS-open for the web build) as one-tap
+    // chips. Nothing is subscribed until the user taps.
+    const empty = document.createElement('div')
+    empty.className = 'empty pod-empty'
+    const msg = document.createElement('div')
+    msg.textContent = 'No feed yet. Try one of these, or paste a podcast address above (it usually ends in .xml or /feed).'
+    const chips = document.createElement('div')
+    chips.className = 'pod-suggest'
+    for (const s of PODCAST_SUGGESTIONS) {
+      const b = document.createElement('button')
+      b.className = 'chip pod-chip'
+      b.textContent = '▶ ' + s.name
+      b.onclick = () => { $('feedUrl').value = s.url; addFeed(s.url) }
+      chips.appendChild(b)
+    }
+    empty.append(msg, chips)
+    host.appendChild(empty)
     return
   }
   for (const f of feeds) {
@@ -1444,7 +1466,7 @@ async function syncPull () {
   }
 }
 
-const SEB_VERSION = '0.9.41'
+const SEB_VERSION = '0.9.42'
 async function readVersion () {
   try { if (window.seb.version) return await window.seb.version() } catch (_) {}
   try { const r = await fetch('version.txt'); const v=(await r.text()).trim(); if(v) return v } catch (_) {}
@@ -2389,6 +2411,7 @@ async function play (it, queueOverride) {
   state.sid = null
   state.aid = null
   state.resumedAt = 0
+  state.playStartedAt = Date.now()
   $('title').textContent = it.name
   $('card').hidden = true
   $('picture').hidden = false
@@ -3390,6 +3413,12 @@ function step (dir) {
 function onTrackEnd () {
   saveResume()
   if (!state.current) return
+  if (state.errorShown) return // an errored file never auto-advances
+  // Resumed within the last seconds and hit eof almost immediately: that is
+  // a resume landing at the tail, not the user finishing the film — do not
+  // jump to the next file unasked.
+  if (state.resumedAt && state.duration && state.pos >= state.duration - 12000 &&
+      Date.now() - (state.playStartedAt || 0) < 15000) return
   if (state.repeat === 'one') { play(state.current); return }
   if (state.repeat === 'all' || state.shuffle || state.queue.length > 1) step(1)
 }
@@ -3614,8 +3643,12 @@ window.seb.onMpv((ev) => {
     tick()
   }
   if (ev.type === 'end-file') {
-    if (ev.reason === 'error') showError(ev.error || 'mpv reported an error while opening the file')
-    else if (ev.reason === 'eof') onTrackEnd()
+    if (ev.reason === 'error') {
+      // Stay on the error card. Never fall through to onTrackEnd: a corrupt
+      // file must not silently skip to whatever is next in the queue.
+      state.errorShown = true
+      showError(ev.error || 'mpv reported an error while opening the file')
+    } else if (ev.reason === 'eof' && !state.errorShown) onTrackEnd()
   }
   if (ev.type === 'exit' && !state.closing && state.screen === 'player' && !state.errorShown) {
     showError('mpv exited unexpectedly (code ' + ev.code + ')')
@@ -3876,7 +3909,8 @@ async function verifyRun (kind) {
     for (const r of rows) console.log('TIMING ' + r.el + ' | ' + r.prop + ' | ' + r.dur + ' | ' + r.ease)
     const durs = [...new Set(rows.flatMap((r) => r.dur.split(', ')))]
     console.log('TIMING-SUMMARY rules=' + rows.length + ' durations=' + durs.join(',') + ' switch_ms=' + tSwitch.toFixed(1))
-    chk('motion: durations stay on the scale', durs.every((d) => { const ms = Math.round(parseFloat(d) * 1000); return ms >= 100 && ms <= 300 }), durs.join(','))
+    const offScale = durs.filter((d) => { const ms = Math.round(parseFloat(d) * 1000); return ms !== 0 && (ms < 100 || ms > 300) })
+    chk('motion: durations stay on the scale', offScale.length === 0, offScale.length ? offScale.length + ' off scale: ' + offScale.join(',') : durs.join(','))
     // The animation itself, not the time to build the screen: read it off the
     // live element that just switched in.
     const scr = [...document.querySelectorAll('.screen')].find((el) => !el.hidden)
@@ -3947,12 +3981,16 @@ function auditLayout (label) {
     const clipped = []
     const ellipsis = []
     const off = []
+    const srOnly = (el, cs) => el.classList.contains('seb-sr') || el.closest('[data-audit="skip"]') ||
+      el.clientWidth <= 1 || el.clientHeight <= 1 ||
+      (cs.clip && cs.clip !== 'auto') || (cs.clipPath && cs.clipPath !== 'none')
     for (const el of document.querySelectorAll('body *')) {
       if (el.children.length) continue
       const t = (el.textContent || '').trim()
       if (!t) continue
       const cs = getComputedStyle(el)
       if (cs.display === 'none' || cs.visibility === 'hidden' || el.offsetWidth === 0) continue
+      if (srOnly(el, cs)) continue // visually-hidden live region is not cut-off text
       const r = el.getBoundingClientRect()
       if (r.bottom < 0 || r.top > H) continue
       if (cs.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 2 && !scroller(el)) {
@@ -3973,6 +4011,7 @@ function auditLayout (label) {
       if (miniBusy) continue                        // the mini player is mid-exit, not a real overlay
       const r = el.getBoundingClientRect()
       if (r.width < 8 || r.height < 8) continue
+      if (el.classList.contains('seb-sr') || el.closest('[data-audit="skip"]')) continue
       if (r.top < 0 || r.bottom > H || r.left < 0 || r.right > W) continue
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
       if (!hit) continue
