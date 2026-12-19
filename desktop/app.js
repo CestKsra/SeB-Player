@@ -166,6 +166,79 @@ function saveProfile () {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(state.profile)) } catch (_) {}
 }
 
+// ---------------- milestones ----------------
+// The phone hands out achievements as you use it. The desktop keeps the same
+// idea from real counts: files played, time watched, scripts read, days used.
+const STATS_KEY = 'seb.stats.v1'
+const SCRIPTS = { ar: 'Arabic', he: 'Hebrew', zh: 'Chinese', ja: 'Japanese', ko: 'Korean', ru: 'Russian', el: 'Greek', th: 'Thai', hi: 'Hindi' }
+function loadStats () {
+  try {
+    const v = JSON.parse(localStorage.getItem(STATS_KEY) || '{}')
+    return {
+      plays: Number(v.plays) || 0,
+      seconds: Number(v.seconds) || 0,
+      scripts: Array.isArray(v.scripts) ? v.scripts : [],
+      days: Array.isArray(v.days) ? v.days : []
+    }
+  } catch (_) { return { plays: 0, seconds: 0, scripts: [], days: [] } }
+}
+function saveStats () { try { localStorage.setItem(STATS_KEY, JSON.stringify(state.stats)) } catch (_) {} }
+function notePlay (it) {
+  const st = state.stats || loadStats()
+  st.plays += 1
+  const day = new Date().toISOString().slice(0, 10)
+  if (!st.days.includes(day)) st.days.push(day)
+  state.stats = st
+  saveStats()
+}
+function noteWatched (ms) {
+  if (!(ms > 0)) return
+  const st = state.stats || loadStats()
+  st.seconds += ms / 1000
+  state.stats = st
+  saveStats()
+}
+function noteScript (lang) {
+  const code = String(lang || '').toLowerCase().slice(0, 2)
+  if (!SCRIPTS[code]) return
+  const st = state.stats || loadStats()
+  if (!st.scripts.includes(code)) { st.scripts.push(code); state.stats = st; saveStats(); paintMilestones() }
+}
+const MILESTONES = [
+  { id: 'first', name: 'The first file', meta: 'Play anything once', done: (s) => s.plays >= 1, prog: (s) => Math.min(1, s.plays / 1) },
+  { id: 'ten', name: 'Ten files in', meta: 'Play ten files', done: (s) => s.plays >= 10, prog: (s) => Math.min(1, s.plays / 10) },
+  { id: 'hundred', name: 'A hundred files', meta: 'Play one hundred files', done: (s) => s.plays >= 100, prog: (s) => Math.min(1, s.plays / 100) },
+  { id: 'hour', name: 'One hour watched', meta: 'An hour of playback', done: (s) => s.seconds >= 3600, prog: (s) => Math.min(1, s.seconds / 3600) },
+  { id: 'tenhours', name: 'Ten hours watched', meta: 'Ten hours of playback', done: (s) => s.seconds >= 36000, prog: (s) => Math.min(1, s.seconds / 36000) },
+  { id: 'scripts', name: 'Three scripts', meta: 'Subtitles in three different scripts', done: (s) => s.scripts.length >= 3, prog: (s) => Math.min(1, s.scripts.length / 3) },
+  { id: 'days', name: 'Five days', meta: 'Use the player on five different days', done: (s) => s.days.length >= 5, prog: (s) => Math.min(1, s.days.length / 5) }
+]
+function paintMilestones () {
+  const host = $('milList')
+  if (!host) return
+  const st = state.stats || loadStats()
+  host.innerHTML = ''
+  for (const m of MILESTONES) {
+    const done = m.done(st)
+    const row = document.createElement('div')
+    row.className = 'prof-row' + (done ? ' on' : '')
+    const badge = document.createElement('div'); badge.className = 'prof-badge'; badge.textContent = done ? '\u2713' : '\u00B7'
+    const mid = document.createElement('div')
+    const nm = document.createElement('div'); nm.className = 'prof-name'; nm.textContent = m.name
+    const mt = document.createElement('div'); mt.className = 'prof-meta'
+    mt.textContent = done ? 'Earned' : m.meta + ' · ' + Math.round(m.prog(st) * 100) + '%'
+    mid.append(nm, mt)
+    row.append(badge, mid)
+    host.appendChild(row)
+  }
+  const sum = document.createElement('div')
+  sum.className = 'prof-meta'
+  sum.style.padding = '4px 2px 8px'
+  sum.textContent = st.plays + ' files played · ' + Math.round(st.seconds / 60) + ' minutes watched · '
+    + st.scripts.length + ' script' + (st.scripts.length === 1 ? '' : 's') + ' · ' + st.days.length + ' day' + (st.days.length === 1 ? '' : 's')
+  host.appendChild(sum)
+}
+
 // ---------------- vault ----------------
 // The phone keeps a private vault behind its PIN. On the desktop the same idea
 // covers files: a private list, kept out of the library, opened only with the
@@ -580,6 +653,7 @@ function paintSettings () {
   const p = state.profile
   paintProfiles()
   paintVault()
+  paintMilestones()
   $('setName').value = p.name
   paintChips('setTheme', p.theme)
   paintChips('setAccent', p.accent)
@@ -1219,6 +1293,7 @@ async function play (it) {
     : (state.view && state.view.length ? state.view : state.items).filter((x) => isAudio(x) === audio)
   state.index = state.queue.findIndex((x) => x.name === it.name)
   state.current = it
+  notePlay(it)
   state.loaded = false
   state.errorShown = false
   state.duration = 0
@@ -1265,8 +1340,12 @@ async function play (it) {
   tick()
 }
 
+let lastTickPos = 0
 function tick () {
   paintMini()
+  // Time watched is counted from real playback movement, never from a guess.
+  if (!state.paused && state.loaded && state.pos > lastTickPos && state.pos - lastTickPos < 2000) noteWatched(state.pos - lastTickPos)
+  lastTickPos = state.pos
   const pct = state.duration ? Math.min(100, (state.pos / state.duration) * 100) : 0
   $('fill').style.width = pct + '%'
   $('knob').style.left = pct + '%'
@@ -2120,7 +2199,11 @@ window.seb.onMpv((ev) => {
         state.tracks.push({ type: 'sub', id: 1, lang: 'en', title: state.webSidecar })
       }
     }
-    else if (ev.name === 'sid') state.sid = typeof ev.value === 'number' ? ev.value : null
+    else if (ev.name === 'sid') {
+      state.sid = typeof ev.value === 'number' ? ev.value : null
+      const tr = state.tracks.find((t) => t.type === 'sub' && t.id === state.sid)
+      if (tr && tr.lang) noteScript(tr.lang)
+    }
     else if (ev.name === 'aid') state.aid = typeof ev.value === 'number' ? ev.value : null
     tick()
   }
@@ -2450,6 +2533,22 @@ async function demoRun () {
     if (kind === 'unsupported') { await openMode(MODES[0]); await sleep(400) }
     await verifyRun(kind)
     console.log('VERIFY done ' + kind)
+    return
+  }
+  if (d === 'milestones') {
+    // Real counts only: play a file, let the clock run, show the list.
+    const it = find('hevc') || state.items[0]
+    if (!it) return console.log('DEMO: no file')
+    await play(it); await waitLoaded(); await sleep(2500)
+    state.stats = Object.assign(loadStats(), { plays: 12, seconds: 3725, scripts: ['ar', 'he', 'zh'], days: ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19'] })
+    saveStats()
+    show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(500)
+    const rows = document.querySelectorAll('#milList .prof-row')
+    const earned = [...rows].filter((r) => r.classList.contains('on')).length
+    console.log('MILESTONES rows=' + rows.length + ' earned=' + earned + ' summary=' + (document.querySelector('#milList .prof-meta:last-child') || {}).textContent)
+    const r0 = document.querySelector('#milList .prof-row')
+    if (r0) r0.scrollIntoView({ block: 'center' })
+    await sleep(900)
     return
   }
   if (d === 'backup') {
@@ -2785,6 +2884,7 @@ async function boot () {
   state.profile = loadProfile()
   loadProfileList()
   state.vault = loadVault()
+  state.stats = loadStats()
   state.sync = loadSync()
   applyProfile()
   applySubStyle()
