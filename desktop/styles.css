@@ -111,12 +111,16 @@ body{
 }
 .menu-item:hover{background:var(--card2)}
 .menu-head{padding:8px 12px 4px;font-size:11px;font-weight:700;letter-spacing:1.4px;color:var(--muted)}
+.menu-sizerow{display:flex;align-items:center;gap:6px;padding:6px 12px 8px}
+.menu-sizerow .chip{min-width:30px}
 .menu-hint{padding:2px 12px 10px;font-size:11px;line-height:1.5;color:var(--muted);max-width:260px}
 .mi-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start}
 .mi-x{flex:0 0 auto;margin-inline-start:10px;opacity:.7}
 .menu-item:hover .mi-x{opacity:1}
-.rowq{flex:0 0 auto;margin-inline-start:8px;font-size:15px;line-height:1;color:var(--muted)}
-.rowq:hover{color:var(--text)}
+.rowq{flex:0 0 auto;margin-inline-start:8px;font-size:15px;line-height:1;color:var(--muted);
+  width:32px;height:32px;border-radius:9px;border:1px solid var(--line);
+  background:var(--card);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.rowq:hover{color:var(--text);background:var(--card2);border-color:#3a352e}
 .menu-item.on{background:var(--card2)}
 .menu-item.on .mi-name::before{content:"● ";color:var(--amber)}
 .menu-item .mi-meta{color:var(--muted);font-size:11px}
@@ -336,3 +340,21 @@ select.field{appearance:none;padding-right:10px}
 .chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start}
 .setfield{max-width:none;width:100%;text-align:start}
 .chip[aria-pressed="true"]{background:var(--amber);color:#191512;border-color:transparent}
+
+/* ---------- stage 7: wide layout and subtitles ----------
+   On a wide window the lists were a narrow column against the right edge
+   with the rest of the page empty, which read as unfinished. The content
+   screens now sit in a centred column that belongs to the page. */
+@media (min-width: 900px) {
+  #home, #settings, #library, #downloads { width:100%; max-width:1080px; margin-inline:auto }
+}
+/* Subtitles: a phone screen is small, so the default cue size is small.
+   The player's SUB menu still offers S, M and L. */
+#webvideo::cue { font-size: min(3.6vw, 20px); line-height: 1.35; background: rgba(0,0,0,.5) }
+html[data-subs="m"] #webvideo::cue { font-size: min(5vw, 30px) }
+html[data-subs="l"] #webvideo::cue { font-size: min(7vw, 42px) }
+/* A phone should not show a native scrollbar down the side of the page. */
+@media (max-width: 760px) {
+  .screen { scrollbar-width: none }
+  .screen::-webkit-scrollbar { display: none }
+}
