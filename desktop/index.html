@@ -75,6 +75,31 @@
         <button class="chip" data-v="1.5">1.5×</button>
       </div>
     </div>
+    <div class="section">SYNC</div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Sync endpoint</div>
+        <div class="setmeta">The Worker URL. Empty means this device keeps its profile alone.</div>
+      </div>
+      <input id="syncUrl" class="field setfield" type="url" placeholder="https://seb-sync.example.workers.dev">
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Device key</div>
+        <div class="setmeta" id="syncKeyNote">Kept on this device only. The same key on another device shares this profile.</div>
+      </div>
+      <input id="syncKey" class="field setfield" type="password" placeholder="At least 16 characters">
+    </div>
+    <div class="setrow">
+      <div class="setlabel">
+        <div class="setname">Profile sync</div>
+        <div class="setmeta" id="syncStatus">Not set up yet.</div>
+      </div>
+      <div class="chips">
+        <button id="syncPush" class="ghost">Send</button>
+        <button id="syncPull" class="ghost">Receive</button>
+      </div>
+    </div>
     <div class="section">ABOUT AND DIAGNOSTICS</div>
     <div class="setrow">
       <div class="setlabel">
