@@ -2,7 +2,7 @@
 // Offline shell for the web build. Bump VERSION whenever a shell file
 // changes: the old cache is dropped on activate, so a stale shell can never
 // outlive its own version.
-const VERSION = 'seb-shell-v0.9.44'
+const VERSION = 'seb-shell-v0.9.45'
 const SHELL = [
   './',
   'index.html',

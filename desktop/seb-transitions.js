@@ -1,157 +1,181 @@
 'use strict'
-/* SeB transitions 0.9.44 — one small helper for every animated change:
-   the colour wave (right -> left, new colour, swap at the midpoint),
-   the language flip (whole shell turns over, text/RTL swap edge-on),
-   the mode card flip (outgoing screen flips away as a frozen ghost so
-   the real DOM, playback and the native video rect never move), plus
-   press ripples, value pulses and capped list staggers.
-   Transform/opacity only. Motion off (profile) or prefers-reduced-motion
-   means every swap below runs instantly with no animation at all. */
+/* SeB motion 0.9.45 — "dynamic glide", shared by web + desktop.
+   The heavy 0.9.42 effects are gone: no full-screen 3D flip (the shell
+   never goes edge-on), no colour-wave overlay sweeping the screen, no
+   frozen ghost clone of the leaving screen. What replaced them:
+   - mode/screen change: ONE directional shared-axis glide in
+     seb-transitions.css (.seb-glide-in, 300ms, RTL-aware sign from
+     show()); the leaving screen hides instantly, so rapid switching
+     always lands on the latest screen with no ghost left behind.
+   - language / profile change: quick crossfade + 12px directional
+     slide of the visible screen, text/RTL swap at the midpoint.
+   - accent colour: variables swap instantly and only accent-coloured
+     elements transition their colour (240ms, CSS); a small ring
+     expands from the tapped swatch. No overlay crosses the screen.
+   - theme: the old background colour is held as ONE solid, static
+     layer that only fades its opacity (240ms) while the new theme
+     swaps underneath — a single composited layer, no repaint of the
+     UI per frame, unlike transitioning colours on every element.
+   Everything animates transform/opacity only (plus colour on small
+   accent elements). will-change is set only while an animation runs
+   and removed right after. Motion off (profile) or
+   prefers-reduced-motion: every swap runs instantly. */
 ;(function () {
-  const reduced = () => {
+  var GLIDE = 'cubic-bezier(.22,1,.36,1)'
+  function reduced () {
     try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch (_) { return false }
   }
   function motionOn () {
     if (reduced()) return false
     if (document.body && document.body.classList.contains('no-motion')) return false
-    const st = window.SebApp && window.SebApp.state
+    var st = window.SebApp && window.SebApp.state
     if (st && st.profile && st.profile.motion === false) return false
     if (!st) {
       try {
-        const p = JSON.parse(localStorage.getItem('seb.profile.v1') || '{}')
+        var p = JSON.parse(localStorage.getItem('seb.profile.v1') || '{}')
         if (p && p.motion === false) return false
       } catch (_) {}
     }
     return true
   }
-  const raf = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  function sleep (ms) { return new Promise(function (r) { setTimeout(r, ms) }) }
+  function rtl () { return document.documentElement.dir === 'rtl' }
 
-  /* ---------- colour wave: a feed of the new colour sweeping right -> left.
-     The variables swap while the band is mid-screen, so the UI visibly
-     changes colour as the wave passes over it. ---------- */
-  let waveState = null
-  async function wave (color, swap) {
-    if (!motionOn() || !color) { if (swap) swap(); return }
-    if (waveState) { // latest wins: finish the old swap, drop its band
-      const old = waveState; waveState = null
-      if (!old.swapped && old.swap) old.swap()
-      if (old.el) old.el.remove()
-    }
-    const el = document.createElement('div')
-    el.className = 'seb-wave'
-    el.setAttribute('aria-hidden', 'true')
-    el.style.setProperty('--seb-wave-color', color)
-    document.body.appendChild(el)
-    const cur = { el, swap, swapped: false }
-    waveState = cur
-    document.body.dataset.sebWave = 'on'
-    const anim = el.animate([
-      { transform: 'translateX(105vw)' },
-      { transform: 'translateX(-75vw)' }
-    ], { duration: 460, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'forwards' })
-    await sleep(210) // band is mid-screen: change the colour underneath it
-    if (waveState !== cur) return
-    cur.swapped = true
-    if (swap) swap()
-    try { await anim.finished } catch (_) {}
-    if (waveState === cur) waveState = null
-    el.remove()
-    if (!waveState) delete document.body.dataset.sebWave
+  /* Screen-transition clock: staggered children may only run when no
+     screen glide is in flight (balanced-motion rule, no stacking). */
+  var screenBusyUntil = 0
+  function markScreen (ms) { screenBusyUntil = Date.now() + (ms || 300) }
+  function screenBusy () { return Date.now() < screenBusyUntil }
+
+  /* ---------- language / profile: crossfade + 12px slide ----------
+     Only the visible screen moves (never the player picture: if the
+     player is up, fade only). Latest call wins: an interrupted swap
+     is applied immediately before the new one starts, so text can
+     never end up half-swapped. Total 280ms. */
+  var glideState = null
+  function glideTarget () {
+    var intro = document.getElementById('intro')
+    if (intro && !intro.hidden) return intro.querySelector('.intro-body') || intro
+    return document.querySelector('#app .screen:not([hidden])')
   }
-
-  /* ---------- language flip: the whole shell turns over like a card.
-     First half edge-on, swap text/language/RTL there, second half back.
-     The shell is never past 90deg, so text is never shown mirrored and
-     the SeB logo (dir=ltr) stays correct in Arabic. ---------- */
-  let flipState = null
-  async function flip (swap) {
-    const app = document.getElementById('app')
-    if (!motionOn() || !app) { if (swap) swap(); return }
-    if (flipState) {
-      const old = flipState; flipState = null
-      old.anims.forEach((a) => { try { a.cancel() } catch (_) {} })
+  async function glideSwap (swap) {
+    var el = glideTarget()
+    if (!motionOn() || !el || !el.animate) { if (swap) swap(); return }
+    if (glideState) {
+      var old = glideState; glideState = null
+      old.anims.forEach(function (a) { try { a.cancel() } catch (_) {} })
       if (!old.swapped && old.swap) old.swap()
-      app.style.transform = ''; app.style.opacity = ''
+      if (old.el) { old.el.style.transform = ''; old.el.style.opacity = ''; old.el.style.willChange = '' }
+      el = glideTarget() || el
     }
-    const cur = { swap, swapped: false, anims: [] }
-    flipState = cur
-    document.body.dataset.sebFlip = 'on'
-    app.style.transformOrigin = '50% 50%'
-    app.style.willChange = 'transform, opacity'
-    const out = app.animate([
-      { transform: 'perspective(1500px) rotateY(0deg) scale(1)', opacity: 1 },
-      { transform: 'perspective(1500px) rotateY(88deg) scale(.99)', opacity: .55 }
-    ], { duration: 190, easing: 'cubic-bezier(.55,.06,.68,.19)', fill: 'forwards' })
+    var cur = { swap: swap, swapped: false, anims: [], el: el }
+    glideState = cur
+    markScreen(280)
+    var sign = rtl() ? -1 : 1
+    var isPlayer = el.id === 'player'
+    el.style.willChange = 'transform, opacity'
+    var out = el.animate([
+      { transform: 'translateX(0) scale(1)', opacity: 1 },
+      { transform: isPlayer ? 'none' : 'translateX(' + (-12 * sign) + 'px) scale(.992)', opacity: 0.25 }
+    ], { duration: 120, easing: 'cubic-bezier(.4,0,.7,.2)', fill: 'forwards' })
     cur.anims.push(out)
-    try { await Promise.race([out.finished, sleep(260)]) } catch (_) {}
-    if (flipState !== cur) return
+    try { await Promise.race([out.finished, sleep(180)]) } catch (_) {}
+    if (glideState !== cur) return
     cur.swapped = true
     if (swap) swap()
-    await Promise.race([raf(), sleep(90)]) // let the new direction lay out while still edge-on
-    if (flipState !== cur) return
-    const back = app.animate([
-      { transform: 'perspective(1500px) rotateY(-88deg) scale(.99)', opacity: .55 },
-      { transform: 'perspective(1500px) rotateY(0deg) scale(1)', opacity: 1 }
-    ], { duration: 220, easing: 'cubic-bezier(.22,.9,.26,1)', fill: 'forwards' })
+    /* The swap may have replaced the visible screen (profile enter);
+       glide in whatever is visible now, from the opposite side. */
+    var el2 = glideTarget() || el
+    cur.el = el2
+    el2.style.willChange = 'transform, opacity'
+    var sign2 = rtl() ? -1 : 1
+    var back = el2.animate([
+      { transform: el2.id === 'player' ? 'none' : 'translateX(' + (12 * sign2) + 'px) scale(.992)', opacity: 0.25 },
+      { transform: 'translateX(0) scale(1)', opacity: 1 }
+    ], { duration: 160, easing: GLIDE, fill: 'forwards' })
     cur.anims.push(back)
-    try { await Promise.race([back.finished, sleep(300)]) } catch (_) {}
-    if (flipState !== cur) return
-    flipState = null
-    cur.anims.forEach((a) => { try { a.cancel() } catch (_) {} })
-    app.style.transform = ''; app.style.opacity = ''; app.style.willChange = ''
-    delete document.body.dataset.sebFlip
+    try { await Promise.race([back.finished, sleep(220)]) } catch (_) {}
+    if (glideState !== cur) return
+    glideState = null
+    cur.anims.forEach(function (a) { try { a.cancel() } catch (_) {} })
+    ;[el, el2].forEach(function (n) {
+      if (n) { n.style.transform = ''; n.style.opacity = ''; n.style.willChange = '' }
+    })
   }
 
-  /* ---------- mode card flip, outgoing half.
-     A frozen clone of the leaving screen flips away over the new one.
-     The real screen is hidden instantly by show(), so rapid switching,
-     playback, the mini player and Watch Party are never disturbed.
-     Videos/iframes/ids are stripped from the clone; huge screens skip
-     the ghost and rely on the incoming flip alone. ---------- */
-  let ghost = null
-  function ghostFlipOut (el, sign) {
-    if (ghost) { ghost.remove(); ghost = null }
-    if (!motionOn() || !el || el.hidden) return
-    const r = el.getBoundingClientRect()
-    if (r.width < 40 || r.height < 40) return
-    if (el.querySelectorAll('*').length > 900) return
-    let clone
-    try { clone = el.cloneNode(true) } catch (_) { return }
-    clone.removeAttribute('id')
-    clone.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'))
-    clone.querySelectorAll('video').forEach((n) => {
-      const poster = n.getAttribute('poster')
-      if (poster) {
-        const img = document.createElement('img')
-        img.src = poster; img.alt = ''
-        img.className = n.className
-        img.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.72'
-        n.replaceWith(img)
-      } else n.remove()
-    })
-    clone.querySelectorAll('audio,iframe,script').forEach((n) => n.remove())
-    clone.querySelectorAll('input,select,textarea,button,a').forEach((n) => {
-      n.setAttribute('tabindex', '-1'); n.setAttribute('aria-hidden', 'true')
-    })
-    clone.classList.add('seb-ghost')
-    clone.setAttribute('aria-hidden', 'true')
-    clone.hidden = false
-    Object.assign(clone.style, {
-      position: 'fixed', left: r.left + 'px', top: r.top + 'px',
-      width: r.width + 'px', height: r.height + 'px',
-      margin: '0', zIndex: '65', pointerEvents: 'none', overflow: 'hidden'
-    })
-    document.body.appendChild(clone)
-    ghost = clone
-    const s = sign < 0 ? -1 : 1
-    const anim = clone.animate([
-      { transform: 'perspective(1500px) rotateY(0deg) translateX(0) scale(1)', opacity: 1 },
-      { transform: `perspective(1500px) rotateY(${-24 * s}deg) translateX(${-16 * s}px) scale(.98)`, opacity: 0 }
-    ], { duration: 220, easing: 'cubic-bezier(.5,.05,.3,1)', fill: 'forwards' })
-    const done = () => { if (ghost === clone) ghost = null; clone.remove() }
+  /* ---------- accent colour: instant swap + ring from the swatch ----
+     The colour itself transitions in CSS on accent-coloured elements
+     only. The ring is one small bordered circle, transform/opacity. */
+  var ringEl = null
+  function ring (sourceEl, color) {
+    if (!motionOn() || !sourceEl || !sourceEl.getBoundingClientRect) return
+    if (ringEl) { ringEl.remove(); ringEl = null }
+    var r = sourceEl.getBoundingClientRect()
+    if (!r.width || !r.height) return
+    var d = Math.max(r.width, r.height)
+    var el = document.createElement('span')
+    el.className = 'seb-ring'
+    el.setAttribute('aria-hidden', 'true')
+    el.style.width = el.style.height = d + 'px'
+    el.style.left = (r.left + r.width / 2 - d / 2) + 'px'
+    el.style.top = (r.top + r.height / 2 - d / 2) + 'px'
+    if (color) el.style.borderColor = color
+    document.body.appendChild(el)
+    ringEl = el
+    var anim = el.animate([
+      { transform: 'scale(.55)', opacity: 0.9 },
+      { transform: 'scale(1.9)', opacity: 0 }
+    ], { duration: 320, easing: GLIDE, fill: 'forwards' })
+    var done = function () { if (ringEl === el) ringEl = null; el.remove() }
     anim.finished.then(done).catch(done)
-    setTimeout(done, 300) // belt and braces: a ghost must never linger
+    setTimeout(done, 400)
+  }
+  function accentChange (color, swap, sourceEl) {
+    if (swap) swap()
+    ring(sourceEl, color)
+  }
+
+  /* ---------- theme: solid-colour veil, opacity only ---------------
+     Hold the OLD background as one static layer, swap the theme
+     underneath in a single repaint, fade the layer out. Cheaper than
+     transitioning background/colour on hundreds of elements (a full
+     repaint every frame) and calmer than a colour wave. The reader
+     passes its own paper colour + rect so only the page crossfades. */
+  var veilEl = null
+  function themeChange (swap, opts) {
+    opts = opts || {}
+    if (!motionOn()) { if (swap) swap(); return }
+    if (veilEl) { veilEl.remove(); veilEl = null }
+    var color = opts.color
+    if (!color) {
+      try { color = getComputedStyle(document.body).backgroundColor } catch (_) {}
+    }
+    if (!color || color === 'rgba(0, 0, 0, 0)' || color === 'transparent') {
+      if (swap) swap(); return
+    }
+    var el = document.createElement('div')
+    el.className = 'seb-veil'
+    el.setAttribute('aria-hidden', 'true')
+    el.style.background = color
+    if (opts.rectEl && opts.rectEl.getBoundingClientRect) {
+      var r = opts.rectEl.getBoundingClientRect()
+      if (r.width > 40 && r.height > 40) {
+        el.style.left = r.left + 'px'; el.style.top = r.top + 'px'
+        el.style.right = 'auto'; el.style.bottom = 'auto'
+        el.style.width = r.width + 'px'; el.style.height = r.height + 'px'
+        el.style.borderRadius = '14px'
+      }
+    }
+    document.body.appendChild(el)
+    veilEl = el
+    if (swap) swap()
+    ring(opts.sourceEl, opts.ringColor)
+    var anim = el.animate([
+      { opacity: 1 }, { opacity: 0 }
+    ], { duration: 240, easing: GLIDE, fill: 'forwards' })
+    var done = function () { if (veilEl === el) veilEl = null; el.remove() }
+    anim.finished.then(done).catch(done)
+    setTimeout(done, 340)
   }
 
   /* ---------- small things ---------- */
@@ -159,36 +183,25 @@
     if (!motionOn() || !el || !el.animate) return
     if (el._sebPulse) { try { el._sebPulse.cancel() } catch (_) {} }
     el._sebPulse = el.animate([
-      { transform: 'scale(1)' }, { transform: 'scale(1.04)' }, { transform: 'scale(1)' }
-    ], { duration: 220, easing: 'cubic-bezier(.22,1.08,.36,1)' })
+      { transform: 'scale(1)' }, { transform: 'scale(1.035)' }, { transform: 'scale(1)' }
+    ], { duration: 180, easing: GLIDE })
   }
+  /* Capped stagger, and only when no screen glide is running: during
+     a mode switch the glide is the one motion, children stay still. */
   function stagger (host, selector, cap) {
     if (!host) return
-    const kids = host.querySelectorAll(selector)
-    const n = Math.min(kids.length, cap || 8)
-    kids.forEach((k, i) => { k.style.animationDelay = i < n ? (i * 18) + 'ms' : '0ms' })
+    var kids = host.querySelectorAll(selector)
+    var run = motionOn() && !screenBusy()
+    var n = Math.min(kids.length, cap || 7)
+    kids.forEach(function (k, i) {
+      k.style.animationDelay = run && i < n ? Math.min(i * 15, 90) + 'ms' : '0ms'
+    })
   }
-  function busy () { return !!(waveState || flipState || ghost) }
+  function busy () { return !!(glideState || veilEl || screenBusy()) }
 
-  /* Press ripple on the main tappable surfaces. One delegated listener,
-     one span per press, removed after it plays. */
-  const RIPPLE = '.chip,.ghost,.primary,.rail-item,#tabbar .tab,.mode,.pro-btn,.pro-chip,.linkbtn'
-  document.addEventListener('pointerdown', (e) => {
-    if (!motionOn() || e.button > 0) return
-    const host = e.target && e.target.closest ? e.target.closest(RIPPLE) : null
-    if (!host || host.disabled) return
-    const r = host.getBoundingClientRect()
-    if (!r.width || !r.height) return
-    const d = Math.max(r.width, r.height) * 2.1
-    const s = document.createElement('span')
-    s.className = 'seb-ripple'
-    s.setAttribute('aria-hidden', 'true')
-    s.style.width = s.style.height = d + 'px'
-    s.style.left = (e.clientX - r.left - d / 2) + 'px'
-    s.style.top = (e.clientY - r.top - d / 2) + 'px'
-    host.appendChild(s)
-    setTimeout(() => s.remove(), 380)
-  }, { passive: true })
-
-  window.SebTrans = { motionOn, wave, flip, ghostFlipOut, pulse, stagger, busy }
+  window.SebTrans = {
+    motionOn: motionOn, glideSwap: glideSwap, accentChange: accentChange,
+    themeChange: themeChange, ring: ring, pulse: pulse, stagger: stagger,
+    markScreen: markScreen, busy: busy
+  }
 })()

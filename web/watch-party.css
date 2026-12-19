@@ -5,12 +5,12 @@
    bottom with tap burst + floating popups rising from the bottom,
    chat send micro-animation, 3-2-1 countdown. Reduced motion at end. */
 #partyHost { position: absolute; inset-inline-end: 12px; bottom: 84px;
-  width: min(360px, calc(100vw - 24px)); z-index: 40; }
+  width: min(320px, calc(100vw - 24px)); z-index: 40; }
 .wp-panel { background: rgba(13,13,15,.94); border: 1px solid #2a2a2e;
-  border-radius: 16px; padding: 14px; color: #f2ead9; box-sizing: border-box;
+  border-radius: 14px; padding: 11px; color: #f2ead9; box-sizing: border-box;
   max-height: min(72dvh, calc(100dvh - 150px)); overflow-y: auto;
   overscroll-behavior: contain; scrollbar-width: thin;
-  box-shadow: 0 18px 50px rgba(0,0,0,.55); backdrop-filter: blur(10px);
+  box-shadow: 0 18px 50px rgba(0,0,0,.55); 
   transform-origin: 50% 100%; }
 .wp-panel.wp-enter { animation: wp-enter var(--slide) cubic-bezier(.22,1.36,.36,1) both; }
 .wp-panel.wp-closing { animation: wp-exit .19s cubic-bezier(.4,0,1,1) both; }
@@ -23,13 +23,13 @@
   to { opacity: 0; transform: translateY(18px) scale(.97); } }
 .wp-head { display: flex; justify-content: space-between; align-items: center; }
 .wp-title { font-weight: 700; letter-spacing: .02em; }
-.wp-status, .wp-verdict { color: #cbbfa5; font-size: 13px;
-  margin: 8px 0; line-height: 1.45; }
-.wp-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.wp-status, .wp-verdict { color: #cbbfa5; font-size: 12.5px;
+  margin: 6px 0; line-height: 1.4; }
+.wp-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
 .wp-primary { background: #d9a441; color: #171207; border: 0;
-  border-radius: 999px; padding: 8px 14px; font-weight: 700; cursor: pointer; }
+  border-radius: 999px; padding: 6px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .wp-ghost { background: transparent; color: #f2ead9; border: 1px solid #3a3a40;
-  border-radius: 999px; padding: 8px 12px; cursor: pointer;
+  border-radius: 999px; padding: 6px 11px; font-size: 12.5px; cursor: pointer;
   transition: border-color .18s, color .18s, background .18s; }
 .wp-ghost:hover, .wp-primary:hover { border-color: #d9a441; }
 .wp-ghost:focus-visible, .wp-primary:focus-visible,
@@ -62,9 +62,9 @@
   line-height: 1.45; font-variant-numeric: tabular-nums; }
 .wp-primary:disabled, .wp-ghost:disabled { opacity: .45; cursor: default; }
 @keyframes wp-fade { from { opacity: 0; } to { opacity: 1; } }
-.wp-code, .wp-chatinput { flex: 1 1 140px; min-width: 0; background: #17171a;
+.wp-code, .wp-chatinput { flex: 1 1 110px; min-width: 0; background: #17171a;
   color: #f2ead9; border: 1px solid #3a3a40; border-radius: 999px;
-  padding: 8px 12px; box-sizing: border-box; }
+  padding: 6px 10px; font-size: 12.5px; box-sizing: border-box; }
 .wp-codelabel { font-weight: 700; color: #d9a441; align-self: center; }
 
 /* Loading shimmer/pulse while hashing or connecting. */
@@ -114,10 +114,12 @@
   100% { transform: scale(1); } }
 
 /* Chat + send micro-animation. */
-.wp-chatlog { max-height: 180px; overflow-y: auto; display: grid; gap: 4px;
-  font-size: 13px; margin: 8px 0; scrollbar-width: thin; }
+.wp-chatlog { max-height: 140px; overflow-y: auto; display: grid; gap: 3px;
+  justify-items: start; font-size: 12.5px; line-height: 1.4; margin: 6px 0;
+  scrollbar-width: thin; }
 .wp-chatname { color: #d9a441; font-weight: 600; }
-.wp-chatline { overflow-wrap: anywhere; }
+.wp-chatline { overflow-wrap: anywhere; width: fit-content; max-width: 94%;
+  padding: 4px 8px; border-radius: 10px; background: rgba(255,255,255,.05); }
 .wp-chatline-in { animation: wp-chat-in var(--slide) cubic-bezier(.22,1.2,.36,1) both; }
 @keyframes wp-chat-in { from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); } }
@@ -136,11 +138,12 @@
   80% { transform: translateX(-2px); } }
 
 /* Reaction bar pinned bottom, interactive over the video. */
-.wp-bottombar { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom));
-  transform: translateX(-50%); z-index: 45; max-width: calc(100vw - 20px);
-  box-sizing: border-box; padding: 7px 10px 9px; border-radius: 999px;
+.wp-bottombar { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom));
+  transform: translateX(-50%); z-index: 45; width: max-content;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box; padding: 5px 8px 7px; border-radius: 999px;
   background: rgba(13,13,15,.82); border: 1px solid rgba(217,164,65,.32);
-  box-shadow: 0 14px 40px rgba(0,0,0,.5); backdrop-filter: blur(10px);
+  box-shadow: 0 14px 40px rgba(0,0,0,.5); 
   animation: wp-bar-in var(--slide) cubic-bezier(.22,1.36,.36,1) both; }
 .wp-bottombar[hidden] { display: none; }
 @keyframes wp-bar-in { from { opacity: 0;
@@ -151,10 +154,15 @@
   25% { transform: translateX(calc(-50% - 5px)); }
   55% { transform: translateX(calc(-50% + 5px)); }
   80% { transform: translateX(calc(-50% - 2px)); } }
-.wp-reactions { display: flex; gap: 2px; flex-wrap: nowrap;
-  justify-content: center; }
-.wp-react { position: relative; background: transparent; border: 0;
-  font-size: 21px; line-height: 1; padding: 7px; border-radius: 50%;
+/* Reactions: ONE horizontal line only — scrolls sideways if it ever
+   outgrows the screen, never wraps into a grid/tray. */
+.wp-reactions { display: flex; gap: 1px; flex-wrap: nowrap;
+  justify-content: safe center; overflow-x: auto; overflow-y: hidden;
+  max-width: 100%; padding: 2px; scrollbar-width: none;
+  -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.wp-reactions::-webkit-scrollbar { display: none; }
+.wp-react { position: relative; flex: 0 0 auto; background: transparent; border: 0;
+  font-size: 20px; line-height: 1; padding: 6px; border-radius: 50%;
   cursor: pointer; transition: transform .15s, opacity .2s, background .15s; }
 .wp-react:hover { transform: translateY(-3px) scale(1.14);
   background: rgba(217,164,65,.13); }
@@ -186,7 +194,7 @@
   align-items: center; gap: 6px; white-space: nowrap;
   padding: 5px 11px 5px 8px; border-radius: 999px;
   background: rgba(13,13,15,.86); border: 1px solid rgba(217,164,65,.42);
-  box-shadow: 0 10px 28px rgba(0,0,0,.45); backdrop-filter: blur(8px);
+  box-shadow: 0 10px 28px rgba(0,0,0,.45); 
   animation: wp-float 2.6s cubic-bezier(.22,.8,.36,1) both; }
 .wp-popup-emoji { font-size: 22px; line-height: 1; }
 .wp-popup-name { font-size: 12px; font-weight: 600; color: #f4cf87;
@@ -244,7 +252,7 @@
   padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
   color: #f2ead9; background: rgba(13,13,15,.86);
   border: 1px solid rgba(217,164,65,.5);
-  box-shadow: 0 12px 34px rgba(0,0,0,.5); backdrop-filter: blur(8px); }
+  box-shadow: 0 12px 34px rgba(0,0,0,.5);  }
 .wp-toast[hidden] { display: none; }
 .wp-toast.wp-toast-in { animation: wp-toast-in var(--t3)
   cubic-bezier(.22,1.36,.36,1) both; }
@@ -253,17 +261,20 @@
   to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
 
 @media (max-width: 640px) {
-  #partyHost { inset-inline: 12px; width: auto; bottom: 150px; }
-  .wp-panel { max-height: min(62dvh, calc(100dvh - 230px)); }
-  .wp-chatlog { max-height: 120px; }
-  .wp-react { font-size: 20px; padding: 6px; }
-  .wp-floatlayer { bottom: 82px; }
+  #partyHost { inset-inline-end: 10px; inset-inline-start: auto;
+    width: min(292px, calc(100vw - 20px)); bottom: 132px; }
+  .wp-panel { max-height: min(56dvh, calc(100dvh - 220px)); padding: 10px; }
+  .wp-chatlog { max-height: 96px; font-size: 12px; }
+  .wp-chatline { padding: 3px 7px; border-radius: 9px; }
+  .wp-code, .wp-chatinput { padding: 6px 9px; }
+  .wp-react { font-size: 19px; padding: 5px; }
+  .wp-floatlayer { bottom: 76px; }
 }
 /* Landscape phones: short viewport — keep panel + bar unclipped. */
 @media (max-height: 500px) and (orientation: landscape) {
-  #partyHost { bottom: 76px; width: min(340px, calc(100vw - 24px)); }
+  #partyHost { bottom: 70px; width: min(300px, calc(100vw - 24px)); }
   .wp-panel { max-height: calc(100dvh - 92px); padding: 10px 12px; }
-  .wp-chatlog { max-height: 72px; }
+  .wp-chatlog { max-height: 64px; }
   .wp-bottombar { bottom: max(10px, env(safe-area-inset-bottom));
     padding: 4px 8px 6px; }
   .wp-react { font-size: 18px; padding: 5px; }
@@ -302,7 +313,7 @@
   box-sizing: border-box; padding: 14px 16px 12px; border-radius: 16px;
   background: rgba(13,13,15,.94); border: 1px solid #2a2a2e;
   color: #f2ead9; box-shadow: 0 18px 50px rgba(0,0,0,.55);
-  backdrop-filter: blur(10px); transform-origin: 50% 100%;
+   transform-origin: 50% 100%;
   animation: speed-menu-in var(--slide) cubic-bezier(.22,1.36,.36,1) both; }
 #speedmenu[hidden] { display: none; }
 @keyframes speed-menu-in { from { opacity: 0;

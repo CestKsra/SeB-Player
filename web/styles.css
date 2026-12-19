@@ -5,8 +5,8 @@
   /* One motion scale for the whole desktop shell: press, panel, screen.
      --slide is the screen-change beat, in the band where a person can see it;
      --spring settles a pressed surface back without wobbling. */
-  --t1:120ms; --t2:180ms; --t3:280ms; --ease:cubic-bezier(.2,.7,.2,1);
-  --slide:240ms; --ease-slide:cubic-bezier(.22,.9,.24,1); --spring:cubic-bezier(.34,1.26,.64,1);
+  --t1:140ms; --t2:200ms; --t3:280ms; --ease:cubic-bezier(.22,1,.36,1);
+  --slide:300ms; --ease-slide:cubic-bezier(.22,1,.36,1); --spring:cubic-bezier(.22,1,.36,1);
 }
 html[data-theme="sepia"]{--bg:#171310;--card:#241E18;--card2:#2E2721;--line:#3A322A;--text:#F1E7D0;--muted:#B7A992}
 html[data-theme="light"]{--bg:#F6F4EF;--card:#FFFFFF;--card2:#F0ECE3;--line:#DCD5C8;--text:#1D1A16;--muted:#6B6357}
@@ -333,8 +333,8 @@ select.field{appearance:none;padding-right:10px}
 .list .row-item:nth-child(4){animation-delay:48ms}
 .list .row-item:nth-child(5){animation-delay:64ms}
 .list .row-item:nth-child(6){animation-delay:80ms}
-.list .row-item:nth-child(7){animation-delay:96ms}
-.list .row-item:nth-child(n+8){animation-delay:112ms}
+.list .row-item:nth-child(7){animation-delay:90ms}
+.list .row-item:nth-child(n+8){animation-delay:90ms}
 
 /* A card is a physical thing: it lifts on hover, compresses under the press,
    and settles back on the spring when you let go. */
@@ -468,7 +468,7 @@ body::before{
   .hello{font-size:27px;margin:6px 0 18px}
   .section{margin:22px 0 10px}
   .grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
-  .mode{min-height:108px;gap:20px;transition:background var(--t2) var(--ease),border-color var(--t2) var(--ease),transform var(--t1) var(--ease),box-shadow var(--t2) var(--ease)}
+  .mode{min-height:108px;gap:20px;transition:background var(--t2) var(--ease),border-color var(--t2) var(--ease),transform var(--t1) var(--ease)}
   .mode:hover{transform:translateY(-2px);box-shadow:0 16px 30px -26px #000}
   .mode:active{transform:translateY(0) scale(.996)}
   .list#continue{display:grid;grid-template-columns:1fr 1fr;gap:2px 22px;align-content:start}
@@ -514,12 +514,12 @@ body.dropping::after{
 
 /* first run + tour */
 #intro,#tutorial{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;
-  background:rgba(6,6,8,.72);backdrop-filter:blur(2px)}
+  background:rgba(6,6,8,.72);}
 #intro[hidden],#tutorial[hidden]{display:none}
 /* The intro is a gate, not a card: the whole window is the welcome, and one
    click or Enter goes in. Themes rotate between visits and the last one is
    remembered, so it does not look the same twice in a row. */
-#intro{background:#0B0B0D;backdrop-filter:none;overflow:hidden;cursor:pointer}
+#intro{background:#0B0B0D;overflow:hidden;cursor:pointer}
 .intro-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:1}
 #intro[data-intro-theme="1"] .intro-bg{filter:hue-rotate(-26deg) saturate(1.05)}
 #intro[data-intro-theme="2"] .intro-bg{filter:hue-rotate(38deg) saturate(.95)}
@@ -528,22 +528,22 @@ body.dropping::after{
 .intro-body{position:relative;z-index:2;width:min(620px,88vw);text-align:center}
 /* The gate comes in on beats: the film first, then the wordmark, then the three
    points one after another, then the buttons. Leaving is a door opening. */
-@keyframes filmIn{from{opacity:0;transform:scale(1.045)}to{opacity:1;transform:none}}
+@keyframes filmIn{from{opacity:0;transform:scale(1.02)}to{opacity:1;transform:none}}
 @keyframes beatIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes doorOut{to{opacity:0;transform:scale(1.03)}}
 @keyframes veilOut{to{opacity:0}}
-#intro .intro-bg{animation:filmIn 1100ms ease-out both}
-#intro .intro-veil{animation:fadeIn 900ms ease-out both}
+#intro .intro-bg{animation:filmIn 340ms cubic-bezier(.22,1,.36,1) both}
+#intro .intro-veil{animation:fadeIn 300ms ease-out both}
 #intro .intro-mark,#intro .intro-title,#intro .intro-sub,
-#intro .intro-point,#intro .intro-actions,#intro .intro-foot{animation:beatIn .46s var(--ease-slide) both}
-#intro .intro-mark{animation-delay:160ms}
-#intro .intro-title{animation-delay:250ms}
-#intro .intro-sub{animation-delay:330ms}
-#intro .intro-point:nth-child(1){animation-delay:430ms}
-#intro .intro-point:nth-child(2){animation-delay:520ms}
-#intro .intro-point:nth-child(3){animation-delay:610ms}
-#intro .intro-actions{animation-delay:720ms}
-#intro .intro-foot{animation-delay:800ms}
+#intro .intro-point,#intro .intro-actions,#intro .intro-foot{animation:beatIn .3s var(--ease-slide) both}
+#intro .intro-mark{animation-delay:0ms}
+#intro .intro-title{animation-delay:30ms}
+#intro .intro-sub{animation-delay:45ms}
+#intro .intro-point:nth-child(1){animation-delay:60ms}
+#intro .intro-point:nth-child(2){animation-delay:70ms}
+#intro .intro-point:nth-child(3){animation-delay:80ms}
+#intro .intro-actions{animation-delay:90ms}
+#intro .intro-foot{animation-delay:90ms}
 #intro.leaving .intro-body{animation:doorOut 300ms var(--ease) both}
 #intro.leaving .intro-bg,#intro.leaving .intro-veil{animation:veilOut 300ms var(--ease) both}
 #intro.no-motion .intro-body,#intro.no-motion .intro-bg,#intro.no-motion .intro-veil{animation:none}
@@ -562,7 +562,7 @@ body.dropping::after{
 .intro-actions .primary{min-width:150px}
 .intro-foot{margin-top:16px;font-size:11px;color:var(--muted);opacity:.7}
 .primary{background:var(--amber);color:#141210;border:1px solid var(--amber);border-radius:11px;
-  padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;transition:transform var(--t1) var(--ease),filter var(--t1) var(--ease)}
+  padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;transition:transform var(--t1) var(--ease)}
 .primary:hover{filter:brightness(1.06);transform:translateY(-1px)}
 .primary:active{transform:none}
 .tut-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
@@ -681,7 +681,7 @@ body.dropping::after{
 .prof-meta{font-size:11px;color:var(--muted);margin-top:2px;unicode-bidi:plaintext}
 .prof-acts{display:flex;gap:8px}
 #pinDlg{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;
-  background:rgba(6,6,8,.62);backdrop-filter:blur(3px)}
+  background:rgba(6,6,8,.62);}
 #pinDlg[hidden]{display:none}
 .pin-card{width:min(340px,92vw);background:var(--card);border:1px solid var(--line);border-radius:18px;
   padding:22px;animation:introIn .22s var(--ease) both}
@@ -697,7 +697,7 @@ body.dropping::after{
    this bar is where it lives until you come back. */
 #mini{position:fixed;right:18px;bottom:18px;z-index:70;display:flex;align-items:center;gap:10px;
   width:min(420px,calc(100vw - 36px));padding:9px 12px;border:1px solid var(--line);border-radius:14px;
-  background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(10px);
+  background:color-mix(in srgb,var(--card) 97%,transparent);
   box-shadow:0 12px 34px rgba(0,0,0,.35);animation:introIn .22s var(--ease) both}
 #mini[hidden]{display:none}
 .mini-mid{flex:1;min-width:0}
@@ -747,20 +747,11 @@ body.web #bar{background:transparent}
    so nothing warm sits at the edge of a phone screen. */
 #intro.web{background:#0B0B0D}
 #intro.web .intro-bg{display:block}
-#intro.web .intro-orb{display:none}
 #intro.web .intro-veil{background:radial-gradient(120% 90% at 50% 45%,rgba(8,8,10,.10) 0%,rgba(8,8,10,.55) 60%,rgba(8,8,10,.90) 100%)}
 .intro-web{position:absolute;inset:0;overflow:hidden;pointer-events:none}
-.intro-orb{position:absolute;width:520px;height:520px;border-radius:50%;filter:blur(70px);opacity:.5}
-.intro-orb-a{background:radial-gradient(circle,var(--amber) 0%,transparent 70%);left:-140px;top:-160px;
-  animation:orbA 18s ease-in-out infinite alternate}
-.intro-orb-b{background:radial-gradient(circle,#3a2f1d 0%,transparent 70%);right:-160px;bottom:-200px;
-  animation:orbB 22s ease-in-out infinite alternate}
-#intro.no-motion .intro-orb{animation:none}
-@keyframes orbA{to{transform:translate(60px,40px) scale(1.1)}}
-@keyframes orbB{to{transform:translate(-50px,-30px) scale(1.08)}}
 .intro-dock{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);display:flex;gap:6px;
-  padding:8px;border-radius:16px;background:rgba(20,20,23,.72);border:1px solid var(--line);
-  box-shadow:0 18px 44px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(14px)}
+  padding:8px;border-radius:16px;background:rgba(20,20,23,.92);border:1px solid var(--line);
+  box-shadow:0 18px 44px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.06);}
 .intro-dock span{font-size:11px;color:var(--muted);padding:7px 11px;border-radius:10px;letter-spacing:.2px}
 .intro-dock span.on{color:var(--text);background:rgba(255,255,255,.07)}
 #intro.web .intro-body{padding-bottom:76px}
@@ -786,8 +777,7 @@ html,body{max-width:100%;overflow-x:hidden}
 .tut-text,.tut-title{overflow-wrap:anywhere}
 #tabbar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:60;gap:2px;direction:ltr;
   padding:6px 4px calc(6px + env(safe-area-inset-bottom));
-  background:color-mix(in srgb,var(--card) 95%,transparent);border-top:1px solid var(--line);
-  backdrop-filter:blur(12px)}
+  background:color-mix(in srgb,var(--card) 97%,transparent);border-top:1px solid var(--line)}
 #tabbar .tab{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;
   background:none;border:0;color:var(--muted);font:inherit;padding:5px 0;border-radius:10px;cursor:pointer}
 #tabbar .tab .ti{font-size:16px;line-height:1}
@@ -888,7 +878,7 @@ body[data-sec="video"] #liblist .row-item .thumb{
     radial-gradient(130% 100% at 26% 18%, rgba(217,138,106,.20), rgba(0,0,0,0) 62%),
     linear-gradient(165deg,#241b18,#0b0a0a 72%);
   box-shadow:0 14px 30px -20px #000, inset 0 0 0 1px rgba(255,255,255,.07);
-  transition:transform var(--t2) var(--ease), box-shadow var(--t2) var(--ease)
+  transition:transform var(--t2) var(--ease)
 }
 /* a film strip down the edge: a film frame, not a gradient */
 body[data-sec="video"] #liblist .row-item .thumb::before{
@@ -1260,16 +1250,16 @@ body[data-sec="music"] #liblist .row-item:first-child .thumb{position:relative}
    intro/logo cinematic and hero ambient, intentionally >300ms.
    All screen/mode UI motion uses --slide (240ms); cards/panels <=--t3. */
 #intro{cursor:default}
-.intro-body.gate{width:min(980px,94vw);padding:24px 12px 54px;animation:gateIn .55s var(--spring) both}
-@keyframes gateIn{from{opacity:0;transform:scale(.96) translateY(14px)}to{opacity:1;transform:none}}
-.gate-logo{font-size:clamp(40px,7vw,72px);font-weight:900;letter-spacing:-3px;color:var(--amber);text-shadow:0 18px 50px rgba(217,164,65,.35);animation:logoZoom 1s var(--spring) both}
-@keyframes logoZoom{from{opacity:0;transform:scale(1.6);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+.intro-body.gate{width:min(980px,94vw);padding:24px 12px 54px;animation:gateIn .32s var(--spring) both}
+@keyframes gateIn{from{opacity:0;transform:scale(.985) translateY(10px)}to{opacity:1;transform:none}}
+.gate-logo{font-size:clamp(40px,7vw,72px);font-weight:900;letter-spacing:-3px;color:var(--amber);text-shadow:0 18px 50px rgba(217,164,65,.35);animation:logoZoom .34s var(--spring) both}
+@keyframes logoZoom{from{opacity:0;transform:scale(1.12)}to{opacity:1;transform:none}}
 .gate-title{font-size:clamp(30px,5vw,52px);font-weight:650;margin:10px 0 6px;letter-spacing:-.5px}
 .gate-sub{color:var(--muted);font-size:15px;margin-bottom:30px}
 .gate-profiles{display:flex;flex-wrap:wrap;gap:clamp(14px,3vw,30px);justify-content:center}
-.gate-profile{background:none;border:0;cursor:pointer;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:10px;padding:4px;transition:transform .25s var(--spring),color .2s;animation:gateIn .5s var(--spring) both}
-.gate-profile:nth-child(2){animation-delay:.06s}.gate-profile:nth-child(3){animation-delay:.12s}.gate-profile:nth-child(4){animation-delay:.18s}.gate-profile:nth-child(5){animation-delay:.24s}.gate-profile:nth-child(6){animation-delay:.3s}
-.gate-avatar{position:relative;width:clamp(92px,14vw,148px);aspect-ratio:1;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:clamp(42px,6vw,66px);font-weight:850;color:#fff;box-shadow:0 24px 50px -18px #000;transition:box-shadow .2s}
+.gate-profile{background:none;border:0;cursor:pointer;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:10px;padding:4px;transition:transform .22s var(--spring),color .2s;animation:gateIn .3s var(--spring) both}
+.gate-profile:nth-child(2){animation-delay:30ms}.gate-profile:nth-child(3){animation-delay:60ms}.gate-profile:nth-child(4){animation-delay:90ms}.gate-profile:nth-child(5){animation-delay:90ms}.gate-profile:nth-child(6){animation-delay:90ms}
+.gate-avatar{position:relative;width:clamp(92px,14vw,148px);aspect-ratio:1;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:clamp(42px,6vw,66px);font-weight:850;color:#fff;box-shadow:0 24px 50px -18px #000;}
 .gate-profile:hover,.gate-profile:focus-visible{transform:translateY(-6px) scale(1.04);color:#fff;outline:none}
 .gate-profile:hover .gate-avatar,.gate-profile:focus-visible .gate-avatar{box-shadow:0 0 0 3px #fff,0 30px 60px -18px #000}
 .gate-name{font-size:15px;font-weight:600;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1294,7 +1284,7 @@ html[dir="rtl"] .hero-shade{background:linear-gradient(-90deg,rgba(5,4,3,.88),rg
 .hero-sub{color:rgba(255,255,255,.82);font-size:15px;line-height:1.55;max-width:520px}
 .hero-actions{display:flex;gap:12px;margin-top:22px;flex-wrap:wrap}
 .hero-play{font-size:16px;padding:13px 28px;border-radius:10px}
-.hero-more{font-size:15px;padding:13px 22px;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;border:0;backdrop-filter:blur(8px)}
+.hero-more{font-size:15px;padding:13px 22px;border-radius:10px;background:rgba(20,18,16,.55);color:#fff;border:0}
 @media(max-width:640px){#hero{min-height:300px}.hero-copy{min-height:300px}.gate-avatar{width:104px}}
 @media(prefers-reduced-motion:reduce){.gate-logo,.gate-profile,.intro-body.gate{animation:none}}
 body.no-motion .gate-logo,body.no-motion .gate-profile{animation:none}
@@ -1314,9 +1304,7 @@ html,body,#app{width:100%;max-width:none}
 #stage,#picture,#webvideo{width:100%;max-width:none}
 #webvideo{object-fit:contain}
 body::before{transform:translateZ(0);contain:strict}
-.intro-orb{display:none!important;animation:none!important}
 #heroVid,.intro-bg{transform:translateZ(0);will-change:auto}
-#tabbar,.intro-dock{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 
 /* 0.9.36: the SeB wordmark is a Latin logo — never mirror it in RTL.
    Without this the trailing "." from ::after jumps to the left (.SeB). */
@@ -1330,7 +1318,7 @@ body::before{transform:translateZ(0);contain:strict}
 .prof-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:12px;margin-bottom:8px}
 .prof-card{display:flex;flex-direction:column;gap:12px;align-items:stretch;text-align:start;direction:inherit;
   padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--card);margin:0;
-  transition:border-color var(--t2) var(--ease),transform var(--t2) var(--ease),box-shadow var(--t2) var(--ease)}
+  transition:border-color var(--t2) var(--ease),transform var(--t2) var(--ease)}
 .prof-card:hover{border-color:color-mix(in srgb,var(--amber) 45%,var(--line));transform:translateY(-2px)}
 .prof-card.on{border-color:var(--amber);box-shadow:0 14px 34px -22px rgba(0,0,0,.7)}
 .prof-card.dragging{opacity:.45}
@@ -1385,7 +1373,7 @@ body.no-motion #intro.gate-manage-on .gate-profile.managing .gate-avatar{animati
 
 /* Editor overlay */
 #profEditor{position:fixed;inset:0;z-index:94;display:flex;align-items:center;justify-content:center;
-  background:rgba(6,6,8,.66);backdrop-filter:blur(4px);padding:14px}
+  background:rgba(6,6,8,.66);padding:14px}
 #profEditor[hidden]{display:none}
 .prof-ed-card{width:min(560px,96vw);max-height:min(92vh,92dvh);overflow:auto;background:var(--card);
   border:1px solid var(--line);border-radius:22px;padding:20px 22px;color:var(--text);

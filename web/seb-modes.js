@@ -1,15 +1,17 @@
 'use strict'
-/* SeB modes 0.9.44 — restored after the 0.9.38 transitions pass dropped it:
+/* SeB modes 0.9.45 — update popup + mode identity colours:
    (1) the real update popup: fetched version.txt (same origin, no-store)
        compared with the running build AND the seen-version in
        localStorage; desktop/file origins fall back to the GitHub latest
        release tag. Manual check never fakes "up to date": it reports
        exactly what the fetch said, or that it could not check.
-   (2) per-mode entrance identity: body.mode-enter on every data-sec
-       change, each mode with its own keyframes in seb-modes.css.
-   Motion off / prefers-reduced-motion: no entrance animation (CSS). */
+   Per-mode entrance keyframes were removed in 0.9.45: they stacked a
+   second animation (clip-path/filter/rotateY) on top of the screen
+   transition and read as lag. The one screen motion is now the
+   directional glide in seb-transitions.css; modes keep their accent
+   colour + shape language in seb-modes.css. */
 ;(function () {
-  var CURRENT = '0.9.44'
+  var CURRENT = '0.9.45'
   var RELEASES_API = 'https://api.github.com/repos/CestKsra/SeB-Player/releases/latest'
   var RELEASES_PAGE = 'https://github.com/CestKsra/SeB-Player/releases'
 
@@ -128,21 +130,6 @@
       : 'Your SeB ' + CURRENT + ' is newer than the server build (' + got.version + ')')
     return { status: 'ahead', current: CURRENT, latest: got.version, source: got.source }
   }
-
-  /* ---------- per-mode entrance ---------- */
-  var last = document.body.dataset.sec || ''
-  var enterTimer = null
-  function enter () {
-    document.body.classList.remove('mode-enter')
-    void document.body.offsetWidth
-    document.body.classList.add('mode-enter')
-    clearTimeout(enterTimer)
-    enterTimer = setTimeout(function () { document.body.classList.remove('mode-enter') }, 520)
-  }
-  new MutationObserver(function () {
-    var s = document.body.dataset.sec || ''
-    if (s !== last) { last = s; enter() }
-  }).observe(document.body, { attributes: true, attributeFilter: ['data-sec'] })
 
   window.SebModes = { version: CURRENT, checkUpdate: window.sebCheckUpdate, popup: window.sebUpdatePopup }
   // Automatic check shortly after load, silent unless a popup is due.

@@ -93,18 +93,11 @@ function show (name) {
   const prev = state.screen
   state.screen = name
   syncHeroVideo()
-  // Card flip: the leaving screen flips away as a frozen ghost while the
-  // arriving one flips in (below). The real DOM swaps instantly, so rapid
-  // switching always lands on the latest screen and playback/mini/party
-  // are untouched. Player arrival is fade-only (native video rect).
-  const prevEl = prev !== name ? $(prev) : null
-  const order0 = ['home', 'video', 'music', 'books', 'documents', 'downloads', 'podcasts', 'settings']
-  const railKey0 = (n) => (n === 'library' || n === 'player')
-    ? ({ audio: 'music', doc: 'documents', book: 'books', video: 'video' })[state.kind] || 'home'
-    : (n === 'docs' ? (state.kind === 'book' ? 'books' : 'documents') : n)
-  const rank0 = (n) => { const i = order0.indexOf(railKey0(n)); return i < 0 ? 0 : i }
-  const flipSign = rank0(name) < rank0(prev) ? -1 : 1
-  if (prevEl && !prevEl.hidden && window.SebTrans) SebTrans.ghostFlipOut(prevEl, flipSign)
+  // Dynamic glide (0.9.45): the leaving screen hides instantly and the
+  // arriving one glides in (below) — one motion, no ghost clone, no 3D
+  // flip. Rapid switching always lands on the latest screen and
+  // playback/mini/party are untouched. Player arrival is fade-only
+  // (native video rect).
   for (const s of ['home', 'library', 'player', 'docs', 'downloads', 'settings', 'podcasts']) $(s).hidden = s !== name
   // A screen arrives from the side it sits on in the rail, so the switch reads
   // as movement. The player is the exception: its picture is mirrored to a
@@ -117,21 +110,25 @@ function show (name) {
     const rank = (n) => { const i = order.indexOf(railKey(n)); return i < 0 ? 0 : i }
     const el = $(name)
     if (el) {
-      el.dataset.dir = name === 'player' ? 'flat' : (rank(name) < rank(prev) ? 'r' : 'l')
-      el.style.setProperty('--seb-sign', String(flipSign))
+      // Shared-axis direction: from the side the section sits on in the
+      // rail/tab order, mirrored in RTL where the order reads reversed.
+      const rtlSign = document.documentElement.dir === 'rtl' ? -1 : 1
+      const glideSign = (rank(name) < rank(prev) ? -1 : 1) * rtlSign
+      el.style.setProperty('--seb-sign', String(glideSign))
       for (const s2 of ['home', 'library', 'player', 'docs', 'downloads', 'settings', 'podcasts']) {
-        const o = $(s2); if (o && o !== el) o.classList.remove('seb-card-in')
+        const o = $(s2); if (o && o !== el) o.classList.remove('seb-glide-in')
       }
-      el.classList.remove('seb-card-in')
-      void el.offsetWidth
+      el.classList.remove('seb-glide-in')
+      void el.offsetWidth // one read to restart the CSS glide, never in a loop
       if (prev !== name && window.SebTrans && SebTrans.motionOn()) {
-        el.classList.add('seb-card-in')
-        clearTimeout(el._sebCardTimer)
-        el._sebCardTimer = setTimeout(() => el.classList.remove('seb-card-in'), 900)
+        el.classList.add('seb-glide-in')
+        SebTrans.markScreen(300)
+        clearTimeout(el._sebGlideTimer)
+        el._sebGlideTimer = setTimeout(() => el.classList.remove('seb-glide-in'), 340)
       }
-      for (const tid of ['title', 'brand']) {
-        const tEl = $(tid)
-        if (tEl && prev !== name) {
+      if (prev !== name) {
+        const tEl = $(name === 'home' ? 'brand' : 'title')
+        if (tEl) {
           tEl.classList.remove('seb-title-in'); void tEl.offsetWidth; tEl.classList.add('seb-title-in')
         }
       }
@@ -920,7 +917,7 @@ function switchProfile (id) {
   if (!e) return
   if (e.pin && id !== state.activeProfile) { askPin(id, 'unlock'); return }
   const swap = () => enterProfile(id, (ok) => { if (ok) toast(t('welcomeBack') + ', ' + (e.name || 'Profile')) })
-  if (window.SebTrans) SebTrans.flip(swap); else swap()
+  if (window.SebTrans) SebTrans.glideSwap(swap); else swap()
 }
 function deleteProfile (id) {
   const list = state.profiles || []
@@ -1524,7 +1521,7 @@ async function syncPull () {
   }
 }
 
-const SEB_VERSION = '0.9.44'
+const SEB_VERSION = '0.9.45'
 async function readVersion () {
   try { if (window.seb.version) return await window.seb.version() } catch (_) {}
   try { const r = await fetch('version.txt'); const v=(await r.text()).trim(); if(v) return v } catch (_) {}
@@ -1680,17 +1677,24 @@ function wireSettings () {
     state.profile.name = $('setName').value.slice(0, 24)
     saveProfile(); stashActiveProfile(); applyProfile(); paintProfiles(); paintGate()
   }
-  const chipSet = (hostId, apply, waveColor) => {
+  const chipSet = (hostId, apply, fx) => {
     for (const b of document.querySelectorAll('#' + hostId + ' .chip')) {
       b.onclick = () => {
         apply(b.dataset.v); saveProfile()
         if (window.SebTrans) SebTrans.pulse(b)
-        if (waveColor && window.SebTrans) {
-          // Colour/theme: a feed of the new colour sweeps right -> left and
-          // the variables switch as it passes mid-screen. Chips repaint now
-          // so the pressed state answers the tap instantly.
+        if (fx && window.SebTrans) {
+          // Accent: variables swap now, accent-coloured elements
+          // transition their colour, a ring expands from the swatch.
+          // Theme: old background held as one fading solid layer.
+          // No overlay ever sweeps the screen (0.9.45).
           paintSettings()
-          SebTrans.wave(waveColor(b.dataset.v), () => { applyProfile(); paintSettings() })
+          if (fx.kind === 'theme') {
+            SebTrans.themeChange(() => { applyProfile(); paintSettings() },
+              { sourceEl: b, ringColor: fx.color(b.dataset.v) })
+          } else {
+            SebTrans.accentChange(fx.color(b.dataset.v),
+              () => { applyProfile(); paintSettings() }, b)
+          }
         } else { applyProfile(); paintSettings() }
       }
     }
@@ -1698,12 +1702,13 @@ function wireSettings () {
   if ($('setLanguage')) $('setLanguage').onchange = () => {
     const v = $('setLanguage').value
     const swap = () => { state.profile.language = v; try { localStorage.setItem('seb.language', detectLanguage()) } catch (_) {} saveProfile(); stashActiveProfile(); applyProfile(); wireTabs(); renderHome(); renderRecent(); if ($('setLanguage')) $('setLanguage').value = v }
-    // Language: the whole shell flips over, text/RTL swap edge-on.
-    if (window.SebTrans) SebTrans.flip(swap); else swap()
+    // Language: crossfade + 12px slide, text/RTL swap at the midpoint.
+    if (window.SebTrans) SebTrans.glideSwap(swap); else swap()
   }
   chipSet('setTheme', (v) => { state.profile.theme = v },
-    (v) => ({ light: '#E8DCC2', sepia: '#B98A4A', dark: ACCENTS[state.profile.accent] || ACCENTS.amber })[v] || ACCENTS.amber)
-  chipSet('setAccent', (v) => { state.profile.accent = v }, (v) => ACCENTS[v] || ACCENTS.amber)
+    { kind: 'theme', color: (v) => ({ light: '#E8DCC2', sepia: '#B98A4A', dark: ACCENTS[state.profile.accent] || ACCENTS.amber })[v] || ACCENTS.amber })
+  chipSet('setAccent', (v) => { state.profile.accent = v },
+    { kind: 'accent', color: (v) => ACCENTS[v] || ACCENTS.amber })
   chipSet('setSpeed', (v) => { state.profile.speed = Number(v) })
   chipSet('setResume', (v) => { state.profile.resume = v === 'on' })
   chipSet('setVol', (v) => { state.profile.volume = Number(v); setVolume(Number(v)) })
@@ -1848,7 +1853,7 @@ function renderLibrary () {
       return play(it)
     }))
   }
-  if (window.SebTrans) SebTrans.stagger(l, '.row-item', 14)
+  if (window.SebTrans) SebTrans.stagger(l, '.row-item', 7)
 }
 
 async function openMode (m) {
@@ -3249,11 +3254,11 @@ function chooseGateProfile (id, tile) {
  const enter = () => enterProfile(id, (ok) => { if (ok) { closeIntro(false); toast(t('welcomeBack') + ', ' + (e.name || '')) } })
  const intro = $('intro')
  if (window.SebTrans && SebTrans.motionOn() && intro && !intro.hidden && !intro.classList.contains('seb-picking')) {
-   // The picked tile zooms/flips toward you, the rest fall back, then the
-   // gate doors open into Home.
+   // The picked tile settles forward, the rest fall back, then the
+   // gate opens into Home.
    intro.classList.add('seb-picking')
    for (const t2 of document.querySelectorAll('.gate-profile')) t2.classList.toggle('seb-picked', t2 === tile)
-   setTimeout(() => { intro.classList.remove('seb-picking'); enter() }, 300)
+   setTimeout(() => { intro.classList.remove('seb-picking'); enter() }, 240)
  } else enter()
 }
 if ($('profPhotoFile')) $('profPhotoFile').onchange = (ev) => { handleProfilePhoto(ev.target.files && ev.target.files[0]); ev.target.value = '' }
@@ -3272,7 +3277,7 @@ if ($('gateLanguage')) $('gateLanguage').onchange = () => {
    applyProfile(); wireTabs(); renderHome(); renderRecent()
    if ($('gateLanguage')) $('gateLanguage').value = v
  }
- if (window.SebTrans) SebTrans.flip(swap); else swap()
+ if (window.SebTrans) SebTrans.glideSwap(swap); else swap()
 }
 if ($('heroPlay')) $('heroPlay').onclick=()=>{
  const first=document.querySelector('#continue .row-item, #recent .row-item')
@@ -3571,8 +3576,10 @@ $('bookTheme').onclick = () => {
   const order = ['dark', 'sepia', 'light']
   const next = order[(order.indexOf(state.reader.theme) + 1) % order.length]
   const swap = () => { state.reader.theme = next; saveReaderPrefs(); renderChapter() }
-  const paper = { sepia: '#C9A15C', light: '#E8DCC2', dark: '#8A5A1B' }[next]
-  if (window.SebTrans) SebTrans.wave(paper, swap); else swap()
+  // Reader paper crossfades inside the page rect only (solid veil,
+  // opacity) — no colour wave across the whole screen.
+  const paperEl = $('docText') && !$('docText').hidden ? $('docText') : $('docFrame')
+  if (window.SebTrans) SebTrans.themeChange(swap, { rectEl: paperEl }); else swap()
 }
 $('errRetry').onclick = () => { if (state.current) play(state.current) }
 $('errBack').onclick = () => { show('library'); $('title').textContent = 'Video' }

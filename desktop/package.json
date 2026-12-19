@@ -1,6 +1,6 @@
 {
   "name": "seb-desktop",
-  "version": "0.9.44",
+  "version": "0.9.45",
   "private": true,
   "main": "main.js",
   "scripts": {
