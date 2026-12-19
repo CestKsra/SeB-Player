@@ -165,9 +165,11 @@ function createUi () {
   uiWin.setMenuBarVisibility(false)
   uiWin.webContents.on('console-message', (_e, lvl, msg) => console.log('[renderer] ' + msg))
   if (webMode) {
-    uiWin.loadFile(path.join(__dirname, 'index.html'), {
-      search: 'demo=' + encodeURIComponent(demoArg) + '&url=' + encodeURIComponent(demoUrlArg)
-    })
+    const q = 'demo=' + encodeURIComponent(demoArg) + '&url=' + encodeURIComponent(demoUrlArg)
+    // Proof runs can serve the same static files over http so the web shell
+    // sees a normal origin (a folder of files, a local manifest) like a real host.
+    if (process.env.SEB_WEB_BASE) uiWin.loadURL(process.env.SEB_WEB_BASE + '?' + q)
+    else uiWin.loadFile(path.join(__dirname, 'index.html'), { search: q })
   } else {
     uiWin.loadFile(path.join(__dirname, 'index.html'))
   }
