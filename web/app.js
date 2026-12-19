@@ -210,47 +210,105 @@ $('miniStop').onclick = () => { closePlayer(); state.current = null; paintMini()
 
 // The desktop rail is the one piece of navigation a phone layout cannot have.
 // It is hidden below 1024px, so the narrow window keeps the phone shell intact.
+const TAB_PRIMARY = ['home', 'video', 'music', 'discovery']
+const TAB_MORE = ['books', 'documents', 'photos', 'podcasts', 'downloads']
 function setRail (key) {
-  for (const b of document.querySelectorAll('#rail .rail-item, #tabbar .tab')) {
-    b.setAttribute('aria-current', b.dataset.rail === key ? 'page' : 'false')
-  }
-  // Phone bar scrolls (11 tabs, readable labels): keep the active tab visible.
-  const active = document.querySelector('#tabbar .tab[data-rail="' + key + '"]')
-  if (active && window.innerWidth < 1024 && active.scrollIntoView) {
-    try { active.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }) } catch (_) {}
+  for (const b of document.querySelectorAll('#rail .rail-item, #tabbar .tab, #moreSheet .more-item')) {
+    const mine = b.dataset.rail === key || (b.dataset.rail === 'more' && TAB_MORE.includes(key))
+    b.setAttribute('aria-current', mine ? 'page' : 'false')
   }
 }
-// Phones get the same sections as a bottom bar, built from the rail so the two
-// can never drift apart.
+// Phones get five calm tabs only — Home, Video, Music, Discovery, More.
+// Everything else (Books, Documents, Photos, Podcasts, Downloads) lives in
+// the More sheet; Settings is not repeated here because the gear in the top
+// bar already opens it. No scrolling strip, no squeezed labels.
 function wireTabs () {
   const bar = $('tabbar')
   if (!bar) return
+  const ar = state.lang === 'ar'
+  const short = { documents: ar ? 'ملفات' : 'Docs', downloads: ar ? 'تنزيلات' : 'Downloads',
+    discovery: ar ? 'اكتشاف' : 'Discover', photos: ar ? 'صور' : 'Photos',
+    podcasts: ar ? 'بودكاست' : 'Podcasts' }
+  const moreLabel = { ar: 'المزيد', fr: 'Plus', es: 'Más', de: 'Mehr' }[state.lang] || 'More'
+  const railBtn = (key) => document.querySelector('#rail .rail-item[data-rail="' + key + '"]')
+  const labelOf = (b) => short[b.dataset.rail] || (b.querySelector('.rl') || {}).textContent || ''
+  const iconOf = (b) => (b.querySelector('.ri') || {}).textContent || ''
+
+  // More sheet, built once and refilled so language switches repaint it.
+  let sheet = $('moreSheet')
+  if (!sheet) {
+    sheet = document.createElement('div')
+    sheet.id = 'moreSheet'
+    sheet.hidden = true
+    sheet.innerHTML = '<div class="more-scrim"></div><div class="more-card" role="menu"></div>'
+    document.body.appendChild(sheet)
+    sheet.querySelector('.more-scrim').onclick = () => toggleMore(false)
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleMore(false) })
+  }
+  const card = sheet.querySelector('.more-card')
+  card.innerHTML = ''
+  card.setAttribute('aria-label', moreLabel)
+  for (const key of TAB_MORE) {
+    const src = railBtn(key)
+    if (!src) continue
+    const item = document.createElement('button')
+    item.className = 'more-item'
+    item.dataset.rail = key
+    item.setAttribute('role', 'menuitem')
+    item.setAttribute('aria-current', 'false')
+    const i = document.createElement('span'); i.className = 'mi'; i.textContent = iconOf(src)
+    const l = document.createElement('span'); l.className = 'ml'; l.textContent = labelOf(src)
+    item.append(i, l)
+    item.onclick = () => { toggleMore(false); src.click() }
+    card.appendChild(item)
+  }
+
   bar.innerHTML = ''
-  for (const b of document.querySelectorAll('#rail .rail-item')) {
+  for (const key of TAB_PRIMARY) {
+    const src = railBtn(key)
+    if (!src) continue
     const tab = document.createElement('button')
     tab.className = 'tab'
-    tab.dataset.rail = b.dataset.rail
+    tab.dataset.rail = key
     tab.setAttribute('aria-current', 'false')
-    const i = document.createElement('span'); i.className = 'ti'
-    const l = document.createElement('span'); l.className = 'tl'
-    const ar = state.lang === 'ar'
-    const short = { documents: ar ? 'ملفات' : 'Docs', downloads: ar ? 'تنزيلات' : 'Downloads',
-      discovery: ar ? 'اكتشاف' : 'Discover', photos: ar ? 'صور' : 'Photos',
-      settings: ar ? 'الإعدادات' : 'Settings', podcasts: ar ? 'بودكاست' : 'Podcasts' }
-    i.textContent = (b.querySelector('.ri') || {}).textContent || ''
-    l.textContent = short[b.dataset.rail] || (b.querySelector('.rl') || {}).textContent || ''
+    const i = document.createElement('span'); i.className = 'ti'; i.textContent = iconOf(src)
+    const l = document.createElement('span'); l.className = 'tl'; l.textContent = labelOf(src)
     tab.append(i, l)
-    tab.onclick = () => b.click()
+    tab.onclick = () => { toggleMore(false); src.click() }
     bar.appendChild(tab)
   }
-  // The bar's real height drives the room the screens and the player leave for
-  // it, so nothing can sit under it at any width.
+  const more = document.createElement('button')
+  more.className = 'tab tab-more'
+  more.dataset.rail = 'more'
+  more.setAttribute('aria-current', 'false')
+  more.setAttribute('aria-haspopup', 'menu')
+  more.setAttribute('aria-expanded', sheet.hidden ? 'false' : 'true')
+  const mi = document.createElement('span'); mi.className = 'ti'; mi.textContent = '☰'
+  const ml = document.createElement('span'); ml.className = 'tl'; ml.textContent = moreLabel
+  more.append(mi, ml)
+  more.onclick = () => toggleMore(sheet.hidden)
+  bar.appendChild(more)
+
+  // The bar's real height drives the room the screens and the player leave
+  // for it, so nothing can sit under it at any width.
   const measure = () => {
     const h = Math.round(bar.getBoundingClientRect().height)
     document.documentElement.style.setProperty('--tabbar-h', (h || 62) + 'px')
   }
   measure()
-  window.addEventListener('resize', measure)
+  if (!bar._sebMeasured) { bar._sebMeasured = true; window.addEventListener('resize', measure) }
+  setRail(document.body.dataset.sec || 'home')
+}
+function toggleMore (open) {
+  const sheet = $('moreSheet')
+  if (!sheet) return
+  sheet.hidden = !open
+  const more = document.querySelector('#tabbar .tab-more')
+  if (more) more.setAttribute('aria-expanded', open ? 'true' : 'false')
+  if (open) {
+    const first = sheet.querySelector('.more-item[aria-current="page"]') || sheet.querySelector('.more-item')
+    if (first) first.focus({ preventScroll: true })
+  }
 }
 
 function wireRail () {
@@ -1466,7 +1524,7 @@ async function syncPull () {
   }
 }
 
-const SEB_VERSION = '0.9.42'
+const SEB_VERSION = '0.9.43'
 async function readVersion () {
   try { if (window.seb.version) return await window.seb.version() } catch (_) {}
   try { const r = await fetch('version.txt'); const v=(await r.text()).trim(); if(v) return v } catch (_) {}
