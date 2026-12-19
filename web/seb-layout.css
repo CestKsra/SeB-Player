@@ -33,12 +33,29 @@ img,video,iframe{max-width:100%}
   text-wrap:balance;overflow-wrap:break-word}
 .row-item .t,.pro-card .t,.pro-item .t,.dlmeta,.dltitle{overflow-wrap:anywhere}
 ::selection{background:color-mix(in srgb,var(--seb-accent) 72%,transparent);color:#171207}
-.screen,.pro-body,.pro-screen,.menu{scrollbar-width:thin;
-  scrollbar-color:color-mix(in srgb,var(--text) 24%,transparent) transparent}
-.screen::-webkit-scrollbar,.pro-body::-webkit-scrollbar{width:10px;height:10px}
-.screen::-webkit-scrollbar-thumb,.pro-body::-webkit-scrollbar-thumb{
-  background:color-mix(in srgb,var(--text) 20%,transparent);border-radius:9px;
+/* ---------- scrollbars: never the white native strip ----------
+   Every scrollable surface (page, screens, menus, sheets, chat, lists,
+   textareas) gets the same slim dark pill on a transparent track.
+   On phones / touch the bar is gone entirely — scrolling still works,
+   nothing white runs down the side of the screen. */
+html,body,*{scrollbar-width:thin;
+  scrollbar-color:color-mix(in srgb,var(--text) 26%,transparent) transparent}
+*::-webkit-scrollbar{width:8px;height:8px;background:transparent}
+*::-webkit-scrollbar-track,*::-webkit-scrollbar-corner{background:transparent}
+*::-webkit-scrollbar-button{display:none;width:0;height:0}
+*::-webkit-scrollbar-thumb{
+  background:color-mix(in srgb,var(--text) 22%,transparent);border-radius:99px;
   border:2px solid transparent;background-clip:content-box}
+*::-webkit-scrollbar-thumb:hover{
+  background:color-mix(in srgb,var(--seb-accent) 55%,transparent);
+  background-clip:content-box}
+*::-webkit-scrollbar-thumb:active{
+  background:color-mix(in srgb,var(--seb-accent) 75%,transparent);
+  background-clip:content-box}
+@media (max-width:760px),(pointer:coarse){
+  html,body,*{scrollbar-width:none!important}
+  *::-webkit-scrollbar{width:0!important;height:0!important;display:none}
+}
 
 /* Arabic: letter-spacing breaks letter joining — kill it everywhere RTL,
    give Arabic a taller line and a real Arabic font stack on both builds. */

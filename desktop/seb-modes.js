@@ -1,5 +1,5 @@
 'use strict'
-/* SeB modes 0.9.43 — restored after the 0.9.38 transitions pass dropped it:
+/* SeB modes 0.9.44 — restored after the 0.9.38 transitions pass dropped it:
    (1) the real update popup: fetched version.txt (same origin, no-store)
        compared with the running build AND the seen-version in
        localStorage; desktop/file origins fall back to the GitHub latest
@@ -9,7 +9,7 @@
        change, each mode with its own keyframes in seb-modes.css.
    Motion off / prefers-reduced-motion: no entrance animation (CSS). */
 ;(function () {
-  var CURRENT = '0.9.43'
+  var CURRENT = '0.9.44'
   var RELEASES_API = 'https://api.github.com/repos/CestKsra/SeB-Player/releases/latest'
   var RELEASES_PAGE = 'https://github.com/CestKsra/SeB-Player/releases'
 

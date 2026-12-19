@@ -1524,7 +1524,7 @@ async function syncPull () {
   }
 }
 
-const SEB_VERSION = '0.9.43'
+const SEB_VERSION = '0.9.44'
 async function readVersion () {
   try { if (window.seb.version) return await window.seb.version() } catch (_) {}
   try { const r = await fetch('version.txt'); const v=(await r.text()).trim(); if(v) return v } catch (_) {}

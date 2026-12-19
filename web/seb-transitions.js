@@ -1,5 +1,5 @@
 'use strict'
-/* SeB transitions 0.9.43 — one small helper for every animated change:
+/* SeB transitions 0.9.44 — one small helper for every animated change:
    the colour wave (right -> left, new colour, swap at the midpoint),
    the language flip (whole shell turns over, text/RTL swap edge-on),
    the mode card flip (outgoing screen flips away as a frozen ghost so

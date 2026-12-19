@@ -33,7 +33,7 @@ It is designed first for real, modest hardware: fast library scans,
 hardware decoding when available, and a software-decoder fallback when
 a weak chip cannot handle a format such as HEVC Main10.
 
-> **Current versions:** Android 3.22 (code192) · Desktop/Web 0.9.43 ·
+> **Current versions:** Android 3.22 (code192) · Desktop/Web 0.9.44 ·
 > English UI · Arabic + English subtitles
 >
 > Web version (live): **https://seb-player-web.ksracave.workers.dev**
@@ -48,8 +48,8 @@ All current downloads are served from **Cloudflare** — no Vercel:
 | Android `arm64-v8a` 3.22 (code192) | [**SeBPlayer-v3.22-code192-arm64-v8a.apk**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-v3.22-code192-arm64-v8a.apk) | Most modern 64-bit phones — **start here** | 80.4 MiB |
 | Android `armeabi-v7a` 3.22 (code192) | [**SeBPlayer-v3.22-code192-armeabi-v7a.apk**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-v3.22-code192-armeabi-v7a.apk) | Older 32-bit phones | 68.7 MiB |
 | Android patch 190 → 192 | [**SeBPlayer-patch-190-192.vcdiff**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-patch-190-192.vcdiff) | Small delta update used by the in-app updater | 13.0 MiB |
-| Web 0.9.43 source | [**SeB-Web-0.9.43-src.zip**](https://seb-downloads.ksracave.workers.dev/SeB-Web-0.9.43-src.zip) | Web/PWA build (also live at the link above) | 2.6 MiB |
-| Desktop 0.9.43 source | [**SeB-Desktop-0.9.43-src.zip**](https://seb-downloads.ksracave.workers.dev/SeB-Desktop-0.9.43-src.zip) | Windows + Linux (Electron) | 2.6 MiB |
+| Web 0.9.44 source | [**SeB-Web-0.9.44-src.zip**](https://seb-downloads.ksracave.workers.dev/SeB-Web-0.9.44-src.zip) | Web/PWA build (also live at the link above) | 2.6 MiB |
+| Desktop 0.9.44 source | [**SeB-Desktop-0.9.44-src.zip**](https://seb-downloads.ksracave.workers.dev/SeB-Desktop-0.9.44-src.zip) | Windows + Linux (Electron) | 2.6 MiB |
 
 Download index: <https://seb-downloads.ksracave.workers.dev/> ·
 In-app update manifest: <https://seb-updates.ksracave.workers.dev/update.json>
@@ -65,13 +65,13 @@ SHA-256 checksums:
 6eb1484be1bdc6364f449ce149ec982657d716fb6c0a9d137d9140ceda2322e2  SeBPlayer-v3.22-code192-arm64-v8a.apk
 6b277ca323188a0649f90b7e40f1f1708f705fd257157c346a6631bd57736dec  SeBPlayer-v3.22-code192-armeabi-v7a.apk
 0638ec91bf1df110fb13f5bad53075758768286033b6744846fe51eb06f0a4b5  SeBPlayer-patch-190-192.vcdiff
-3aa9adade1cbc84d5349acaffaff178dd4b637d7256bfc89883a94a92650b4f5  SeB-Web-0.9.43-src.zip
-abcae8250a40e44df1233d07b8b3eae89ba7f5eb96793253d0a45513f8f7f37e  SeB-Desktop-0.9.43-src.zip
+c8edc0bfba7f6a494ce42c23af8b2af6b8ff3ca322ec59cd196dc910c941671c  SeB-Web-0.9.44-src.zip
+85eec62a6df4cc652cb1e07e8f945911159dbbdb56fce9865790edc726b0c2d1  SeB-Desktop-0.9.44-src.zip
 ```
 
 ### Windows / Linux / Web
 
-Desktop and Web **0.9.42** source is in [`desktop/`](desktop/) and
+Desktop and Web **0.9.44** source is in [`desktop/`](desktop/) and
 [`web/`](web/); CI builds Windows, Linux and Web bundles. The Web
 version runs live at
 [**seb-player-web.ksracave.workers.dev**](https://seb-player-web.ksracave.workers.dev).
