@@ -74,7 +74,7 @@ class Mpv {
       '--aid=auto',
       '--sid=auto',
       '--sub-auto=exact',
-      '--sub-font-size=46',
+      '--sub-font-size=30',
       '--sub-border-size=2.6',
       '--sub-shadow-offset=1'
     ]
