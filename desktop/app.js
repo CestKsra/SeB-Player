@@ -1972,14 +1972,20 @@ trackEl.addEventListener('pointerdown', (e) => {
   $('fill').style.width = (f * 100) + '%'
   $('knob').style.left = (f * 100) + '%'
 })
+// Hovering the bar tells you where you would land before you click; dragging
+// then moves the same bubble with the playhead.
 trackEl.addEventListener('pointermove', (e) => {
-  if (!state.dragging || !state.duration) return
+  if (!state.duration) return
   const f = seekFraction(e)
   $('seekhint').hidden = false
   $('seekhint').textContent = fmt(f * state.duration)
   $('seekhint').style.left = (f * 100) + '%'
+  if (!state.dragging) return
   $('fill').style.width = (f * 100) + '%'
   $('knob').style.left = (f * 100) + '%'
+})
+trackEl.addEventListener('pointerleave', () => {
+  if (!state.dragging) $('seekhint').hidden = true
 })
 trackEl.addEventListener('pointerup', (e) => {
   if (!state.dragging) return
@@ -2336,6 +2342,18 @@ async function demoRun () {
     if (kind === 'unsupported') { await openMode(MODES[0]); await sleep(400) }
     await verifyRun(kind)
     console.log('VERIFY done ' + kind)
+    return
+  }
+  if (d === 'hover') {
+    const it = find('hevc') || state.items[0]
+    if (!it) return console.log('DEMO: no file')
+    await play(it); await waitLoaded(); await sleep(1200)
+    const t = $('track')
+    const r = t.getBoundingClientRect()
+    const x = r.left + r.width * 0.62
+    t.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: r.top + r.height / 2, bubbles: true, pointerId: 1 }))
+    await sleep(600)
+    console.log('HOVER hint=' + (!$('seekhint').hidden) + ' text=' + $('seekhint').textContent + ' left=' + $('seekhint').style.left)
     return
   }
   if (d === 'dropsub' || d === 'subbox') {

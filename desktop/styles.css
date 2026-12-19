@@ -95,9 +95,11 @@ body{
 }
 #controls:hover .knob,#controls.dragging .knob{opacity:1}
 .track .hint{
-  position:absolute;top:14px;transform:translateX(-50%);
-  background:#000;color:var(--text);border:1px solid var(--line);
-  border-radius:6px;padding:2px 6px;font-size:11px;font-variant-numeric:tabular-nums;pointer-events:none
+  position:absolute;top:12px;transform:translateX(-50%);z-index:9;
+  background:var(--card2);color:var(--text);border:1px solid var(--line);
+  border-radius:8px;padding:3px 8px;font-size:11px;font-weight:600;
+  font-variant-numeric:tabular-nums;pointer-events:none;
+  box-shadow:0 6px 18px rgba(0,0,0,.45)
 }
 .menu{
   min-width:300px;max-width:520px;
