@@ -676,3 +676,11 @@ body.web .mode::before{content:'';position:absolute;inset:0 0 auto 0;height:2px;
   background:linear-gradient(90deg,transparent,var(--amber),transparent);opacity:.55}
 body.web .hello{letter-spacing:-.4px}
 body.web #bar{background:transparent}
+
+/* On a phone-width window the profile row has no room for three buttons beside
+   the name, so the actions drop to their own line instead of squeezing. */
+@media (max-width: 760px) {
+  .prof-row{grid-template-columns:36px 1fr;row-gap:8px}
+  .prof-acts{grid-column:1 / -1;justify-content:flex-start;flex-wrap:wrap}
+  .prof-name,.prof-meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
