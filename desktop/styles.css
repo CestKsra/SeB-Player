@@ -646,3 +646,14 @@ body.dropping::after{
 .mini-bar{height:3px;border-radius:2px;background:var(--line);margin-top:6px;overflow:hidden}
 .mini-bar i{display:block;height:100%;width:0;background:var(--amber);transition:width .25s linear}
 .mini-time{font-size:11px;color:var(--muted)}
+
+/* The web build has its own personality: the rail becomes a floating dock, the
+   cards carry a lit top edge, and the greeting sits tighter. Same accent, motion,
+   icons and type scale as the desktop app; nothing is missing, only dressed. */
+body.web #rail{margin:12px 0 12px 12px;border:1px solid var(--line);border-radius:18px;
+  background:var(--card);padding:10px 0}
+body.web .mode{position:relative;overflow:hidden}
+body.web .mode::before{content:'';position:absolute;inset:0 0 auto 0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--amber),transparent);opacity:.55}
+body.web .hello{letter-spacing:-.4px}
+body.web #bar{background:transparent}

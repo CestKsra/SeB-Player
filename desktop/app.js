@@ -1692,6 +1692,18 @@ function openIntro () {
   box.classList.toggle('no-motion', !motion)
   box.hidden = false
   const vid = $('introVid'), mus = $('introMusic')
+  if (state.web) {
+    // A browser will not start sound before a gesture, so the web gate plays the
+    // picture at once and lets the ambience in on the first touch.
+    try { vid.currentTime = 0; const p = vid.play(); if (p && p.catch) p.catch(() => {}) } catch (_) {}
+    const once = () => {
+      if (!motion) return
+      try { mus.volume = 0.35; const p = mus.play(); if (p && p.catch) p.catch(() => {}) } catch (_) {}
+    }
+    box.addEventListener('pointerdown', once, { once: true })
+    box.addEventListener('keydown', once, { once: true })
+    return
+  }
   if (motion) {
     try { vid.currentTime = 0; const p = vid.play(); if (p && p.catch) p.catch(() => {}) } catch (_) {}
     try { mus.volume = 0.35; mus.currentTime = 0; const p = mus.play(); if (p && p.catch) p.catch(() => {}) } catch (_) {}
@@ -2570,6 +2582,7 @@ async function boot () {
   state.shuffle = false
   state.repeat = 'off'
   state.web = window.seb.platform === 'web'
+  document.body.classList.toggle('web', state.web)
   try { state.resume = (await window.seb.resumeAll()) || {} } catch (_) { state.resume = {} }
   if (!state.demo && state.profile.introOn !== false && !introSeen()) { paintTut(); openIntro() }
   if (!state.web && $('pinbtn')) $('pinbtn').hidden = false
