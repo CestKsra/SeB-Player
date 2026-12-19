@@ -1,18 +1,21 @@
-# SeB for Windows
+# SeB Desktop and Web
 
-Desktop build of SeB. Electron shell, mpv video engine, no native modules.
+Windows and Linux desktop builds plus the static Web build of SeB. Electron shell on desktop, mpv video engine, no native modules.
 
 ## What it is
 
 - `main.js` — windows, IPC, library scan.
 - `mpv.js` — mpv process + JSON IPC. mpv draws into the handle of a
   frameless window placed over the player's picture area.
-- `` — the UI (plain HTML/CSS/JS, Arabic-first RTL).
+- `index.html`, `app.js`, `platform.js`, `styles.css` — the shared UI (plain HTML/CSS/JS, Arabic-first RTL). The same renderer runs on Web without the Electron shell.
 
 ## Build
 
-CI builds the Windows artifact on every push to `main`
-(`.github/workflows/build.yml`) and uploads `SeB-<version>-win64.zip`.
+CI builds Windows, Linux and Web on pushes to `main` that touch
+`desktop/**` (`.github/workflows/desktop-windows.yml`). Tagged
+`v*` builds publish `SeB-<version>-win64.zip`,
+`SeB-<version>-linux-x64.zip` and `SeB-web-<version>.zip` to the
+GitHub release. Downloads are linked from the repository README.
 
 Locally:
 
