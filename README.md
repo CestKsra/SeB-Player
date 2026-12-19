@@ -10,7 +10,7 @@
 [![Linux](https://img.shields.io/badge/Linux-x64-FCC624?style=for-the-badge&logo=linux&logoColor=black&labelColor=141311)](#windows--linux--web)
 [![Web](https://img.shields.io/badge/Web-PWA-D9A441?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=141311)](#windows--linux--web)
 [![Desktop and Web CI](https://img.shields.io/badge/Desktop_%26_Web-CI-2EA44F?style=for-the-badge&logo=githubactions&logoColor=white&labelColor=141311)](https://github.com/CestKsra/SeB-Player/actions/workflows/desktop-windows.yml)
-[![Downloads](https://img.shields.io/badge/Downloads-v0.9.41-D9A441?style=for-the-badge&logo=github&logoColor=white&labelColor=141311)](https://github.com/CestKsra/SeB-Player/releases/tag/v0.9.41)
+[![Downloads](https://img.shields.io/badge/Downloads-Cloudflare-D9A441?style=for-the-badge&logo=cloudflare&logoColor=white&labelColor=141311)](https://seb-downloads.ksracave.workers.dev/)
 
 ### A calm, offline-first home for your films, music, books and photos.
 
@@ -33,50 +33,56 @@ It is designed first for real, modest hardware: fast library scans,
 hardware decoding when available, and a software-decoder fallback when
 a weak chip cannot handle a format such as HEVC Main10.
 
-> **Current versions:** Android 3.15 (code185) in this repository ·
-> Desktop/Web 0.9.41 · English UI · Arabic + English subtitles
+> **Current versions:** Android 3.20 (code190) · Desktop/Web 0.9.42 ·
+> English UI · Arabic + English subtitles
 >
-> Web version: **https://seb.ksra.me**
+> Web version (live): **https://seb-player-web.ksracave.workers.dev**
+> (the `seb.ksra.me` custom domain is being migrated to this build)
 
 ## Download
 
+All current downloads are served from **Cloudflare** — no Vercel:
+
+| Build | Download (Cloudflare) | Who it is for | Size |
+|---|---|---|---:|
+| Android `arm64-v8a` 3.20 (code190) | [**SeBPlayer-v3.20-code190-arm64-v8a.apk**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-v3.20-code190-arm64-v8a.apk) | Most modern 64-bit phones — **start here** | 80.4 MiB |
+| Android `armeabi-v7a` 3.20 (code190) | [**SeBPlayer-v3.20-code190-armeabi-v7a.apk**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-v3.20-code190-armeabi-v7a.apk) | Older 32-bit phones | 68.7 MiB |
+| Android patch 189 → 190 | [**SeBPlayer-patch-189-190.vcdiff**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-patch-189-190.vcdiff) | Small delta update used by the in-app updater | 12.7 MiB |
+| Web 0.9.42 source | [**SeB-Web-0.9.42-src.zip**](https://seb-downloads.ksracave.workers.dev/SeB-Web-0.9.42-src.zip) | Web/PWA build (also live at the link above) | 2.6 MiB |
+| Desktop 0.9.42 source | [**SeB-Desktop-0.9.42-src.zip**](https://seb-downloads.ksracave.workers.dev/SeB-Desktop-0.9.42-src.zip) | Windows + Linux (Electron) | 2.6 MiB |
+
+Download index: <https://seb-downloads.ksracave.workers.dev/> ·
+In-app update manifest: <https://seb-updates.ksracave.workers.dev/update.json>
+
+Newer Android builds arrive through the in-app updater as small delta
+patches and install over the previous version. You never need to
+uninstall first. The previous Android release (3.15, code185) remains
+on the [GitHub releases page](https://github.com/CestKsra/SeB-Player/releases/tag/android-v3.15-code185).
+
+SHA-256 checksums:
+
+```text
+a08e95b85dee1dc27cf94c988b37d2e0363b7b5b1b49b072788a66894955155a  SeBPlayer-v3.20-code190-arm64-v8a.apk
+9ce13cb279b851fa4bb9f8c084983acbc87fe180633ac929c9d6c591aea8d51a  SeBPlayer-v3.20-code190-armeabi-v7a.apk
+602696a5617884e70e46cf5c021904bb1d1f10f8b4605e59552381c68c43b635  SeBPlayer-patch-189-190.vcdiff
+3aa9adade1cbc84d5349acaffaff178dd4b637d7256bfc89883a94a92650b4f5  SeB-Web-0.9.42-src.zip
+abcae8250a40e44df1233d07b8b3eae89ba7f5eb96793253d0a45513f8f7f37e  SeB-Desktop-0.9.42-src.zip
+```
+
 ### Windows / Linux / Web
 
-Desktop and Web **0.9.41** source is in [`desktop/`](desktop/) and
-[`web/`](web/); CI builds Windows, Linux and Web bundles, and tagged
-`v*` builds attach them to the GitHub release. The Web version runs at
-[**seb.ksra.me**](https://seb.ksra.me).
-
+Desktop and Web **0.9.42** source is in [`desktop/`](desktop/) and
+[`web/`](web/); CI builds Windows, Linux and Web bundles. The Web
+version runs live at
+[**seb-player-web.ksracave.workers.dev**](https://seb-player-web.ksracave.workers.dev).
 
 Known Web limits: HEVC files do not play in the browser, audio-track
 switching is unavailable, and downloads need the desktop app. The Web
 player says so on screen instead of hiding the controls.
 
-### Android
-
-Android **3.15 (code185)** APKs are attached to the
-[**android-v3.15-code185 release**](https://github.com/CestKsra/SeB-Player/releases/tag/android-v3.15-code185).
-Newer builds arrive through the in-app
-updater as small delta patches and install over the previous version.
-You never need to uninstall first.
-
-| Build | Download | Who it is for | Size |
-|---|---|---|---:|
-| `arm64-v8a` | [**SeBPlayer-v3.15-code185-arm64-v8a.apk**](https://github.com/CestKsra/SeB-Player/releases/download/android-v3.15-code185/SeBPlayer-v3.15-code185-arm64-v8a.apk) | Most modern 64-bit phones — **start here** | 80.1 MiB |
-| `armeabi-v7a` | [**SeBPlayer-v3.15-code185-armeabi-v7a.apk**](https://github.com/CestKsra/SeB-Player/releases/download/android-v3.15-code185/SeBPlayer-v3.15-code185-armeabi-v7a.apk) | Older 32-bit phones | 68.5 MiB |
-| `universal` | [**SeBPlayer-v3.15-code185-universal.apk**](https://github.com/CestKsra/SeB-Player/releases/download/android-v3.15-code185/SeBPlayer-v3.15-code185-universal.apk) | Both ABIs in one file, if you are not sure | 129.1 MiB |
-
-SHA-256 checksums for the code185 APKs:
-
-```text
-3524d829627fe5eee63d18eb13937e89b812a11f7a42221730b985e9ca4120b4  SeBPlayer-v3.15-code185-arm64-v8a.apk
-c81b79f112a84d28b388a9bf0bca1a690a912ed1766ac8401fa878a8cdb027fb  SeBPlayer-v3.15-code185-armeabi-v7a.apk
-e13f43e350faa9017e625d94f9dfdfdf54382d7f6e62e6bc1615b07570cfcfdc  SeBPlayer-v3.15-code185-universal.apk
-```
-
-Only install Android builds supplied by the maintainer or, after the
-public release, from this repository's releases. Verify the SHA-256
-checksum above before installing.
+Only install Android builds supplied by the maintainer or from this
+repository / the Cloudflare links above. Verify the SHA-256 checksum
+before installing.
 
 ## Screenshots
 
