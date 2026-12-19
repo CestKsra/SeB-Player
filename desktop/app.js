@@ -106,6 +106,41 @@ function paintChips (hostId, value) {
   }
 }
 
+async function readVersion () {
+  try {
+    if (window.seb.version) return await window.seb.version()
+    const r = await fetch('package.json')
+    return (await r.json()).version
+  } catch (_) { return 'unknown' }
+}
+
+async function paintDiagnostics () {
+  const version = await readVersion()
+  const engine = state.web
+    ? 'browser ' + ((navigator.userAgent.match(/Chrome\/([\d.]+)/) || [, '?'])[1])
+    : 'mpv'
+  const caps = window.seb.capabilities
+    ? Object.keys(window.seb.capabilities).map((k) => k + ': ' + (window.seb.capabilities[k] ? 'yes' : 'no')).join(' · ')
+    : 'reported by the shell'
+  $('diagVersion').textContent = version + (state.web ? ' · web build' : ' · desktop build')
+  $('diagEngine').textContent = engine
+  $('diagShell').textContent = state.web ? 'browser' : 'native window'
+  $('diagCaps').textContent = caps
+  $('diagUpdateNote').textContent = state.web
+    ? 'The web build updates when a new one is deployed: reload to take it.'
+    : 'The desktop build updates by installing a newer release.'
+  $('diagUpdate').textContent = state.web ? 'Reload' : 'Releases'
+  $('diagCopy').onclick = async () => {
+    const text = ['SeB Player ' + version, 'shell: ' + (state.web ? 'web' : 'desktop'), 'engine: ' + engine, 'capabilities: ' + caps, 'last error: ' + (state.lastError || 'none')].join('\n')
+    try { await navigator.clipboard.writeText(text); toast('Diagnostics copied') } catch (_) { toast('Copy failed: select the text instead') }
+  }
+  $('diagUpdate').onclick = () => {
+    if (state.web) { location.reload(); return }
+    if (window.seb.openExternal) window.seb.openExternal('https://github.com/CestKsra/SeB-Player/releases')
+    else toast('Releases: github.com/CestKsra/SeB-Player/releases')
+  }
+}
+
 function paintSettings () {
   const p = state.profile
   $('setName').value = p.name
@@ -113,6 +148,7 @@ function paintSettings () {
   paintChips('setAccent', p.accent)
   paintChips('setSpeed', String(p.speed))
   paintChips('setResume', p.resume ? 'on' : 'off')
+  paintDiagnostics()
 }
 
 function wireSettings () {
@@ -1001,6 +1037,7 @@ function showError (raw) {
   $('errHint').textContent = m.hint
   $('errFile').textContent = state.current ? state.current.name : ''
   $('errDetail').textContent = detail
+  state.lastError = detail
   $('card').hidden = false
   $('picture').hidden = true
   closePlayer()
@@ -1404,6 +1441,10 @@ async function verifyRun (kind) {
     show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(300)
     const chip = (host, v) => document.querySelector('#' + host + ' .chip[data-v="' + v + '"]')
     chip('setTheme', 'light').click(); await sleep(300)
+    await sleep(900)
+    chk('settings: diagnostics version', /\d+\.\d+\.\d+/.test($('diagVersion').textContent), $('diagVersion').textContent)
+    chk('settings: engine named', /browser|mpv/.test($('diagEngine').textContent), $('diagEngine').textContent)
+    chk('settings: capabilities listed', $('diagCaps').textContent.length > 10, $('diagCaps').textContent.slice(0, 60))
     chk('settings: theme applies', document.documentElement.dataset.theme === 'light', 'theme=' + document.documentElement.dataset.theme)
     chip('setAccent', 'blue').click(); await sleep(300)
     const accent = getComputedStyle(document.documentElement).getPropertyValue('--amber').trim()
