@@ -1486,6 +1486,10 @@ async function play (it) {
   // an empty menu and talk about mpv. Only offer it when there is a real choice.
   const audTracks = state.tracks.filter((t) => t.type === 'audio').length
   $('audbtn').hidden = audio || (state.web && audTracks < 2)
+  // A–B loop and the frame screenshot are native-player features: mpv owns the
+  // loop points and the decoder owns the frame. A browser exposes neither to the
+  // page, so on the web the buttons are hidden rather than left to refuse a tap.
+  for (const id of ['abbtn', 'shotbtn']) { const b = $(id); if (b) b.hidden = !!state.web }
   $('npTitle').textContent = it.name
   $('npMeta').textContent = audio ? 'audio · ' + bytes(it.size) : ''
   if (window.seb.setVideoVisible) window.seb.setVideoVisible(!audio)
@@ -2161,7 +2165,9 @@ const KEYS = [
 function buildKeys () {
   const g = $('scGrid')
   g.innerHTML = ''
+  const webBlocked = state.web ? /A–B|screenshot|subtitle delay|audio delay|window on top|next audio track/i : null
   for (const [k, what] of KEYS) {
+    if (webBlocked && webBlocked.test(what)) continue
     const row = document.createElement('div')
     row.className = 'sc-row'
     row.innerHTML = '<kbd></kbd><span></span>'
@@ -2501,6 +2507,7 @@ async function verifyRun (kind) {
     const subs = state.tracks.filter((t) => t.type === 'sub')
     chk('video: subtitle sidecar found', subs.length > 0, 'subs=' + subs.length + ' name=' + (subs[0] ? subs[0].title : ''))
     if (state.web) chk('web: audio chip hidden when there is only one track', $('audbtn').hidden === true, 'hidden=' + $('audbtn').hidden)
+    if (state.web) chk('web: A–B and screenshot controls hidden', $('abbtn').hidden === true && $('shotbtn').hidden === true, 'ab=' + $('abbtn').hidden + ' shot=' + $('shotbtn').hidden)
     if (subs.length) {
       const sub0 = state.sid
       click('subbtn'); await sleep(500)
