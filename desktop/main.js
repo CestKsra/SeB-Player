@@ -198,6 +198,12 @@ ipcMain.handle('ui:list-library', () => {
   return { root, items }
 })
 
+ipcMain.handle('ui:pick-any', async () => {
+  const r = await dialog.showOpenDialog(uiWin, { properties: ['openFile'] })
+  if (r.canceled || !r.filePaths[0]) return ''
+  return r.filePaths[0]
+})
+
 ipcMain.handle('ui:pick-folder', async () => {
   const r = await dialog.showOpenDialog(uiWin, { properties: ['openDirectory'] })
   if (r.canceled || !r.filePaths[0]) return { ok: false, reason: 'No folder chosen' }

@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('seb', {
   openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
   pickVideo: () => ipcRenderer.invoke('ui:pick-video'),
   pickFolder: () => ipcRenderer.invoke('ui:pick-folder'),
+  pickAny: () => ipcRenderer.invoke('ui:pick-any'),
   pickSubtitle: () => ipcRenderer.invoke('ui:pick-subtitle'),
   setFullscreen: () => ipcRenderer.invoke('ui:fullscreen'),
   listLibrary: () => ipcRenderer.invoke('ui:list-library'),

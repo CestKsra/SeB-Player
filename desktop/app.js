@@ -166,12 +166,60 @@ function saveProfile () {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(state.profile)) } catch (_) {}
 }
 
+// ---------------- vault ----------------
+// The phone keeps a private vault behind its PIN. On the desktop the same idea
+// covers files: a private list, kept out of the library, opened only with the
+// PIN of the profile that owns it.
+function vaultKey () { return 'seb.vault.' + (state.activeProfile || 'p1') }
+function loadVault () {
+  try { const v = JSON.parse(localStorage.getItem(vaultKey()) || '{}'); return Array.isArray(v.files) ? v.files : [] } catch (_) { return [] }
+}
+function saveVault () { try { localStorage.setItem(vaultKey(), JSON.stringify({ files: state.vault || [] })) } catch (_) {} }
+function paintVault () {
+  const host = $('vaultList')
+  if (!host) return
+  host.innerHTML = ''
+  const files = state.vault || []
+  if (!files.length) {
+    host.innerHTML = '<div class="prof-meta" style="padding:6px 2px 10px">Nothing private yet.</div>'
+    return
+  }
+  for (const f of files) {
+    const row = document.createElement('div')
+    row.className = 'prof-row'
+    const badge = document.createElement('div'); badge.className = 'prof-badge'; badge.textContent = '\u{1F512}'
+    const mid = document.createElement('div')
+    const nm = document.createElement('div'); nm.className = 'prof-name'; nm.textContent = f.name
+    const mt = document.createElement('div'); mt.className = 'prof-meta'; mt.textContent = 'Private'
+    mid.append(nm, mt)
+    const acts = document.createElement('div'); acts.className = 'prof-acts'
+    const ob = document.createElement('button'); ob.className = 'ghost'; ob.textContent = 'Open'
+    ob.onclick = () => openVaultFile(f)
+    const rb = document.createElement('button'); rb.className = 'ghost'; rb.textContent = 'Remove'
+    rb.onclick = () => { state.vault = (state.vault || []).filter((x) => x.file !== f.file); saveVault(); paintVault(); renderLibrary() }
+    acts.append(ob, rb)
+    row.append(badge, mid, acts)
+    host.appendChild(row)
+  }
+}
+function openVaultFile (f) {
+  const prof = (state.profiles || []).find((p) => p.id === state.activeProfile)
+  if (!prof || !prof.pin) { toast('Set a PIN on this profile first, in Profiles below.'); return }
+  vaultPending = f
+  askPin(state.activeProfile, 'vault')
+}
+function isPrivate (it) {
+  const list = state.vault || []
+  return list.some((v) => v.file === (it && (it.file || it.url)))
+}
+
 // ---------------- profiles ----------------
 // Every profile keeps its own copy of the settings above. A profile can carry a
 // PIN; the PIN itself is never stored, only a SHA-256 of it salted with the id.
 const PROFILES_KEY = 'seb.profiles.v1'
 const ACTIVE_PROFILE_KEY = 'seb.profiles.active'
 let pinPending = null
+let vaultPending = null
 
 function loadProfileList () {
   let list = []
@@ -264,10 +312,10 @@ function askPin (id, mode) {
   const e = (state.profiles || []).find((p) => p.id === id)
   if (!e) return
   pinPending = { id, mode }
-  $('pinTitle').textContent = mode === 'set' ? (e.pin ? 'Change the PIN' : 'Set a PIN') : 'Enter the PIN'
+  $('pinTitle').textContent = mode === 'set' ? (e.pin ? 'Change the PIN' : 'Set a PIN') : (mode === 'vault' ? 'Open the vault' : 'Enter the PIN')
   $('pinSub').textContent = mode === 'set'
     ? 'Four to eight digits for ' + (e.name || 'this profile') + '. It is stored only as a hash.'
-    : (e.name || 'This profile') + ' is locked.'
+    : (mode === 'vault' ? 'Private files open only with the PIN of ' + (e.name || 'this profile') + '.' : (e.name || 'This profile') + ' is locked.')
   $('pinOk').textContent = mode === 'set' ? 'Save' : 'Unlock'
   $('pinErr').textContent = ''
   $('pinInput').value = ''
@@ -291,6 +339,17 @@ async function pinSubmit () {
   }
   const h = await hashPin(pin, e.id)
   if (h !== e.pin) { $('pinErr').textContent = 'That PIN does not match.'; $('pinInput').value = ''; return }
+  if (pinPending.mode === 'vault') {
+    const f = vaultPending
+    vaultPending = null
+    $('pinDlg').hidden = true
+    pinPending = null
+    if (f) {
+      if (/\.(mp4|mkv|webm|mov|avi|m4v|mp3|m4a|aac|flac|wav|ogg)$/i.test(f.name)) play({ file: f.file, name: f.name, size: 0 })
+      else toast('Vault holds playable files for now: ' + f.name)
+    }
+    return
+  }
   const id = e.id
   $('pinDlg').hidden = true
   pinPending = null
@@ -300,6 +359,17 @@ async function pinSubmit () {
 $('pinOk').onclick = pinSubmit
 $('pinCancel').onclick = () => { $('pinDlg').hidden = true; pinPending = null }
 $('pinInput').onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); pinSubmit() } }
+$('vaultAdd').onclick = async () => {
+  if (!window.seb.pickAny) { toast('This build cannot pick a file here'); return }
+  const file = await window.seb.pickAny()
+  if (!file) return
+  const name = file.split(/[\\/]/).pop()
+  state.vault = (state.vault || []).filter((v) => v.file !== file).concat([{ file, name }])
+  saveVault()
+  paintVault()
+  renderLibrary()
+  toast('Added to the vault: ' + name)
+}
 $('profAdd').onclick = () => {
   const n = (state.profiles || []).length + 1
   const id = 'p' + Date.now().toString(36)
@@ -472,6 +542,7 @@ async function paintDiagnostics () {
 function paintSettings () {
   const p = state.profile
   paintProfiles()
+  paintVault()
   $('setName').value = p.name
   paintChips('setTheme', p.theme)
   paintChips('setAccent', p.accent)
@@ -613,8 +684,8 @@ function libraryView () {
 }
 
 function renderLibrary () {
-  const items = libraryView()
-  const pool = state.items.filter(kindMatch)
+  const items = libraryView().filter((i) => !isPrivate(i))
+  const pool = state.items.filter((i) => kindMatch(i) && !isPrivate(i))
   const l = $('liblist')
   l.innerHTML = ''
   $('libcount').textContent = items.length
@@ -2344,6 +2415,31 @@ async function demoRun () {
     console.log('VERIFY done ' + kind)
     return
   }
+  if (d === 'vault') {
+    // A private file: set a PIN, put a file in the vault, prove it leaves the
+    // library, and prove the PIN decides whether it opens.
+    const me = state.profiles.find((p) => p.id === state.activeProfile)
+    askPin(me.id, 'set'); await sleep(200)
+    $('pinInput').value = '4321'; await pinSubmit(); await sleep(400)
+    const secret = '/tmp/seb-lib/Two Tracks 2026 H264.mp4'
+    state.vault = [{ file: secret, name: 'Two Tracks 2026 H264.mp4' }]
+    saveVault(); renderLibrary(); renderRecent(); paintSettings(); await sleep(300)
+    const listed = [...document.querySelectorAll('#liblist .row-item')].some((r) => /Two Tracks/.test(r.textContent))
+    show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(400)
+    const vaultRows = document.querySelectorAll('#vaultList .prof-row').length
+    openVaultFile(state.vault[0]); await sleep(250)
+    const gate = !$('pinDlg').hidden
+    $('pinInput').value = '0000'; await pinSubmit(); await sleep(350)
+    const refused = !$('pinDlg').hidden
+    $('pinInput').value = '4321'; await pinSubmit(); await sleep(800)
+    const opened = !!state.current && /Two Tracks/.test(state.current.name || '')
+    console.log('VAULT rows=' + vaultRows + ' in_library=' + listed + ' gate=' + gate + ' wrong_refused=' + refused + ' opened=' + opened)
+    show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(600)
+    const vr = document.querySelector('#vaultList .prof-row')
+    if (vr) vr.scrollIntoView({ block: 'center' })
+    await sleep(900)
+    return
+  }
   if (d === 'hover') {
     const it = find('hevc') || state.items[0]
     if (!it) return console.log('DEMO: no file')
@@ -2642,6 +2738,7 @@ async function boot () {
   window.addEventListener('online', () => toast('Back online.'))
   state.profile = loadProfile()
   loadProfileList()
+  state.vault = loadVault()
   state.sync = loadSync()
   applyProfile()
   applySubStyle()
@@ -2700,7 +2797,7 @@ function renderRecent () {
     if (isBook(it)) return openBook(it)
     return play(it)
   }
-  for (const it of state.items.slice(0, 8)) r.appendChild(rowItem(it, () => openAny(it)))
+  for (const it of state.items.filter((x) => !isPrivate(x)).slice(0, 8)) r.appendChild(rowItem(it, () => openAny(it)))
 
   const watching = state.items
     .map((it) => ({ it, r: state.resume[resumeKey(it)] }))
