@@ -1606,7 +1606,11 @@ async function onDrop (e) {
   document.body.classList.remove('dropping')
   const files = Array.from((e.dataTransfer && e.dataTransfer.files) || [])
   if (!files.length) return
-  const paths = files.map((f) => (window.seb.pathForFile ? window.seb.pathForFile(f) : (f.path || ''))).filter(Boolean)
+  // A proof run cannot produce a real OS drop, so it may hand the handler the
+  // paths directly; everything after this line is the same code a drop uses.
+  const paths = (state.testDropPaths && state.testDropPaths.length)
+    ? state.testDropPaths.slice()
+    : files.map((f) => (window.seb.pathForFile ? window.seb.pathForFile(f) : (f.path || ''))).filter(Boolean)
   if (!paths.length) return
   const isSub = (p) => /\.(srt|vtt|ass|ssa)$/i.test(p)
   const isMedia = (p) => /\.(mp4|mkv|webm|mov|avi|m4v|ts|mp3|m4a|aac|flac|wav|ogg|opus|wma|aiff)$/i.test(p)
@@ -1615,7 +1619,9 @@ async function onDrop (e) {
   const dirs = paths.filter((p) => !isSub(p) && !isMedia(p))
   for (const s of subs) {
     const r = await window.seb.request('sub-add', s, 'select')
-    toast(r && r.error ? 'Subtitle failed: ' + r.error : 'Subtitle added: ' + s.split(/[\\/]/).pop())
+    // mpv answers a command it carried out with error: 'success'.
+    const bad = r && r.error && r.error !== 'success'
+    toast(bad ? 'Subtitle failed: ' + r.error : 'Subtitle added: ' + s.split(/[\\/]/).pop())
   }
   if (media.length) {
     const kindOf = (p) => (/\.(mp3|m4a|aac|flac|wav|ogg|opus|wma|aiff)$/i.test(p) ? 'audio' : 'video')
@@ -2330,6 +2336,51 @@ async function demoRun () {
     if (kind === 'unsupported') { await openMode(MODES[0]); await sleep(400) }
     await verifyRun(kind)
     console.log('VERIFY done ' + kind)
+    return
+  }
+  if (d === 'dropsub' || d === 'subbox') {
+    // The drop handler, end to end: a subtitle file arrives as a drop, mpv loads
+    // it, and the cue is on screen. Only the OS gesture itself is simulated.
+    const it = find('h264') || find('hevc')
+    if (!it) return console.log('DEMO: no video')
+    await play(it); await waitLoaded(); await sleep(1200)
+    const before = state.tracks.filter((t) => t.type === 'sub').length
+    const dt = new DataTransfer()
+    dt.items.add(new File(['placeholder'], 'Dropped AR.srt', { type: 'text/plain' }))
+    if (d === 'subbox') { state.profile.subBox = true; applySubStyle(); await sleep(400) }
+    state.testDropPaths = ['/tmp/seb-drop/Dropped AR.srt']
+    document.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+    await sleep(300)
+    state.testDropPaths = []
+    await sleep(2500)
+    seekTo(6); await sleep(1500)
+    const subs = state.tracks.filter((t) => t.type === 'sub')
+    console.log('DROPSUB before=' + before + ' after=' + subs.length + ' chip=' + $('subbtn').textContent + ' names=' + subs.map((t) => t.title || t.lang).join('|'))
+    return
+  }
+  if (d === 'webcue') {
+    // Proof path for the browser's own cue styling: a bright clip with a real
+    // subtitle file, so the no-background cue can be checked where it ships.
+    const src = state.demoUrl || 'assets/cue-test.mp4'
+    const srt = new URLSearchParams(location.search).get('srt') || 'assets/cue-test-ar.srt'
+    const v = $('webvideo')
+    if (!v) return console.log('DEMO: no web video')
+    state.web = true
+    document.body.classList.add('web')
+    show('player')
+    v.hidden = false
+    v.src = src
+    const tr = document.createElement('track')
+    tr.kind = 'subtitles'; tr.label = 'العربية'; tr.srclang = 'ar'; tr.default = true; tr.src = srt
+    v.appendChild(tr)
+    try { await v.play() } catch (_) {}
+    await new Promise((r) => setTimeout(r, 1200))
+    try { v.currentTime = 2.2 } catch (_) {}
+    await new Promise((r) => setTimeout(r, 1200))
+    const t = v.textTracks && v.textTracks[0]
+    if (t) t.mode = 'showing'
+    await new Promise((r) => setTimeout(r, 1500))
+    console.log('WEBCUE cue_showing=' + (t ? t.mode : 'none') + ' size=' + v.videoWidth + 'x' + v.videoHeight)
     return
   }
   if (d === 'mini') {
