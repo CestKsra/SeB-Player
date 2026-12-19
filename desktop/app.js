@@ -938,6 +938,7 @@ function setSpeed (v) {
 
 async function maybeResume (file) {
   if (!file) return
+  if (state.profile && state.profile.resume === false) return
   const r = await window.seb.resumeGet(file)
   if (!r || !r.pos || r.pos < 5) return
   const tail = r.dur ? Math.min(10, r.dur * 0.1) : 10
@@ -1238,6 +1239,7 @@ window.seb.onMpv((ev) => {
   }
   if (ev.type === 'mpv' && ev.event === 'file-loaded') {
     state.loaded = true
+    if (state.profile && state.profile.speed && state.profile.speed !== 1) setSpeed(state.profile.speed)
     if (state.current) maybeResume(state.current.file)
     tick()
   }
@@ -1389,6 +1391,15 @@ async function verifyRun (kind) {
     $('setName').dispatchEvent(new Event('input', { bubbles: true })); await sleep(300)
     chk('settings: greeting follows the name', $('hello').textContent === 'Hello Shehab' && $('hello').dir === 'ltr', $('hello').textContent + ' dir=' + $('hello').dir)
     chk('settings: profile saved', JSON.parse(localStorage.getItem('seb.profile.v1') || '{}').name === 'Shehab', localStorage.getItem('seb.profile.v1'))
+    chip('setSpeed', '1.5').click(); await sleep(200)
+    if (!state.items.length) { await openMode(MODES[0]); await sleep(400) }
+    const vid = state.items.find((i) => /\.mp4$/i.test(i.name || ''))
+    if (vid) {
+      await play(vid); await waitLoaded(); await sleep(1200)
+      chk('settings: default speed applied', Math.abs(state.speed - 1.5) < 0.01, 'speed=' + state.speed)
+      closePlayer(); show('settings'); $('title').textContent = 'Settings'
+    }
+    chip('setSpeed', '1').click(); await sleep(200)
     chip('setTheme', 'dark').click(); chip('setAccent', 'amber').click()
     $('setName').value = 'شهاب'; $('setName').dispatchEvent(new Event('input', { bubbles: true }))
     await sleep(300)
