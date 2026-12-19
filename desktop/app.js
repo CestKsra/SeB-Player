@@ -1379,6 +1379,27 @@ async function verifyRun (kind) {
     chk('books: position saved', localStorage.getItem('seb.bookpos.' + it.name) !== null, 'key=' + it.name + ' at=' + localStorage.getItem('seb.bookpos.' + it.name))
     return
   }
+  if (kind === 'pwa') {
+    const link = document.querySelector('link[rel="manifest"]')
+    chk('pwa: manifest linked', !!link && /\.webmanifest$/.test(link.href), link ? link.href.split('/').pop() : 'none')
+    if (link) {
+      const man = await (await fetch(link.href)).json()
+      chk('pwa: manifest parses', !!man.name && (man.icons || []).length >= 3, man.name + ' icons=' + (man.icons || []).length)
+    }
+    if ('serviceWorker' in navigator) {
+      await Promise.race([navigator.serviceWorker.ready.catch(() => {}), sleep(6000)])
+      const reg = await navigator.serviceWorker.getRegistration()
+      chk('pwa: service worker active', !!(reg && (reg.active || reg.installing || reg.waiting)), reg ? 'scope=' + reg.scope : 'none')
+      const keys = await caches.keys()
+      chk('pwa: shell cached', keys.some((k) => k.indexOf('seb-shell') === 0), keys.join(','))
+      if (reg && reg.active) {
+        const cached = await caches.open(keys.find((k) => k.indexOf('seb-shell') === 0) || 'none')
+        const hit = await cached.match('index.html')
+        chk('pwa: index.html cached', !!hit, hit ? 'yes' : 'no')
+      }
+    } else chk('pwa: service worker supported', false)
+    return
+  }
   if (kind === 'settings') {
     show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(300)
     const chip = (host, v) => document.querySelector('#' + host + ' .chip[data-v="' + v + '"]')
@@ -1612,6 +1633,12 @@ async function boot () {
   state.demo = window.seb.demo || ''
   state.demoUrl = window.seb.demoUrl || ''
   state.reader = Object.assign({ size: 17, theme: 'dark' }, readerPrefs())
+  // Offline shell: only a real http(s) origin can hold a service worker.
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.register('sw.js').catch(() => {})
+  }
+  window.addEventListener('offline', () => toast('You are offline. Files you already have keep playing; downloads and sync wait for the network.'))
+  window.addEventListener('online', () => toast('Back online.'))
   state.profile = loadProfile()
   applyProfile()
   paintSettings()
