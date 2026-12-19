@@ -198,6 +198,20 @@ ipcMain.handle('ui:list-library', () => {
   return { root, items }
 })
 
+ipcMain.handle('ui:save-backup', async (_e, text) => {
+  const stamp = new Date().toISOString().slice(0, 10)
+  const r = await dialog.showSaveDialog(uiWin, {
+    defaultPath: path.join(app.getPath('downloads'), 'seb-backup-' + stamp + '.json'),
+    filters: [{ name: 'SeB backup', extensions: ['json'] }]
+  })
+  if (r.canceled || !r.filePath) return ''
+  try { fs.writeFileSync(r.filePath, String(text || ''), 'utf8'); return r.filePath } catch (_) { return '' }
+})
+
+ipcMain.handle('ui:read-text', (_e, file) => {
+  try { return fs.readFileSync(file, 'utf8') } catch (_) { return '' }
+})
+
 ipcMain.handle('ui:pick-any', async () => {
   const r = await dialog.showOpenDialog(uiWin, { properties: ['openFile'] })
   if (r.canceled || !r.filePaths[0]) return ''

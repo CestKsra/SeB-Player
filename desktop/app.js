@@ -359,6 +359,43 @@ async function pinSubmit () {
 $('pinOk').onclick = pinSubmit
 $('pinCancel').onclick = () => { $('pinDlg').hidden = true; pinPending = null }
 $('pinInput').onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); pinSubmit() } }
+$('backupSave').onclick = async () => {
+  if (!window.seb.saveBackup) { toast('This build cannot write a backup file here'); return }
+  stashActiveProfile()
+  const data = {
+    app: 'SeB Player', kind: 'seb-backup', version: 1,
+    exportedAt: new Date().toISOString(),
+    activeProfile: state.activeProfile,
+    profiles: state.profiles || [],
+    vault: state.vault || []
+  }
+  const where = await window.seb.saveBackup(JSON.stringify(data, null, 2))
+  toast(where ? 'Backup saved: ' + where.split(/[\\/]/).pop() : 'Backup cancelled')
+}
+async function restoreFrom (file) {
+  if (!file) return false
+  try {
+    const text = await window.seb.readText(file)
+    const data = JSON.parse(text)
+    if (!data || data.kind !== 'seb-backup' || !Array.isArray(data.profiles) || !data.profiles.length) {
+      toast('That file is not a SeB backup'); return
+    }
+    state.profiles = data.profiles
+    state.vault = Array.isArray(data.vault) ? data.vault : []
+    state.activeProfile = data.profiles.some((p) => p.id === data.activeProfile) ? data.activeProfile : data.profiles[0].id
+    saveProfileList(); saveVault()
+    // Restoring must not stash the old settings over the profile being restored.
+    const restored = state.profiles.find((p) => p.id === state.activeProfile)
+    state.profile = Object.assign({}, PROFILE_DEFAULTS, (restored && restored.profile) || {})
+    saveProfile(); applyProfile(); paintSettings(); paintProfiles()
+    toast('Backup restored: ' + state.profiles.length + ' profile' + (state.profiles.length === 1 ? '' : 's'))
+    return true
+  } catch (e) { toast('Could not read that backup'); return false }
+}
+$('backupLoad').onclick = async () => {
+  if (!window.seb.pickAny) { toast('This build cannot read a backup here'); return }
+  await restoreFrom(await window.seb.pickAny())
+}
 $('vaultAdd').onclick = async () => {
   if (!window.seb.pickAny) { toast('This build cannot pick a file here'); return }
   const file = await window.seb.pickAny()
@@ -2413,6 +2450,15 @@ async function demoRun () {
     if (kind === 'unsupported') { await openMode(MODES[0]); await sleep(400) }
     await verifyRun(kind)
     console.log('VERIFY done ' + kind)
+    return
+  }
+  if (d === 'backup') {
+    const ok = await restoreFrom('/tmp/seb-backup-test.json')
+    console.log('BACKUP restored=' + ok + ' profiles=' + state.profiles.length + ' active=' + state.activeProfile + ' name=' + state.profile.name)
+    show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(600)
+    const row = [...document.querySelectorAll('.setrow')].find((r) => /Save a backup/.test(r.textContent))
+    if (row) row.scrollIntoView({ block: 'center' })
+    await sleep(800)
     return
   }
   if (d === 'vault') {
