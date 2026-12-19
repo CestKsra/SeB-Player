@@ -199,7 +199,10 @@ async function openMode (m) {
     } else {
       lib = await window.seb.listLibrary()
     }
-    state.items = lib.items; state.root = lib.root
+    const SIDE_RE = /\.(srt|vtt|ass|ssa|lrc)$/i
+    state.sidecars = lib.items.filter((x) => SIDE_RE.test(x.name || ''))
+    state.items = lib.items.filter((x) => !SIDE_RE.test(x.name || ''))
+    state.root = lib.root
     const tag = m.key === 'music' ? 'MUSIC — ' : m.key === 'documents' ? 'DOCUMENTS — ' : m.key === 'books' ? 'BOOKS — ' : 'VIDEO — '
     $('libtitle').textContent = tag + folderName(lib.root)
     $('libtitle').title = lib.root
@@ -621,6 +624,36 @@ function closePlayer () {
   state.loaded = false
 }
 
+// The browser has no mpv to auto-load a sidecar, so the web shell finds the
+// matching .srt/.vtt in the library itself and attaches it as a <track>.
+async function attachWebSidecar (it) {
+  if (!state.web) return
+  const v = $('webvideo')
+  if (!v) return
+  v.querySelectorAll('track').forEach((t) => t.remove())
+  state.tracks = state.tracks.filter((t) => t.type !== 'sub')
+  state.sid = null
+  state.webSidecar = ''
+  const stem = (n) => String(n || '').replace(/\.[a-z0-9]+$/i, '').toLowerCase()
+  const side = (state.sidecars || []).concat(state.items || []).find((x) => /\.(srt|vtt)$/i.test(x.name || '') && stem(x.name) === stem(it.name))
+  if (!side) return
+  try {
+    const src = side.url || (side.file instanceof Blob ? URL.createObjectURL(side.file) : side.file)
+    let text = await (await fetch(src)).text()
+    if (/\.srt$/i.test(side.name)) {
+      text = 'WEBVTT\n\n' + text.replace(/\r/g, '')
+        .replace(/(\d\d:\d\d:\d\d),(\d\d\d)/g, '$1.$2')
+        .replace(/^\d+\s*\n/gm, '')
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/vtt' }))
+    const tr = document.createElement('track')
+    tr.kind = 'subtitles'; tr.label = side.name; tr.srclang = 'en'; tr.src = url; tr.default = true
+    v.appendChild(tr)
+    state.webSidecar = side.name
+    state.tracks.push({ type: 'sub', id: 1, lang: 'en', title: side.name })
+  } catch (_) { /* a broken sidecar must never stop the video */ }
+}
+
 async function play (it) {
   const audio = isAudio(it)
   state.audio = audio
@@ -658,6 +691,7 @@ async function play (it) {
   requestAnimationFrame(() => {
     reportRect()
     window.seb.openVideo(it.file)
+    if (state.web) attachWebSidecar(it)
     // Audio has no picture: the video window is hidden again after the
     // engine starts, because starting mpv re-shows it.
     if (audio) {
@@ -795,12 +829,18 @@ function openSubMenu () {
   closeMenus()
   const m = $('submenu')
   m.innerHTML = ''
+  const webTrack = (on) => {
+    const tr = $('webvideo') ? $('webvideo').querySelector('track') : null
+    if (tr) tr.track.mode = on ? 'showing' : 'disabled'
+  }
   m.appendChild(menuItem('Off', '', !state.sid, () => {
-    mpvSet('sid', 'no'); state.sid = null; closeMenus(); tick()
+    if (state.web) webTrack(false); else mpvSet('sid', 'no')
+    state.sid = null; closeMenus(); tick()
   }))
   for (const t of tracksOf('sub')) {
     m.appendChild(menuItem(trackName(t), trackMeta(t), t.id === state.sid, () => {
-      mpvSet('sid', t.id); state.sid = t.id; closeMenus(); tick()
+      if (state.web) webTrack(true); else mpvSet('sid', t.id)
+      state.sid = t.id; closeMenus(); tick()
     }))
   }
   const add = document.createElement('button')
@@ -1124,7 +1164,13 @@ window.seb.onMpv((ev) => {
     else if (ev.name === 'volume') state.volume = Math.round(ev.value || 0)
     else if (ev.name === 'mute') state.mute = !!ev.value
     else if (ev.name === 'speed') state.speed = Number(ev.value || 1)
-    else if (ev.name === 'track-list') state.tracks = Array.isArray(ev.value) ? ev.value : []
+    else if (ev.name === 'track-list') {
+      state.tracks = Array.isArray(ev.value) ? ev.value : []
+      // The browser has no track-list of its own; keep the sidecar we attached.
+      if (state.web && state.webSidecar && !state.tracks.some((t) => t.type === 'sub')) {
+        state.tracks.push({ type: 'sub', id: 1, lang: 'en', title: state.webSidecar })
+      }
+    }
     else if (ev.name === 'sid') state.sid = typeof ev.value === 'number' ? ev.value : null
     else if (ev.name === 'aid') state.aid = typeof ev.value === 'number' ? ev.value : null
     tick()
