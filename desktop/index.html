@@ -21,6 +21,7 @@
       <button class="rail-item" data-rail="books"><span class="ri">▤</span><span class="rl">Books</span></button>
       <button class="rail-item" data-rail="documents"><span class="ri">▦</span><span class="rl">Documents</span></button>
       <button class="rail-item" data-rail="downloads"><span class="ri">↓</span><span class="rl">Downloads</span></button>
+      <button class="rail-item" data-rail="podcasts"><span class="ri">◎</span><span class="rl">Podcasts</span></button>
     </div>
     <div class="rail-foot">
       <button class="rail-item" data-rail="settings"><span class="ri">⚙</span><span class="rl">Settings</span></button>
@@ -316,6 +317,17 @@
     </div>
     <div class="section" id="libcount"></div>
     <div class="list" id="liblist"></div>
+  </section>
+
+  <section id="podcasts" class="screen" hidden>
+    <div class="libhead">
+      <h1 id="podtitle">Podcasts</h1>
+      <div class="grow"></div>
+      <input id="feedUrl" class="linkinput" placeholder="Feed address (https://…)" aria-label="Feed address">
+      <button id="feedAdd" class="ghost">Add feed</button>
+    </div>
+    <div class="prof-meta" id="feedStatus">Paste an RSS feed address and press Add feed.</div>
+    <div class="list" id="podList"></div>
   </section>
 
   <section id="player" class="screen" hidden>

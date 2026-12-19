@@ -684,3 +684,14 @@ body.web #bar{background:transparent}
   .prof-acts{grid-column:1 / -1;justify-content:flex-start;flex-wrap:wrap}
   .prof-name,.prof-meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
+
+/* The podcasts screen reads left to right like the rest of the desktop shell,
+   whatever the profile name's direction is. */
+#podcasts{direction:ltr;text-align:left}
+#podcasts .libhead{direction:ltr}
+#podcasts .row-item{direction:ltr}
+#podcasts .section{text-align:left}
+#podcasts .linkinput{min-width:280px}
+#podcasts .row-item .rowq{margin-inline-start:auto}
+#podcasts .row-item .rowbody{min-width:0}
+#podcasts .row-item .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

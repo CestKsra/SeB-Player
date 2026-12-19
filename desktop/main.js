@@ -208,6 +208,23 @@ ipcMain.handle('ui:save-backup', async (_e, text) => {
   try { fs.writeFileSync(r.filePath, String(text || ''), 'utf8'); return r.filePath } catch (_) { return '' }
 })
 
+ipcMain.handle('net:fetch-text', (_e, url) => new Promise((resolve) => {
+  let done = false
+  const finish = (v) => { if (!done) { done = true; resolve(v) } }
+  try {
+    const lib = url.startsWith('https:') ? require('https') : require('http')
+    const req = lib.get(url, { timeout: 12000, headers: { 'user-agent': 'SeB Player/desktop' } }, (res) => {
+      if (res.statusCode && res.statusCode >= 400) { res.resume(); return finish({ error: 'HTTP ' + res.statusCode }) }
+      let body = ''
+      res.setEncoding('utf8')
+      res.on('data', (c) => { body += c; if (body.length > 16 * 1024 * 1024) { res.destroy(); finish({ error: 'feed too large' }) } })
+      res.on('end', () => finish({ text: body }))
+    })
+    req.on('timeout', () => { req.destroy(); finish({ error: 'timed out' }) })
+    req.on('error', (err) => finish({ error: String(err.message || err) }))
+  } catch (err) { finish({ error: String(err.message || err) }) }
+}))
+
 ipcMain.handle('ui:read-text', (_e, file) => {
   try { return fs.readFileSync(file, 'utf8') } catch (_) { return '' }
 })

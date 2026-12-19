@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('seb', {
   pickAny: () => ipcRenderer.invoke('ui:pick-any'),
   saveBackup: (text) => ipcRenderer.invoke('ui:save-backup', text),
   readText: (file) => ipcRenderer.invoke('ui:read-text', file),
+  fetchText: (url) => ipcRenderer.invoke('net:fetch-text', url),
   pickSubtitle: () => ipcRenderer.invoke('ui:pick-subtitle'),
   setFullscreen: () => ipcRenderer.invoke('ui:fullscreen'),
   listLibrary: () => ipcRenderer.invoke('ui:list-library'),

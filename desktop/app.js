@@ -80,7 +80,7 @@ function bytes (n) {
 
 function show (name) {
   state.screen = name
-  for (const s of ['home', 'library', 'player', 'docs', 'downloads', 'settings']) $(s).hidden = s !== name
+  for (const s of ['home', 'library', 'player', 'docs', 'downloads', 'settings', 'podcasts']) $(s).hidden = s !== name
   $('back').hidden = name === 'home'
   $('brand').hidden = name !== 'home'
   $('title').hidden = name === 'home'
@@ -128,6 +128,7 @@ function wireRail () {
   if (!$('rail')) return
   const go = {
     home: () => { show('home'); renderHome(); $('title').textContent = '' },
+    podcasts: () => { show('podcasts'); $('title').textContent = 'Podcasts'; renderPodcasts() },
     downloads: () => openDownloads(),
     settings: () => { show('settings'); $('title').textContent = 'Settings'; paintSettings() }
   }
@@ -138,7 +139,7 @@ function wireRail () {
   // Ctrl/Cmd + 1..6 jumps between sections; plain digits stay with the player.
   window.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return
-    const order = ['home', 'video', 'music', 'books', 'documents', 'downloads']
+    const order = ['home', 'video', 'music', 'books', 'documents', 'downloads', 'podcasts']
     const i = Number(e.key) - 1
     if (!(i >= 0 && i < order.length)) return
     e.preventDefault()
@@ -165,6 +166,91 @@ function loadProfile () {
 function saveProfile () {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(state.profile)) } catch (_) {}
 }
+
+// ---------------- podcasts ----------------
+// The phone has a podcasts section. On the desktop the same thing is a feed
+// reader: an RSS address, the newest episodes, and a player that already knows
+// how to stream a URL.
+function feedKey () { return 'seb.feeds.' + (state.activeProfile || 'p1') }
+function loadFeeds () {
+  try { const v = JSON.parse(localStorage.getItem(feedKey()) || '[]'); return Array.isArray(v) ? v : [] } catch (_) { return [] }
+}
+function saveFeeds () { try { localStorage.setItem(feedKey(), JSON.stringify(state.feeds || [])) } catch (_) {} }
+function parseFeed (text, url) {
+  const doc = new DOMParser().parseFromString(text, 'text/xml')
+  if (doc.querySelector('parsererror')) throw new Error('that address did not return a feed')
+  const channel = doc.querySelector('channel')
+  const items = [...doc.querySelectorAll('item, entry')]
+  const pick = (node, tags) => {
+    for (const t of tags) { const el = node.querySelector(t); if (el && el.textContent.trim()) return el.textContent.trim() }
+    return ''
+  }
+  const episodes = items.map((it) => {
+    let enc = ''
+    const enclosure = it.querySelector('enclosure')
+    if (enclosure) enc = enclosure.getAttribute('url') || ''
+    if (!enc) { const link = it.querySelector('link'); if (link) enc = link.getAttribute('href') || link.textContent.trim() }
+    return {
+      title: pick(it, ['title']) || 'Episode',
+      date: pick(it, ['pubDate', 'published', 'updated']),
+      url: enc,
+      show: channel ? pick(channel, ['title']) : ''
+    }
+  }).filter((e) => /\.(mp3|m4a|aac|ogg|opus|wav|mp4)(\?|$)/i.test(e.url) || /^https?:/.test(e.url))
+  return {
+    title: channel ? pick(channel, ['title']) || url : url,
+    url,
+    episodes: episodes.slice(0, 60)
+  }
+}
+async function addFeed (address) {
+  const url = String(address || '').trim()
+  if (!/^https?:\/\//i.test(url)) { $('feedStatus').textContent = 'That does not look like an address.'; return }
+  if (!window.seb.fetchText) { $('feedStatus').textContent = 'This build cannot fetch a feed here.'; return }
+  $('feedStatus').textContent = 'Reading ' + url + ' …'
+  const res = await window.seb.fetchText(url)
+  if (!res || res.error) { $('feedStatus').textContent = 'Could not read that feed: ' + ((res && res.error) || 'no answer'); return }
+  let feed
+  try { feed = parseFeed(res.text, url) } catch (e) { $('feedStatus').textContent = String(e.message || e); return }
+  if (!feed.episodes.length) { $('feedStatus').textContent = 'That feed has no playable episodes.'; return }
+  state.feeds = (state.feeds || []).filter((f) => f.url !== url).concat([feed])
+  saveFeeds()
+  $('feedStatus').textContent = feed.title + ' · ' + feed.episodes.length + ' episodes'
+  renderPodcasts()
+}
+function renderPodcasts () {
+  const host = $('podList')
+  if (!host) return
+  host.innerHTML = ''
+  const feeds = state.feeds || []
+  if (!feeds.length) {
+    host.innerHTML = '<div class="empty">No feed yet. A podcast address usually ends in .xml or /feed.</div>'
+    return
+  }
+  for (const f of feeds) {
+    const head = document.createElement('div')
+    head.className = 'section'
+    head.textContent = f.title
+    host.appendChild(head)
+    for (const ep of f.episodes.slice(0, 12)) {
+      const row = document.createElement('div')
+      row.className = 'row-item'
+      const thumb = document.createElement('div'); thumb.className = 'thumb'; thumb.textContent = '◎'
+      const mid = document.createElement('div'); mid.className = 'rowbody'
+      const nm = document.createElement('div'); nm.className = 't'; nm.textContent = ep.title
+      const mt = document.createElement('div'); mt.className = 'm'
+      mt.textContent = ep.date ? new Date(ep.date).toLocaleDateString() : 'episode'
+      mid.append(nm, mt)
+      const spacer = document.createElement('div'); spacer.className = 'row-spacer'
+      const play = document.createElement('button'); play.className = 'rowq icon'; play.textContent = '▶'
+      play.onclick = () => play({ file: ep.url, url: ep.url, name: ep.title, size: 0 })
+      row.append(thumb, mid, spacer, play)
+      host.appendChild(row)
+    }
+  }
+}
+$('feedAdd').onclick = () => addFeed($('feedUrl').value)
+$('feedUrl').onkeydown = (e) => { if (e.key === 'Enter') addFeed($('feedUrl').value) }
 
 // ---------------- milestones ----------------
 // The phone hands out achievements as you use it. The desktop keeps the same
@@ -2535,6 +2621,16 @@ async function demoRun () {
     console.log('VERIFY done ' + kind)
     return
   }
+  if (d === 'podcasts') {
+    // A real feed over the network: parse it, list the newest episodes.
+    show('podcasts'); $('title').textContent = 'Podcasts'
+    await addFeed('https://feeds.npr.org/510289/podcast.xml')
+    await sleep(1500)
+    const rows = document.querySelectorAll('#podList .row-item').length
+    console.log('PODCASTS rows=' + rows + ' status=' + $('feedStatus').textContent + ' feeds=' + (state.feeds || []).length)
+    await sleep(500)
+    return
+  }
   if (d === 'milestones') {
     // Real counts only: play a file, let the clock run, show the list.
     const it = find('hevc') || state.items[0]
@@ -2885,6 +2981,7 @@ async function boot () {
   loadProfileList()
   state.vault = loadVault()
   state.stats = loadStats()
+  state.feeds = loadFeeds()
   state.sync = loadSync()
   applyProfile()
   applySubStyle()
