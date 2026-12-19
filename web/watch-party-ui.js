@@ -44,10 +44,15 @@
  *   setHostOnlyControl(locked) / setRole(isHost) / showToast(text)
  *     — also synced from glue status lines (policy/control notices
  *     toast over the video while the panel is closed),
- *   setCountdown(n) / startCountdown(seconds) — prepared component;
- *     no countdown state is emitted by watch-party.js/glue yet (the
- *     relay schedules play +1500ms internally), so nothing calls it
- *     until the glue forwards the scheduled-start deadline.
+ *   setCountdown(n) / startCountdown(seconds) — glue forwards the
+ *     core 'scheduled' event (relay play +1500ms) into startCountdown.
+ *   setInvite(text, code) — prefill the join box (invite-link landing).
+ *   setReady(bool) — reflect auto-ready (exact file / download / offset
+ *     continue) on the ready button.
+ *   setConnection('connected'|'reconnecting'|null) — unsynced banner
+ *     over the video, visible even with the drawer closed.
+ *   onContinueOffset(seconds) — different-file guest continues with a
+ *     manual offset (core setLocalOffsetSec) instead of downloading.
  */
 ;(function (root, factory) {
   const api = factory()
@@ -71,9 +76,9 @@
     switch (verdict) {
       case 'exact': return 'Same file — ready to watch together.'
       case 'same-duration-different-file':
-        return 'Same length, different file. Sync may drift; check the offset before starting.'
+        return 'Same length, different file (likely another encode). Continue below with an offset if scenes line up, or download the host copy.'
       case 'different':
-        return 'Different file. Download the host copy, or pick the matching file.'
+        return 'Different file. Download the host copy, pick the matching file, or continue below with an offset if it is the same film.'
       case 'invalid': return 'That file could not be identified.'
       default: return 'Pick your copy of the film, or download the host copy.'
     }
@@ -98,6 +103,7 @@
       bits.push('downloading ' + Math.round(
         (member.transferHave || 0) / member.transferTotal * 100) + '%')
     }
+    if (member.connected === false) bits.push('disconnected — unsynced')
     bits.push(member.ready ? 'ready' : 'not ready')
     return bits.join(' · ')
   }
@@ -327,8 +333,9 @@
     hostOnlyBtn.onclick = () => pickControl(true, hostOnlyBtn)
     renderControl()
 
-    // File-match gate banner (Syncplay-style: nobody starts until
-    // every roster entry has the same file / is ready).
+    // Ready-check banner. Advisory ONLY — nothing in the relay/core
+    // blocks play until everyone is ready, so the text must not claim
+    // it does; it reports the roster state honestly.
     const gate = el('div', 'wp-gate')
     gate.hidden = true
     root.appendChild(gate)
@@ -386,6 +393,38 @@
     pickRow.appendChild(pickBtn)
     pickRow.appendChild(downloadBtn)
     root.appendChild(pickRow)
+
+    // Different-file continue path: shown by setVerdict for
+    // same-duration-different-file / different. Offset = seconds to ADD
+    // to the room position for this copy (intro/logo length difference);
+    // glue wires it to core setLocalOffsetSec + ready. Honest label:
+    // sync then follows position+offset, drift is still possible.
+    const offsetBox = el('div', 'wp-offset')
+    offsetBox.hidden = true
+    offsetBox.appendChild(el('div', 'wp-control-label',
+      'Continue with this copy anyway'))
+    const offsetRow = el('div', 'wp-row')
+    const offsetInput = el('input', 'wp-code wp-offset-input')
+    offsetInput.type = 'number'
+    offsetInput.step = '0.5'
+    offsetInput.value = '0'
+    offsetInput.title = 'Offset in seconds added to the room position'
+    const offsetBtn = el('button', 'wp-primary', 'Continue + mark ready')
+    offsetBtn.onclick = () => {
+      const sec = Number(offsetInput.value)
+      if (!Number.isFinite(sec) || Math.abs(sec) > 3600) {
+        retrigger(offsetInput, 'wp-shake', 350); return
+      }
+      retrigger(offsetBtn, 'wp-pop', 450)
+      h.onContinueOffset && h.onContinueOffset(sec)
+    }
+    offsetRow.appendChild(offsetInput)
+    offsetRow.appendChild(el('span', 'wp-control-hint', 's offset'))
+    offsetRow.appendChild(offsetBtn)
+    offsetBox.appendChild(offsetRow)
+    offsetBox.appendChild(el('div', 'wp-control-hint',
+      'Use +/− seconds if your copy starts earlier/later (logos, intros). Playback syncs to room position + offset; a different encode can still drift.'))
+    root.appendChild(offsetBox)
 
     // Host-file download progress (guest) / upload progress (host).
     const transferBox = el('div', 'wp-transfer')
@@ -467,6 +506,11 @@
       if (toastTimer) clearTimeout(toastTimer)
       toastTimer = setTimeout(() => { toast.hidden = true }, 2600)
     }
+    // Unsynced/reconnecting banner: over the video, drawer or not.
+    const banner = el('div', 'wp-banner')
+    banner.hidden = true
+    banner.setAttribute && banner.setAttribute('role', 'status')
+    banner.setAttribute && banner.setAttribute('aria-live', 'polite')
     const countdown = el('div', 'wp-countdown')
     countdown.hidden = true
     const countdownNum = el('div', 'wp-countdown-num', '')
@@ -480,6 +524,7 @@
       const host = root.parentNode || doc.body
       if (!host || !host.appendChild) return
       host.appendChild(floatLayer)
+      host.appendChild(banner)
       host.appendChild(toast)
       host.appendChild(bottomBar)
       host.appendChild(countdown)
@@ -568,21 +613,30 @@
       const allExact = members.every((m) => m.fileVerdict === 'exact')
       const anyWrong = members.some((m) =>
         m.fileVerdict === 'different' || m.fileVerdict === 'invalid')
+      const anyOffset = members.some((m) =>
+        m.fileVerdict === 'same-duration-different-file')
+      const anyDown = members.some((m) => m.connected === false)
       const allReady = members.every((m) => m.ready)
       gate.hidden = false
       delCls(gate, 'wp-gate-ok'); delCls(gate, 'wp-gate-warn')
-      if (allExact && allReady) {
-        gate.textContent = 'Everyone has the same file and is ready ✓'
+      if (anyDown) {
+        gate.textContent = 'Someone is disconnected and unsynced — they rejoin and resync automatically when their connection returns.'
+        addCls(gate, 'wp-gate-warn')
+      } else if (allExact && allReady) {
+        gate.textContent = 'Ready check ✓ everyone has the same file and is ready. Press play — a short countdown syncs the start.'
         addCls(gate, 'wp-gate-ok')
         retrigger(gate, 'wp-pop', 500)
-      } else if (anyWrong) {
-        gate.textContent = 'Someone has a different file — sync waits for the matching copy.'
+      } else if (anyWrong && !allReady) {
+        gate.textContent = 'Someone has a different file and is not ready — they can download the host copy, or continue with an offset. Play is not blocked, but they may be out of sync.'
         addCls(gate, 'wp-gate-warn')
+      } else if (allReady && anyOffset) {
+        gate.textContent = 'Everyone is ready; at least one copy differs and is continuing with an offset — watch for drift.'
+        addCls(gate, 'wp-gate-ok')
       } else if (allExact) {
-        gate.textContent = 'Same file everywhere — waiting for everyone to be ready.'
+        gate.textContent = 'Same file everywhere — ready check: waiting for everyone to mark ready (play is not blocked).'
         addCls(gate, 'wp-gate-ok')
       } else {
-        gate.textContent = 'Checking everyone has the same file…'
+        gate.textContent = 'Ready check: waiting for everyone to pick/download their copy and mark ready (play is not blocked).'
       }
     }
 
@@ -692,6 +746,32 @@
         refreshBar()
       },
       showToast,
+      setInvite (text, code) {
+        if (text) codeInput.value = text
+        if (code) {
+          status.textContent = 'Invite received for room ' + code +
+            ' — tap Join, then pick your copy or download the host copy.'
+        }
+      },
+      setReady (v) {
+        ready = !!v
+        readyBtn.textContent = ready ? 'Ready ✓' : 'I am ready'
+        if (ready) addCls(readyBtn, 'wp-ready-on')
+        else delCls(readyBtn, 'wp-ready-on')
+      },
+      setConnection (state) {
+        mountOverlays()
+        if (state === 'reconnecting') {
+          banner.textContent = '⚠ Connection lost — you are unsynced. ' +
+            'Playback is paused here; reconnecting automatically…'
+          banner.hidden = false
+          retrigger(banner, 'wp-toast-in', 450)
+        } else if (state === 'connected') {
+          banner.hidden = true
+        } else {
+          banner.hidden = true
+        }
+      },
       setCode (code) {
         codeLabel.textContent = code ? 'Room ' + code : ''
         if (code) panel.setInRoom(true)
@@ -703,6 +783,8 @@
         // same-file choice stays available.
         if (v === 'different') retrigger(hostTransferBtn, 'wp-pop', 600)
         if (v === 'exact') panel.setGuestChoice('same-file')
+        offsetBox.hidden = !(v === 'same-duration-different-file' ||
+          v === 'different')
       },
       setRoster (members) {
         const list = members || []
@@ -772,8 +854,7 @@
         if (!emoji) return
         spawnPopup(emoji, name)
       },
-      // Prepared countdown component (see header): glue forwards the
-      // scheduled-start deadline when protocol state exposes it.
+      // Countdown component: glue forwards core 'scheduled' startsInMs.
       setCountdown (n) {
         mountOverlays()
         if (countdownHideTimer) { clearTimeout(countdownHideTimer); countdownHideTimer = null }
@@ -787,14 +868,23 @@
         }
       },
       startCountdown (seconds) {
-        let n = Math.max(0, Math.round(seconds || 3))
+        // Fractional seconds allowed: ticks align to the real deadline
+        // (relay play is ~1.5s out, so 2 -> 1 -> ▶ lands on the start,
+        // not half a second after it).
+        const total = Math.max(0, Number(seconds) || 3)
+        let n = Math.ceil(total)
         panel.setCountdown(n)
-        if (countdownTimer) clearInterval(countdownTimer)
-        countdownTimer = setInterval(() => {
+        if (countdownTimer) clearTimeout(countdownTimer)
+        const tick = () => {
           n -= 1
           panel.setCountdown(n)
-          if (n <= 0) { clearInterval(countdownTimer); countdownTimer = null }
-        }, 1000)
+          if (n > 0) countdownTimer = setTimeout(tick, 1000)
+          else countdownTimer = null
+        }
+        if (n > 0) {
+          countdownTimer = setTimeout(tick,
+            Math.max(50, (total - Math.floor(total)) * 1000 || 1000))
+        }
       },
       setTransfer (progress, mode, state) {
         if (state) transferState = state

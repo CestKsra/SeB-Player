@@ -227,6 +227,38 @@
   text-transform: uppercase; color: #f2ead9;
   text-shadow: 0 2px 14px rgba(0,0,0,.8); }
 
+/* Unsynced/reconnecting banner over the video (drawer or not). */
+.wp-banner { position: fixed; left: 50%;
+  top: max(64px, env(safe-area-inset-top)); transform: translateX(-50%);
+  z-index: 86; max-width: calc(100vw - 32px); box-sizing: border-box;
+  text-align: center; padding: 10px 16px; border-radius: 14px;
+  font-size: 13px; font-weight: 700; line-height: 1.4; color: #f6d9d3;
+  background: rgba(46,16,13,.94); border: 1px solid rgba(224,104,90,.75);
+  box-shadow: 0 12px 34px rgba(0,0,0,.55); }
+.wp-banner[hidden] { display: none; }
+.wp-banner.wp-toast-in { animation: wp-toast-in var(--t3)
+  cubic-bezier(.22,1.36,.36,1) both; }
+/* Invite-link landing: panel mounted on <body> while the player screen
+   is hidden; below the profile gate (z 80) so profile choice still
+   comes first, above the app shell. Docks back into #partyHost on join. */
+.wp-panel.wp-standalone { position: fixed; z-index: 65;
+  inset-inline-end: 12px; bottom: max(84px, env(safe-area-inset-bottom));
+  width: min(340px, calc(100vw - 24px)); }
+/* Different-file offset continue. */
+.wp-offset { margin: 8px 0; padding: 10px; border-radius: 12px;
+  border: 1px solid rgba(217,164,65,.4);
+  background: rgba(217,164,65,.06); animation: wp-fade .3s ease both; }
+.wp-offset[hidden] { display: none; }
+.wp-offset-input { flex: 0 0 84px; }
+@media (max-width: 640px) {
+  .wp-panel.wp-standalone { inset-inline: 10px; width: auto;
+    bottom: max(76px, env(safe-area-inset-bottom)); }
+  .wp-banner { top: max(52px, env(safe-area-inset-top)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wp-banner.wp-toast-in { animation: wp-fade .14s ease both; }
+}
+
 /* Shared-control toggle: Shared (default) / Host only segmented. */
 .wp-control { display: flex; align-items: center; justify-content: space-between;
   gap: 10px; flex-wrap: wrap; margin: 10px 0 2px; }

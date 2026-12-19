@@ -10,9 +10,11 @@
  * change is a guest-lock guard in seekTo/setSpeed/playpause (see
  * patches/app.js.patch) — sync itself bypasses those via seb.cmd.
  *
- * CONFIG: relayUrl/inviteBase are PLACEHOLDERS until the relay domain
- * exists; configReady() refuses to connect while PLACEHOLDER is present
- * (panel shows 'needs the relay address configured first'). Pin the
+ * CONFIG: relayUrl is the sync/transfer relay; inviteBase is the WEB
+ * APP origin guests open (NOT the relay — its /party/<code> path 404s
+ * as JSON). Invite links are <inviteBase>/?party=<code>#k=<key>; on
+ * load the glue spots ?party= in the URL, opens the panel standalone
+ * (the player screen may be hidden) with the invite prefilled. Pin the
  * same host in index.html CSP connect-src when it exists (both wss://
  * and https:// — canonical entry is POST /rooms + ws /rooms/:code/ws,
  * see ../PROTOCOL.md). relayUrl is the BASE (wss://host, no path).
@@ -37,7 +39,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   const CONFIG = {
     relayUrl: 'wss://seb-watch-party-relay.ksracave.workers.dev',
-    inviteBase: 'https://seb-watch-party-relay.ksracave.workers.dev',
+    inviteBase: 'https://seb-player-web.ksracave.workers.dev',
     iceServers: null // null = STUN default; inject TURN at runtime
   }
   function configReady (cfg) {
@@ -70,11 +72,16 @@
     let pendingOffer = null // {from, manifest} guest side
     let transferEnabled = null // /health features.transfer cache
     let downloadedStore = null // for keepFile=false cleanup on leave
+    let downloadedItem = null // library item for the downloaded copy
+    let pendingLocalItem = null // different-file pick awaiting offset continue
     let autoAcceptTriedFor = null
+    let wasInRoom = false // joined/hosted at least once this session
+    let connectionDown = false // socket dropped while in a room
     // Settings (mirrors Android name + desktop fields). Persisted in
     // localStorage (web + Electron renderer) and, on Electron, in
     // userData/watch-party/settings.json via party-ipc.
     const SETTINGS_KEY = 'seb-watch-party-settings'
+    const KEPT_KEY = 'seb-watch-party-kept' // kept-download registry
     const settings = { name: '', relayUrl: '', defaultMode: 'same-file',
       controlPermission: 'shared', autoAccept: false, keepFile: true,
       chat: true, reactions: true }
@@ -109,8 +116,8 @@
       Object.assign(settings, cleanSettings(next))
       if (settings.relayUrl && /^wss?:\/\//.test(settings.relayUrl)) {
         cfg.relayUrl = settings.relayUrl.replace(/\/+$/, '')
-        cfg.inviteBase = cfg.relayUrl.replace(/^wss:/, 'https:')
-          .replace(/^ws:/, 'http:')
+        // inviteBase stays the web app: deriving it from the relay
+        // produced invite links that land on relay 404 JSON.
         if (settings.relayUrl !== prevRelay) transferEnabled = null
       }
       panel.setSettings(settings)
@@ -127,6 +134,7 @@
       onHost: () => hostRoom().catch(showError),
       onJoin: (text) => joinRoom(text).catch(showError),
       onReady: (ready) => party && party.setReady(ready),
+      onContinueOffset: (sec) => continueWithOffset(sec).catch(showError),
       onLock: (locked) => party && party.lockRoom(locked),
       // Host-only control toggle (default OFF = shared control).
       // UI toggle wiring is the panel/animation agent's; callback ready.
@@ -157,6 +165,35 @@
     }, WP.REACTIONS)
     $('partyHost').appendChild(panel.root)
     applySettings(settings, { skipSave: true })
+    // Invite-link landing: ?party=<code>#k=<key> on the web app root.
+    // The panel normally lives inside the (hidden) player screen, so
+    // mount it standalone on <body> until joined, prefilled with the
+    // full invite (key included) — one tap on Join. No auto-join: the
+    // guest chooses their profile/name first.
+    let inviteLanding = null
+    try {
+      const href = win.location && win.location.href
+      const inv = href && WP.parseInvite(href)
+      // Only a real invite URL, not a bare code that happens to be the
+      // whole href (impossible) — require the party=/party/ marker.
+      if (inv && /(?:party|join)[\/=]/i.test(href)) inviteLanding = inv
+      if (inviteLanding && doc.body) {
+        if (panel.root.classList) panel.root.classList.add('wp-standalone')
+        doc.body.appendChild(panel.root)
+        panel.setInvite(href, inviteLanding.code)
+        panel.show()
+      }
+    } catch (_) {}
+    function dockPanel () {
+      // Back into the player screen once in a room / playing.
+      try {
+        if (panel.root.classList) {
+          panel.root.classList.remove('wp-standalone')
+        }
+        $('partyHost').appendChild(panel.root)
+      } catch (_) {}
+    }
+    restoreKeptDownloads()
     if (win.seb && win.seb.partySettingsGet) {
       win.seb.partySettingsGet().then((stored) => {
         if (stored) applySettings(stored, { skipSave: true })
@@ -201,26 +238,66 @@
         name: playerName()
       })
       party.on('room', (r) => {
+        wasInRoom = true
         panel.setCode(r.code)
         panel.setRole(true)
+        dockPanel()
         inviteLink = WP.buildInviteLink(cfg.inviteBase, r.code, transferKey)
-        panel.setStatus('Room open. Send the invite link; guests without the film can download your copy, then everyone plays locally.')
+        panel.setStatus(r.rejoined
+          ? 'Reconnected — room is back in sync.'
+          : 'Room open. Send the invite link; guests without the film can download your copy, then everyone plays locally.')
         if (settings.controlPermission === 'host-only') {
           party.setHostOnlyControl(true)
         }
         maybeOfferToGuests(r.roster)
       })
       party.on('joined', (r) => {
+        wasInRoom = true
         panel.setCode(r.code)
         panel.setRole(false)
         panel.setRoster(r.roster)
+        dockPanel()
         // Shared control default: guests control playback too. Lock
         // only if the host turned host-only control on.
         applyControlLock()
         startControlWatcher()
-        panel.setGuestChoice(settings.defaultMode)
-        panel.setStatus('Joined. Pick your copy of the film, or download the host copy. ' +
-          'Anyone can pause/play/seek for everyone.')
+        if (r.rejoined) {
+          // Core already re-applied the room state (position/play) on
+          // 'joined'; just say so — do not reset choice/verdict/ready.
+          panel.setStatus('Reconnected — resynced to the room position.')
+        } else {
+          panel.setGuestChoice(settings.defaultMode)
+          panel.setStatus('Joined. Pick your copy of the film, or download the host copy. ' +
+            'Anyone can pause/play/seek for everyone.')
+        }
+      })
+      // Disconnect: clear unsynced banner + pause locally so this
+      // device does not drift ahead alone; core drops volatile sync
+      // frames while down, and 'joined'/'room' on reconnect resyncs.
+      party.on('transport', (s) => {
+        if (s === 'closed' && wasInRoom && party && party.role) {
+          if (connectionDown) return
+          connectionDown = true
+          panel.setConnection('reconnecting')
+          panel.setStatus('Connection lost — you are unsynced. Playback paused here; reconnecting…')
+          panel.showToast('⚠ Watch Party disconnected — unsynced, reconnecting…')
+          panel.addChat({ name: 'Watch Party', system: true,
+            text: 'Connection lost — unsynced. Reconnecting…' })
+          if (appState && !appState.paused && win.seb && win.seb.cmd) {
+            win.seb.cmd('set_property', 'pause', true)
+          }
+          lastLocalState = snapshot() // watcher must not broadcast this
+        } else if (s === 'open' && connectionDown) {
+          connectionDown = false
+          panel.setConnection('connected')
+          panel.setStatus('Reconnected — resyncing to the room…')
+        }
+      })
+      // Countdown wiring: relay schedules play ~1.5s out; core emits
+      // 'scheduled' with the real delay, panel counts it down.
+      party.on('scheduled', (ev) => {
+        const sec = (ev.startsInMs || 0) / 1000
+        if (sec >= 0.4 && sec <= 10) panel.startCountdown(sec)
       })
       party.on('control', (c) => {
         const who = (c.origin && c.origin.name) || 'Someone'
@@ -283,6 +360,8 @@
               ? 'Relay download quota for this room is used up. Try again on a direct connection, or share the file another way.'
               : 'Room error: ' + code))
       party.on('room_closed', () => {
+        wasInRoom = false; connectionDown = false
+        panel.setConnection(null)
         panel.setStatus('The room closed.')
         lockGuestControls(false)
         win.__sebPartyGuestLocked = false
@@ -414,6 +493,82 @@
       senderSessions.set(guestId, session)
       session.start()
     }
+    // --- downloaded-file keep / library -----------------------------
+    // keepFile ON: the verified copy is added to the library now and
+    // registered (localStorage) so it is restored into the library on
+    // the next launch — desktop by path, web by reopening its OPFS
+    // file. keepFile OFF: no registry entry, leave() deletes the copy
+    // and drops it from the library.
+    function loadKept () {
+      try {
+        const v = JSON.parse(win.localStorage.getItem(KEPT_KEY) || '[]')
+        return Array.isArray(v) ? v : []
+      } catch (_) { return [] }
+    }
+    function saveKept (list) {
+      try {
+        win.localStorage.setItem(KEPT_KEY,
+          JSON.stringify(list.slice(0, 20)))
+      } catch (_) {}
+    }
+    function addToLibrary (item) {
+      if (!item || !Array.isArray(appState.items)) return item
+      const dup = appState.items.find((x) =>
+        x.name === item.name && x.size === item.size)
+      if (dup) return dup
+      appState.items.unshift(item)
+      try {
+        if (typeof renderLibrary !== 'undefined') renderLibrary()
+        if (typeof renderRecent !== 'undefined') renderRecent()
+      } catch (_) {}
+      return item
+    }
+    function removeFromLibrary (item) {
+      if (!item || !Array.isArray(appState.items)) return
+      appState.items = appState.items.filter((x) => x !== item &&
+        !(x.name === item.name && x.size === item.size &&
+          x.partyDownload))
+      try {
+        if (typeof renderLibrary !== 'undefined') renderLibrary()
+        if (typeof renderRecent !== 'undefined') renderRecent()
+      } catch (_) {}
+    }
+    function registerKept (entry) {
+      const list = loadKept().filter((e) =>
+        e.chunkRoot !== entry.chunkRoot)
+      list.unshift(entry)
+      saveKept(list)
+    }
+    function unregisterKept (chunkRoot) {
+      saveKept(loadKept().filter((e) => e.chunkRoot !== chunkRoot))
+    }
+    async function restoreKeptDownloads () {
+      // Best-effort, never blocks init. The app's own library load may
+      // replace state.items after we run, so re-add once shortly after.
+      const entries = loadKept()
+      if (!entries.length) return
+      const items = []
+      for (const e of entries) {
+        try {
+          if (e.path) {
+            items.push({ file: e.path, name: e.name, size: e.size,
+              kind: 'video', mtime: e.keptAt || 0, partyDownload: true })
+          } else if (e.opfsName && WP.openOpfsStore) {
+            const store = await WP.openOpfsStore(e.opfsName)
+            await store.open(e.size)
+            const fin = await store.finalize()
+            if (fin.file && fin.size === e.size) {
+              items.push({ file: fin.file, name: e.name, size: e.size,
+                kind: 'video', mtime: e.keptAt || 0,
+                partyDownload: true })
+            }
+          }
+        } catch (_) { /* copy gone: skip, registry pruned on next keep */ }
+      }
+      const addAll = () => items.forEach((it) => addToLibrary(it))
+      addAll()
+      if (win.setTimeout) win.setTimeout(addAll, 2500)
+    }
     async function pickGuestStore (header) {
       const id = header.chunkRoot.slice(0, 32)
       if (win.seb && win.seb.partyStoreOpen) {
@@ -510,17 +665,36 @@
       const fin = await receiverSession.finalize()
       downloadedStore = store
       receiverSession = null
+      // Display name is ours (host filename is never shared); the
+      // store filename is a hash, unusable in the library.
+      const displayName = 'Watch Party film.' +
+        (header.container || 'mkv')
       const item = fin.path
-        ? { file: fin.path, name: fin.path.split(/[\\/]/).pop(),
-            size: fin.size, kind: 'video' }
-        : { file: fin.file, name: fin.name || 'film', size: fin.size,
-            kind: 'video' }
-      if (playItem) await playItem(item) // auto-load the local copy
+        ? { file: fin.path, name: displayName,
+            size: fin.size, kind: 'video', mtime: Date.now(),
+            partyDownload: true, partyChunkRoot: header.chunkRoot }
+        : { file: fin.file, name: displayName, size: fin.size,
+            kind: 'video', mtime: Date.now(), partyDownload: true,
+            partyChunkRoot: header.chunkRoot }
+      downloadedItem = addToLibrary(item)
+      if (settings.keepFile) {
+        registerKept({ chunkRoot: header.chunkRoot, name: displayName,
+          size: fin.size, container: header.container || 'mkv',
+          keptAt: Date.now(),
+          path: fin.path || null,
+          opfsName: store.kind === 'opfs'
+            ? header.chunkRoot.slice(0, 32) + '.' +
+              (header.container || 'mkv') : null })
+      }
+      if (playItem) await playItem(downloadedItem) // auto-load local copy
       party.announceFile(WP.identityFromManifest(result.header))
       party.setReady(true)
+      panel.setReady(true)
       panel.setVerdict('exact')
       panel.setTransfer(result.progress, connected.mode, 'complete')
-      panel.setStatus('Download verified. Same local file — ready when the host plays.')
+      panel.setStatus(settings.keepFile
+        ? 'Download verified and kept in your library. Same local file — ready when the host plays.'
+        : 'Download verified. Same local file — ready when the host plays. (Keep-file is off: this copy is deleted when you leave.)')
     }
     async function transferAction (action) {
       if (action === 'download') return downloadFromHost()
@@ -549,6 +723,7 @@
       if (controlWatcher) clearInterval(controlWatcher)
       controlWatcher = setInterval(() => {
         if (!party || !party.role || !party.canControl()) return
+        if (connectionDown) { lastLocalState = snapshot(); return }
         const cur = snapshot()
         const prev = lastLocalState
         lastLocalState = cur
@@ -615,19 +790,59 @@
       const verdict = WP.matchVerdict(party.hostFile, identity)
       party.announceFile(identity)
       panel.setVerdict(verdict)
+      const item = path
+        ? { file: path, name: file.name, size: file.size, kind: 'video' }
+        : { file, name: file.name, size: file.size, kind: 'video' }
       if (verdict === 'exact' || verdict === 'same-duration-different-file') {
-        const item = path
-          ? { file: path, name: file.name, size: file.size, kind: 'video' }
-          : { file, name: file.name, size: file.size, kind: 'video' }
+        pendingLocalItem = item
         if (playItem) await playItem(item)
-        if (verdict === 'exact') party.setReady(true)
+        if (verdict === 'exact') {
+          party.setReady(true)
+          panel.setReady(true)
+        } else {
+          panel.setStatus('Same length, different file. Continue with an offset below to mark ready, or download the host copy.')
+        }
+      } else if (verdict === 'different') {
+        // Not loaded yet: loading a wrong-length file unasked would
+        // yank the player; the offset-continue button loads it.
+        pendingLocalItem = item
+        panel.setStatus('Different file. Download the host copy, or continue with this copy + an offset below.')
       }
     }
+    // Different-file continue: existing core offset (setLocalOffsetSec
+    // is applied in applyState seek/drift) + explicit ready. This is
+    // the honest alternative to downloading the host copy.
+    async function continueWithOffset (sec) {
+      if (!party || party.role !== 'guest') {
+        throw new Error('join_a_room_first')
+      }
+      party.setLocalOffsetSec(sec)
+      if (pendingLocalItem && appState.current !== pendingLocalItem &&
+          playItem) {
+        await playItem(pendingLocalItem)
+      }
+      party.setReady(true)
+      panel.setReady(true)
+      panel.setStatus('Continuing with your copy at ' +
+        (sec > 0 ? '+' : '') + sec +
+        's offset — marked ready. Sync follows room position + offset; tell the host if scenes drift.')
+    }
     function leave () {
+      wasInRoom = false; connectionDown = false
+      panel.setConnection(null)
+      panel.setReady(false)
+      pendingLocalItem = null
       if (!settings.keepFile && downloadedStore) {
         const store = downloadedStore; downloadedStore = null
         const remove = store.remove || store.clear
         if (remove) remove.call(store).catch(() => {})
+        if (downloadedItem) {
+          removeFromLibrary(downloadedItem)
+          if (downloadedItem.partyChunkRoot) {
+            unregisterKept(downloadedItem.partyChunkRoot)
+          }
+        }
+        downloadedItem = null
       }
       if (stopLoops) stopLoops()
       if (controlWatcher) clearInterval(controlWatcher)
@@ -641,7 +856,9 @@
       party = null
       lockGuestControls(false)
       win.__sebPartyGuestLocked = false
-      panel.setStatus('Left the room. Your local file stays on this device.')
+      panel.setStatus(downloadedItem && settings.keepFile
+        ? 'Left the room. The downloaded film stays in your library.'
+        : 'Left the room. Your local file stays on this device.')
     }
     return { panel, leave, applySettings,
       get settings () { return { ...settings } },

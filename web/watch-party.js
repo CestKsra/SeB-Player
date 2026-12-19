@@ -518,17 +518,22 @@
       }
     }
   }
-  // Invite link: code in path, E2E key in #fragment (never sent to a server).
+  // Invite link: code in ?party= on the WEB APP root (the root always
+  // serves the app; a /party/<code> path 404s on hosts without SPA
+  // fallback — the relay domain did exactly that), E2E key in the
+  // #fragment (never sent to a server). parseInvite still accepts the
+  // old /party/<code> and /join/<code> shapes and bare codes, so links
+  // minted by older builds / other clients keep working.
   function buildInviteLink (base, code, keyBytes) {
     const clean = String(base || '').replace(/\/+$/, '')
     const frag = keyBytes ? '#k=' + bytesToBase64Url(keyBytes) : ''
-    return `${clean}/party/${encodeURIComponent(code)}${frag}`
+    return `${clean}/?party=${encodeURIComponent(code)}${frag}`
   }
   function parseInvite (text) {
     const s = String(text || '').trim()
     const bare = s.toUpperCase().replace(/[^23456789ABCDEFGHJKMNPQRSTUVWXYZ]/g, '')
     let code = null; let keyBytes = null
-    const m = s.match(/party\/([23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8})/i)
+    const m = s.match(/(?:party|join)[\/=]([23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8})/i)
     if (m) code = m[1].toUpperCase()
     else if (bare.length === 8) code = bare
     const k = s.match(/#k=([A-Za-z0-9_-]+)/)
@@ -1740,6 +1745,7 @@
     let entryTimer = null
     let resumeAttempted = false
     let dead = false // fatal entry/resume error: stop reconnecting
+    let connected = false // socket open (transport status)
 
     // Persist the newest resume credentials. Tokens rotate (memberToken
     // on every rejoin), so this runs on POST /rooms, room_created and
@@ -1780,7 +1786,10 @@
           reconnect: true,
           initialBackoffMs: o.initialBackoffMs,
           maxBackoffMs: o.maxBackoffMs,
-          onStatus: (s) => party.emit('transport', s),
+          onStatus: (s) => {
+            connected = s === 'open'
+            party.emit('transport', s)
+          },
           // First frame on every (re)connect is the entry/resume frame,
           // sent before the transport flushes queued in-room frames.
           onOpen: () => { if (!dead) party.send(entryFrame()) }
@@ -1811,7 +1820,18 @@
         return party
       },
       emit (ev, d) { for (const cb of listeners[ev] || []) { try { cb(d) } catch (_) {} } },
-      send (obj) { if (transport) transport.send(JSON.stringify(obj)) },
+      // Volatile frames are dropped while the socket is down instead of
+      // queueing in the transport and flushing stale on reconnect (a
+      // pause pressed during an outage must not land minutes later).
+      // Entry/chat/transfer frames still queue; entry is re-sent on open.
+      send (obj) {
+        if (!transport) return
+        if (!connected && obj && (obj.type === 'sync' ||
+            obj.type === 'heartbeat' || obj.type === 'time_ping' ||
+            obj.type === 'reaction')) return
+        transport.send(JSON.stringify(obj))
+      },
+      get connected () { return connected },
       serverNow () { return now() + offsetMs },
       clockOffsetMs () { return offsetMs },
       setLocalOffsetSec (sec) { localOffsetSec = num(sec, 0) },
@@ -1994,6 +2014,10 @@
           nudging = false
           pendingStart = schedule(() => { pendingStart = null; o.player.play() },
             state.serverTimeMs - serverNow)
+          party.emit('scheduled', {
+            startsInMs: state.serverTimeMs - serverNow,
+            serverTimeMs: state.serverTimeMs,
+            positionSec: state.positionSec })
           return 'scheduled'
         }
         if (pendingStart && !(applyOpts && applyOpts.driftOnly)) {
