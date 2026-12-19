@@ -36,6 +36,7 @@ const state = {
   userQueue: [],
   index: -1,
   subDelay: 0,
+  chapters: [],
   audDelay: 0,
   ab: { a: null, b: null },
   zoom: 0,
@@ -1149,6 +1150,10 @@ function tick () {
   $('subbtn').classList.toggle('on', subOn)
   $('subbtn').textContent = subOn ? 'SUB ' + (sub.lang ? sub.lang.toUpperCase() : 'ON') : 'SUB OFF'
   $('audbtn').textContent = 'AUD ' + (state.tracks.filter((t) => t.type === 'audio').length || 1)
+  if ($('chapbtn') && state.chapters.length > 1) {
+    const ci = chapterIndex()
+    $('chapbtn').textContent = 'CH ' + (ci + 1) + '/' + state.chapters.length
+  }
 }
 
 // ---------------- tracks, menus ----------------
@@ -1175,9 +1180,32 @@ function menuItem (title, meta, on, onClick) {
 function closeMenus () {
   $('submenu').hidden = true
   $('audmenu').hidden = true
+  $('chapmenu').hidden = true
   $('menuHost').hidden = true
 }
 
+function chapterIndex () {
+  const list = state.chapters || []
+  let i = -1
+  for (let k = 0; k < list.length; k++) if (state.pos >= list[k].time * 1000 - 250) i = k
+  return i
+}
+function openChapterMenu () {
+  closeMenus()
+  const m = $('chapmenu')
+  m.innerHTML = ''
+  const list = state.chapters || []
+  if (!list.length) m.innerHTML = '<div class="menu-empty">This file has no chapters</div>'
+  const now = chapterIndex()
+  list.forEach((c, i) => {
+    m.appendChild(menuItem((i + 1) + '. ' + (c.title || 'Chapter ' + (i + 1)), fmt(c.time * 1000), i === now, () => {
+      seekTo(c.time)
+      closeMenus()
+      tick()
+    }))
+  })
+  m.hidden = false
+}
 function openAudioMenu () {
   closeMenus()
   const m = $('audmenu')
@@ -1844,6 +1872,7 @@ $('speedbtn').onclick = () => {
 }
 $('subbtn').onclick = () => { $('submenu').hidden ? openSubMenu() : closeMenus() }
 $('audbtn').onclick = () => { $('audmenu').hidden ? openAudioMenu() : closeMenus() }
+$('chapbtn').onclick = () => { $('chapmenu').hidden ? openChapterMenu() : closeMenus() }
 $('keysbtn').onclick = () => toggleKeys()
 $('queuebtn').onclick = () => { $('queuemenu').hidden ? openQueueMenu() : closeMenus() }
 $('pipbtn').hidden = !(state.web && 'pictureInPictureEnabled' in document && document.pictureInPictureEnabled)
@@ -1939,6 +1968,17 @@ window.seb.onMpv((ev) => {
   }
   if (ev.type === 'mpv' && ev.event === 'file-loaded') {
     state.loaded = true
+    // Chapters are a real part of a film file; the chip only appears when the
+    // file actually carries them.
+    state.chapters = []
+    if ($('chapbtn')) $('chapbtn').hidden = true
+    Promise.resolve(window.seb.request('get_property', 'chapter-list')).then((cl) => {
+      const raw = cl && cl.data !== undefined ? cl.data : cl
+      const list = Array.isArray(raw) ? raw : []
+      state.chapters = list.map((c) => ({ title: c.title || '', time: Number(c.time) || 0 })).filter((c) => c.time >= 0)
+      if ($('chapbtn')) $('chapbtn').hidden = state.chapters.length < 2
+      tick()
+    }).catch(() => { state.chapters = [] })
     // mpv is definitely up here, so the subtitle style is pushed now: size and
     // safe margin are computed from the current window, and the settings for
     // shadow and background reach the renderer from this point on.
@@ -2252,6 +2292,21 @@ async function demoRun () {
     if (kind === 'unsupported') { await openMode(MODES[0]); await sleep(400) }
     await verifyRun(kind)
     console.log('VERIFY done ' + kind)
+    return
+  }
+  if (d === 'chapters') {
+    // Chapters are read from the file itself and shown as a real menu.
+    const it = find('chap')
+    if (!it) return console.log('DEMO: no chapter file')
+    await play(it); await waitLoaded(); await sleep(1500)
+    console.log('CHAPTERS found=' + state.chapters.length + ' chip_hidden=' + $('chapbtn').hidden + ' label=' + $('chapbtn').textContent)
+    openChapterMenu(); await sleep(700)
+    const items = [...document.querySelectorAll('#chapmenu .menu-item')]
+    console.log('CHAPTERS menu_items=' + items.length + ' first=' + (items[0] ? items[0].textContent : ''))
+    if (items[1]) items[1].click()
+    await sleep(1200)
+    console.log('CHAPTERS after_jump pos=' + state.pos.toFixed(1) + ' label=' + $('chapbtn').textContent)
+    openChapterMenu(); await sleep(900)
     return
   }
   if (d === 'profiles') {
