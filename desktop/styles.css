@@ -695,3 +695,27 @@ body.web #bar{background:transparent}
 #podcasts .row-item .rowq{margin-inline-start:auto}
 #podcasts .row-item .rowbody{min-width:0}
 #podcasts .row-item .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Web intro: the browser build gets its own gate, not the desktop film. Two
+   soft orbs and the dock rail it will open into, drawn in CSS so the tab loads
+   nothing extra and no sound is blocked by the browser. */
+.only-web,#intro:not(.web) .intro-web,#intro:not(.web) .intro-mark em{display:none}
+#intro.web .only-desktop{display:none}
+#intro.web .only-web{display:inline}
+#intro.web{background:radial-gradient(1200px 700px at 50% -10%,#17140f 0%,#0B0B0D 60%)}
+#intro.web .intro-bg,#intro.web .intro-veil{display:none}
+.intro-web{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.intro-orb{position:absolute;width:520px;height:520px;border-radius:50%;filter:blur(70px);opacity:.5}
+.intro-orb-a{background:radial-gradient(circle,var(--amber) 0%,transparent 70%);left:-140px;top:-160px;
+  animation:orbA 18s ease-in-out infinite alternate}
+.intro-orb-b{background:radial-gradient(circle,#3a2f1d 0%,transparent 70%);right:-160px;bottom:-200px;
+  animation:orbB 22s ease-in-out infinite alternate}
+#intro.no-motion .intro-orb{animation:none}
+@keyframes orbA{to{transform:translate(60px,40px) scale(1.1)}}
+@keyframes orbB{to{transform:translate(-50px,-30px) scale(1.08)}}
+.intro-dock{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);display:flex;gap:6px;
+  padding:8px;border-radius:16px;background:rgba(20,20,23,.72);border:1px solid var(--line);
+  box-shadow:0 18px 44px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(14px)}
+.intro-dock span{font-size:11px;color:var(--muted);padding:7px 11px;border-radius:10px;letter-spacing:.2px}
+.intro-dock span.on{color:var(--text);background:rgba(255,255,255,.07)}
+#intro.web .intro-body{padding-bottom:76px}
