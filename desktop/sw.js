@@ -2,7 +2,7 @@
 // Offline shell for the web build. Bump VERSION whenever a shell file
 // changes: the old cache is dropped on activate, so a stale shell can never
 // outlive its own version.
-const VERSION = 'seb-shell-v1'
+const VERSION = 'seb-shell-v2'
 const SHELL = [
   './',
   'index.html',
@@ -36,16 +36,15 @@ self.addEventListener('fetch', (e) => {
   // Media is never cached: a film would fill the quota and the browser
   // already streams it. Everything else is shell: cache first, then network.
   if (req.destination === 'video' || req.destination === 'audio' || url.pathname.indexOf('/media/') === 0) return
+  // Network first, cache as the fallback: a deployed update must reach the
+  // user on the next load, and the cache is what keeps the app usable offline.
   e.respondWith(
-    caches.match(req).then((hit) => {
-      if (hit) return hit
-      return fetch(req).then((res) => {
-        if (res && res.ok && res.type === 'basic') {
-          const copy = res.clone()
-          caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => {})
-        }
-        return res
-      }).catch(() => caches.match('index.html'))
-    })
+    fetch(req).then((res) => {
+      if (res && res.ok && res.type === 'basic') {
+        const copy = res.clone()
+        caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => {})
+      }
+      return res
+    }).catch(() => caches.match(req).then((hit) => hit || caches.match('index.html')))
   )
 })
