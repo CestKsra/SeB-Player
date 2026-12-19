@@ -36,8 +36,16 @@ jobs:
 
       - name: Android SDK packages
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platforms;android-36" "build-tools;34.0.0" > /dev/null
+          set -e
+          SDKM=$(command -v sdkmanager || true)
+          if [ -z "$SDKM" ]; then
+            SDKM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          fi
+          if [ -z "$SDKM" ]; then echo "no sdkmanager under $ANDROID_HOME"; ls "$ANDROID_HOME"; exit 1; fi
+          echo "using $SDKM"
+          yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+          "$SDKM" "platforms;android-36" "build-tools;34.0.0" > /dev/null
+          ls "$ANDROID_HOME/platforms"
 
       - name: Throwaway signing key
         run: |
