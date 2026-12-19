@@ -143,6 +143,14 @@ function wireTabs () {
     t.onclick = () => b.click()
     bar.appendChild(t)
   }
+  // The bar's real height drives the room the screens and the player leave for
+  // it, so nothing can sit under it at any width.
+  const measure = () => {
+    const h = Math.round(bar.getBoundingClientRect().height)
+    document.documentElement.style.setProperty('--tabbar-h', (h || 62) + 'px')
+  }
+  measure()
+  window.addEventListener('resize', measure)
 }
 
 function wireRail () {

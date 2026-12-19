@@ -787,3 +787,17 @@ html,body{max-width:100%;overflow-x:hidden}
 .tut-card{direction:ltr;text-align:left}
 .tut-head,.tut-step,.tut-title,.tut-text,.tut-actions{direction:ltr;unicode-bidi:plaintext}
 .tut-text{direction:ltr;text-align:left}
+
+/* The player is its own flex column with overflow hidden, so it ignored the
+   screen's bottom padding and the control rows ended up under the tab bar.
+   The bar's measured height becomes the player's bottom padding, and the rows
+   wrap inside that space instead of being cut. */
+@media (max-width:1023px){
+  #player{padding-bottom:calc(var(--tabbar-h,62px) + 10px)}
+  #player #controls{max-height:56%;overflow:auto;padding-bottom:10px}
+  #player #controls .row{flex-wrap:wrap;row-gap:8px}
+  #player .track{margin-bottom:2px}
+  .screen{padding-bottom:calc(var(--tabbar-h,62px) + 16px)}
+  #mini{bottom:calc(var(--tabbar-h,62px) + 10px)}
+  #docs .bookbar{flex-wrap:wrap;row-gap:8px}
+}
