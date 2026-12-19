@@ -1,19 +1,33 @@
 'use strict'
-/* SeB modes 0.9.46 — update popup + mode identity colours:
-   (1) the real update popup: fetched version.txt (same origin, no-store)
-       compared with the running build AND the seen-version in
-       localStorage; desktop/file origins fall back to the GitHub latest
-       release tag. Manual check never fakes "up to date": it reports
-       exactly what the fetch said, or that it could not check.
+/* SeB modes 0.9.47 — update popup + mode identity colours:
+   (1) the real update popup: the REMOTE version.txt (deployed web build,
+       no-store) compared with the running build AND the seen-version in
+       localStorage. Remote first, always: on desktop the same-origin
+       version.txt is the bundled copy of this very build, so reading it
+       first always answered "current" and no update was ever seen; the
+       GitHub latest release is the Android line (android-v* tags) and
+       carries no desktop asset, so it is not consulted at all. Same-origin
+       version.txt survives only as a last-resort fallback on web, where
+       the origin IS the deployment. Manual check never fakes "up to
+       date": it reports exactly what the fetch said, or that it could
+       not check.
    Per-mode entrance keyframes were removed in 0.9.45, finished in 0.9.46: they stacked a
    second animation (clip-path/filter/rotateY) on top of the screen
    transition and read as lag. The one screen motion is now the
    directional glide in seb-transitions.css; modes keep their accent
    colour + shape language in seb-modes.css. */
 ;(function () {
-  var CURRENT = '0.9.46'
-  var RELEASES_API = 'https://api.github.com/repos/CestKsra/SeB-Player/releases/latest'
-  var RELEASES_PAGE = 'https://github.com/CestKsra/SeB-Player/releases'
+  var CURRENT = '0.9.47'
+  // Remote truth, in order: the deployed web build (CORS *), its public
+  // domain, then the repo copy the deployment is built from.
+  var REMOTE_VERSION_URLS = [
+    'https://seb-player-web.ksracave.workers.dev/version.txt',
+    'https://seb.ksra.me/version.txt',
+    'https://raw.githubusercontent.com/CestKsra/SeB-Player/main/web/version.txt'
+  ]
+  // Desktop updates by downloading the newer source zip, never by reload
+  // and never via the GitHub releases page (Android assets only there).
+  var DESKTOP_DOWNLOAD_BASE = 'https://seb-downloads.ksracave.workers.dev/SeB-Desktop-'
 
   function ar () {
     return document.documentElement.lang === 'ar' || document.documentElement.dir === 'rtl'
@@ -35,6 +49,12 @@
   function clean (v) {
     v = String(v || '').trim().replace(/^v/i, '')
     return /^\d+\.\d+\.\d+$/.test(v) ? v : ''
+  }
+  function isDesktop () {
+    if (window.SebApp && window.SebApp.state) return !window.SebApp.state.web
+    // App state not up yet: only the Electron preload bridge exposes
+    // openExternal; the web platform shim does not.
+    return !!(window.seb && window.seb.openExternal)
   }
 
   /* ---------- update popup ---------- */
@@ -65,11 +85,15 @@
     later.onclick = function () { markSeen(version); wrap.remove() }
     now.onclick = function () {
       markSeen(version)
-      var desktop = window.SebApp && window.SebApp.state && !window.SebApp.state.web
-      if (desktop && cmp(version, CURRENT) > 0) {
-        // Desktop updates by installing a newer release, never by reload.
-        if (window.seb && window.seb.openExternal) window.seb.openExternal(RELEASES_PAGE)
-        else window.open(RELEASES_PAGE, '_blank')
+      if (isDesktop()) {
+        // Desktop updates by downloading the newer build's zip, never by
+        // reload. Already running it (arrival announcement): just close.
+        var v = clean(version)
+        if (v && cmp(v, CURRENT) > 0) {
+          var url = DESKTOP_DOWNLOAD_BASE + v + '-src.zip'
+          if (window.seb && window.seb.openExternal) window.seb.openExternal(url)
+          else window.open(url, '_blank')
+        }
         wrap.remove()
       } else {
         location.reload()
@@ -80,24 +104,36 @@
     setTimeout(function () { try { now.focus() } catch (_) {} }, 60)
   }
 
+  async function fetchVersion (url) {
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+    var timer = ctrl ? setTimeout(function () { ctrl.abort() }, 6000) : null
+    try {
+      var opts = { cache: 'no-store' }
+      if (ctrl) opts.signal = ctrl.signal
+      var r = await fetch(url, opts)
+      if (r.ok) return clean(await r.text())
+    } catch (_) {} finally {
+      if (timer) clearTimeout(timer)
+    }
+    return ''
+  }
+
   async function fetchLatest () {
-    // Same origin first: the deployed version.txt is the truth for web.
-    try {
-      var r = await fetch('version.txt', { cache: 'no-store' })
-      if (r.ok) {
-        var v = clean(await r.text())
-        if (v) return { version: v, source: 'origin' }
-      }
-    } catch (_) {}
-    // Desktop (file://) or a host without version.txt: GitHub releases.
-    try {
-      var g = await fetch(RELEASES_API, { cache: 'no-store', headers: { accept: 'application/vnd.github+json' } })
-      if (g.ok) {
-        var j = await g.json()
-        var tag = clean(j && j.tag_name)
-        if (tag) return { version: tag, source: 'releases' }
-      }
-    } catch (_) {}
+    // Remote truth first, on web AND desktop alike. Same-origin
+    // version.txt on desktop is this build's own bundled copy — reading
+    // it can only ever say "current", which is exactly the bug this
+    // ordering fixes. A source that errors, times out or answers junk
+    // (e.g. an HTML error page) falls through to the next one.
+    for (var i = 0; i < REMOTE_VERSION_URLS.length; i++) {
+      var v = await fetchVersion(REMOTE_VERSION_URLS[i])
+      if (v) return { version: v, source: REMOTE_VERSION_URLS[i] }
+    }
+    // Web only, last resort: the origin is the deployment, so its
+    // version.txt is still a real answer when every remote host is down.
+    if (!isDesktop()) {
+      var own = await fetchVersion('version.txt')
+      if (own) return { version: own, source: 'origin' }
+    }
     return null
   }
 
