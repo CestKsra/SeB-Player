@@ -106,6 +106,73 @@ function paintChips (hostId, value) {
   }
 }
 
+// ---------------- profile sync (the Cloudflare Worker in sync/) ----------------
+
+const SYNC_KEY = 'seb.sync.v1'
+
+function loadSync () {
+  try { return Object.assign({ url: '', key: '', rev: 0, last: '' }, JSON.parse(localStorage.getItem(SYNC_KEY) || '{}') || {}) } catch (_) { return { url: '', key: '', rev: 0, last: '' } }
+}
+function saveSync () {
+  try { localStorage.setItem(SYNC_KEY, JSON.stringify(state.sync)) } catch (_) {}
+}
+function syncReady () {
+  return !!(state.sync && state.sync.url && state.sync.key && state.sync.key.length >= 16)
+}
+function syncHeaders () {
+  return { 'content-type': 'application/json', 'x-seb-sync-key': state.sync.key }
+}
+function setSyncStatus (text) {
+  state.sync.last = text
+  if ($('syncStatus')) $('syncStatus').textContent = text
+  saveSync()
+}
+
+async function syncPush () {
+  if (!syncReady()) { setSyncStatus('Add the endpoint and a key of at least 16 characters first.'); return false }
+  setSyncStatus('Sending…')
+  try {
+    const res = await fetch(state.sync.url.replace(/\/$/, '') + '/v1/profile', {
+      method: 'PUT',
+      headers: syncHeaders(),
+      body: JSON.stringify({ baseRev: state.sync.rev || 0, profile: state.profile })
+    })
+    const body = await res.json().catch(() => ({}))
+    if (res.status === 409) {
+      state.sync.rev = body.rev || 0
+      if (body.profile) { state.profile = Object.assign({}, state.profile, body.profile); saveProfile(); applyProfile(); paintSettings() }
+      setSyncStatus('Another device changed this profile first. Its copy is now on this device.')
+      return false
+    }
+    if (!res.ok) { setSyncStatus('The server refused this sync (' + res.status + ').'); return false }
+    state.sync.rev = body.rev || state.sync.rev
+    setSyncStatus('Sent · revision ' + state.sync.rev)
+    return true
+  } catch (_) {
+    setSyncStatus('No answer from the sync server. This device keeps its profile until it can reach it.')
+    return false
+  }
+}
+
+async function syncPull () {
+  if (!syncReady()) { setSyncStatus('Add the endpoint and a key of at least 16 characters first.'); return false }
+  setSyncStatus('Receiving…')
+  try {
+    const res = await fetch(state.sync.url.replace(/\/$/, '') + '/v1/profile', { headers: syncHeaders() })
+    if (res.status === 404) { setSyncStatus('No profile is stored for this key yet. Send this one first.'); return false }
+    const body = await res.json()
+    if (!res.ok || !body.profile) { setSyncStatus('The server refused this request (' + res.status + ').'); return false }
+    state.profile = Object.assign({}, PROFILE_DEFAULTS, body.profile)
+    state.sync.rev = body.rev || 0
+    saveProfile(); applyProfile(); paintSettings()
+    setSyncStatus('Received · revision ' + state.sync.rev)
+    return true
+  } catch (_) {
+    setSyncStatus('No answer from the sync server.')
+    return false
+  }
+}
+
 async function readVersion () {
   try {
     if (window.seb.version) return await window.seb.version()
@@ -148,6 +215,11 @@ function paintSettings () {
   paintChips('setAccent', p.accent)
   paintChips('setSpeed', String(p.speed))
   paintChips('setResume', p.resume ? 'on' : 'off')
+  if ($('syncUrl')) {
+    $('syncUrl').value = state.sync.url
+    $('syncKey').value = state.sync.key
+    $('syncStatus').textContent = state.sync.last || (syncReady() ? 'Ready.' : 'Not set up yet.')
+  }
   paintDiagnostics()
 }
 
@@ -165,6 +237,12 @@ function wireSettings () {
   chipSet('setAccent', (v) => { state.profile.accent = v })
   chipSet('setSpeed', (v) => { state.profile.speed = Number(v) })
   chipSet('setResume', (v) => { state.profile.resume = v === 'on' })
+  if ($('syncUrl')) {
+    $('syncUrl').oninput = () => { state.sync.url = $('syncUrl').value.trim(); saveSync() }
+    $('syncKey').oninput = () => { state.sync.key = $('syncKey').value.trim(); saveSync() }
+    $('syncPush').onclick = () => syncPush()
+    $('syncPull').onclick = () => syncPull()
+  }
 }
 
 function renderHome () {
@@ -1437,6 +1515,27 @@ async function verifyRun (kind) {
     } else chk('pwa: service worker supported', false)
     return
   }
+  if (kind === 'sync') {
+    show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(300)
+    state.sync.url = location.origin + '/sync'
+    state.sync.key = 'test-key-0123456789abcdef'
+    state.sync.rev = 0
+    saveSync()
+    $('syncUrl').value = state.sync.url
+    $('syncKey').value = state.sync.key
+    state.profile.name = 'Shehab'
+    const pushed = await syncPush(); await sleep(400)
+    chk('sync: send stores the profile', pushed === true, $('syncStatus').textContent)
+    state.profile.name = 'Other Device'
+    const pulled = await syncPull(); await sleep(400)
+    chk('sync: receive restores the stored copy', pulled === true && state.profile.name === 'Shehab', 'name=' + state.profile.name + ' · ' + $('syncStatus').textContent)
+    state.profile.name = 'Stale'
+    state.sync.rev = 99
+    const conflict = await syncPush(); await sleep(400)
+    chk('sync: a stale revision is refused and merged', conflict === false && state.profile.name === 'Shehab', 'name=' + state.profile.name + ' · ' + $('syncStatus').textContent)
+    state.sync.url = ''; state.sync.key = ''; state.sync.rev = 0; saveSync()
+    return
+  }
   if (kind === 'settings') {
     show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(300)
     const chip = (host, v) => document.querySelector('#' + host + ' .chip[data-v="' + v + '"]')
@@ -1681,6 +1780,7 @@ async function boot () {
   window.addEventListener('offline', () => toast('You are offline. Files you already have keep playing; downloads and sync wait for the network.'))
   window.addEventListener('online', () => toast('Back online.'))
   state.profile = loadProfile()
+  state.sync = loadSync()
   applyProfile()
   paintSettings()
   wireSettings()
