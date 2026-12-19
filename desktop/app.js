@@ -37,6 +37,7 @@ const state = {
   dragging: false,
   closing: false,
   errorShown: false,
+  subSize: 's',
   demo: ''
 }
 
@@ -419,7 +420,7 @@ async function openDownloads () {
   try { dlState.status = await window.seb.dlStatus() } catch (_) { dlState.status = { available: false } }
   $('dlWhere').hidden = true
   $('dlDest').textContent = 'Saved to ' + folderName(dlState.status.dir || '')
-  $('dlNeed').hidden = !!dlState.status.available
+  $('dlNeed').hidden = state.web || !!dlState.status.available
   $('dlNeed').querySelector('.dlneedtext').textContent =
     'The downloader is not installed yet. It is one program, yt-dlp, fetched from its official release page (about 20 MB), and it runs beside the app. Nothing else gets installed.'
   $('dlCheck').disabled = !dlState.status.available
@@ -634,7 +635,7 @@ function saveReaderPrefs () {
 function bookPosKey (name) { return 'seb.bookpos.' + name }
 
 async function openBook (it) {
-  $('docTitle').textContent = it.name
+  $('docTitle').textContent = ''
   $('docMeta').textContent = 'EPUB · ' + bytes(it.size)
   $('docFrame').hidden = true
   $('docText').hidden = false
@@ -734,7 +735,7 @@ async function docBlob (it) {
 }
 
 async function openDoc (it) {
-  $('docTitle').textContent = it.name
+  $('docTitle').textContent = ''
   $('docMeta').textContent = (/\.[a-z0-9]+$/i.exec(it.name) || ['.file'])[0].slice(1).toUpperCase() + ' · ' + bytes(it.size)
   $('docFrame').hidden = true
   $('docText').hidden = true
@@ -1000,6 +1001,15 @@ function openQueueMenu () {
   m.hidden = false
 }
 
+// One size setting drives both shells: a CSS variable for the browser's cue
+// renderer and mpv's own sub-font-size for the native window.
+function setSubSize (k) {
+  state.subSize = k === 'm' || k === 'l' ? k : 's'
+  document.documentElement.dataset.subs = state.subSize
+  try { localStorage.setItem('seb.subs', state.subSize) } catch (_) {}
+  if (!state.web && typeof mpvSet === 'function') mpvSet('sub-font-size', state.subSize === 's' ? 26 : state.subSize === 'm' ? 34 : 46)
+}
+
 function openSubMenu () {
   closeMenus()
   const m = $('submenu')
@@ -1018,6 +1028,20 @@ function openSubMenu () {
       state.sid = t.id; closeMenus(); tick()
     }))
   }
+  const sizeRow = document.createElement('div')
+  sizeRow.className = 'menu-sizerow'
+  const sizeLbl = document.createElement('span')
+  sizeLbl.className = 'menu-hint'
+  sizeLbl.textContent = 'Subtitle size'
+  sizeRow.appendChild(sizeLbl)
+  for (const k of ['s', 'm', 'l']) {
+    const btn = document.createElement('button')
+    btn.className = 'chip' + (state.subSize === k ? ' on' : '')
+    btn.textContent = k.toUpperCase()
+    btn.onclick = (e) => { e.stopPropagation(); setSubSize(k); openSubMenu() }
+    sizeRow.appendChild(btn)
+  }
+  m.appendChild(sizeRow)
   const add = document.createElement('button')
   add.className = 'menu-item add'
   add.textContent = 'Add subtitle file…'
@@ -1572,6 +1596,7 @@ async function verifyRun (kind) {
     $('setName').value = 'Shehab'
     $('setName').dispatchEvent(new Event('input', { bubbles: true })); await sleep(300)
     chk('settings: greeting follows the name', $('hello').textContent === 'Hello Shehab' && $('hello').dir === 'ltr', $('hello').textContent + ' dir=' + $('hello').dir)
+    chk('settings: sync endpoint prefilled', state.sync.url === SYNC_DEFAULT_URL, state.sync.url)
     chk('settings: profile saved', JSON.parse(localStorage.getItem('seb.profile.v1') || '{}').name === 'Shehab', localStorage.getItem('seb.profile.v1'))
     chip('setSpeed', '1.5').click(); await sleep(200)
     if (!state.items.length) { await openMode(MODES[0]); await sleep(400) }
@@ -1793,6 +1818,7 @@ async function demoRun () {
 
 async function boot () {
   state.demo = window.seb.demo || ''
+  setSubSize(localStorage.getItem('seb.subs') || 's')
   state.demoUrl = window.seb.demoUrl || ''
   state.reader = Object.assign({ size: 17, theme: 'dark' }, readerPrefs())
   // Offline shell: only a real http(s) origin can hold a service worker.
