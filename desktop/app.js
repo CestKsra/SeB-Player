@@ -78,9 +78,33 @@ function bytes (n) {
 
 // ---------------- screens ----------------
 
+function kidsOn () {
+  try { return JSON.parse(localStorage.getItem('seb.pro.kids') || 'false') === true } catch (_) { return false }
+}
 function show (name) {
+  // Kids mode is a gate, not a paint job: Downloads/Settings cannot be
+  // reached by rail, tab bar, home card, gear or keyboard while it is on.
+  // Exit is PIN-only (seb-pro.js -> requestKidsExit below).
+  if ((name === 'downloads' || name === 'settings') && kidsOn()) {
+    toast(state.lang === 'ar' ? 'وضع الأطفال شغال — الخروج بـ PIN بس 🧒' : 'Kids mode is on — exit needs the PIN 🧒')
+    if (state.screen !== 'home') show('home')
+    return
+  }
   const prev = state.screen
   state.screen = name
+  syncHeroVideo()
+  // Card flip: the leaving screen flips away as a frozen ghost while the
+  // arriving one flips in (below). The real DOM swaps instantly, so rapid
+  // switching always lands on the latest screen and playback/mini/party
+  // are untouched. Player arrival is fade-only (native video rect).
+  const prevEl = prev !== name ? $(prev) : null
+  const order0 = ['home', 'video', 'music', 'books', 'documents', 'downloads', 'podcasts', 'settings']
+  const railKey0 = (n) => (n === 'library' || n === 'player')
+    ? ({ audio: 'music', doc: 'documents', book: 'books', video: 'video' })[state.kind] || 'home'
+    : (n === 'docs' ? (state.kind === 'book' ? 'books' : 'documents') : n)
+  const rank0 = (n) => { const i = order0.indexOf(railKey0(n)); return i < 0 ? 0 : i }
+  const flipSign = rank0(name) < rank0(prev) ? -1 : 1
+  if (prevEl && !prevEl.hidden && window.SebTrans) SebTrans.ghostFlipOut(prevEl, flipSign)
   for (const s of ['home', 'library', 'player', 'docs', 'downloads', 'settings', 'podcasts']) $(s).hidden = s !== name
   // A screen arrives from the side it sits on in the rail, so the switch reads
   // as movement. The player is the exception: its picture is mirrored to a
@@ -94,9 +118,23 @@ function show (name) {
     const el = $(name)
     if (el) {
       el.dataset.dir = name === 'player' ? 'flat' : (rank(name) < rank(prev) ? 'r' : 'l')
-      el.style.animation = 'none'
+      el.style.setProperty('--seb-sign', String(flipSign))
+      for (const s2 of ['home', 'library', 'player', 'docs', 'downloads', 'settings', 'podcasts']) {
+        const o = $(s2); if (o && o !== el) o.classList.remove('seb-card-in')
+      }
+      el.classList.remove('seb-card-in')
       void el.offsetWidth
-      el.style.animation = ''
+      if (prev !== name && window.SebTrans && SebTrans.motionOn()) {
+        el.classList.add('seb-card-in')
+        clearTimeout(el._sebCardTimer)
+        el._sebCardTimer = setTimeout(() => el.classList.remove('seb-card-in'), 900)
+      }
+      for (const tid of ['title', 'brand']) {
+        const tEl = $(tid)
+        if (tEl && prev !== name) {
+          tEl.classList.remove('seb-title-in'); void tEl.offsetWidth; tEl.classList.add('seb-title-in')
+        }
+      }
     }
   }
   $('back').hidden = name === 'home'
@@ -116,6 +154,12 @@ function show (name) {
   }
   paintMini()
   if (name === 'player') revealControls()
+  // Downloads hook: any route that shows this screen (rail, home card, or
+  // another shell calling show('downloads') directly) must run the
+  // downloader status/install paint, or a fresh install lands on a dead
+  // Check button with no Get-the-downloader row. openDownloads sets
+  // dlState.opening around its own show() call so this cannot recurse.
+  if (name === 'downloads' && !dlState.opening) openDownloads()
 }
 
 function paintMini () {
@@ -133,7 +177,7 @@ function paintMini () {
   $('miniName').textContent = state.current.name || 'Playing'
   $('miniToggle').textContent = state.paused ? '▶' : '⏸'
   const pct = state.duration ? Math.min(100, (state.pos / state.duration) * 100) : 0
-  $('miniFill').style.width = pct.toFixed(1) + '%'
+  $('miniFill').style.transform = 'scaleX(' + (pct / 100).toFixed(4) + ')'
   $('miniTime').textContent = fmt(state.pos)
 }
 $('miniToggle').onclick = () => {
@@ -170,6 +214,11 @@ function setRail (key) {
   for (const b of document.querySelectorAll('#rail .rail-item, #tabbar .tab')) {
     b.setAttribute('aria-current', b.dataset.rail === key ? 'page' : 'false')
   }
+  // Phone bar scrolls (11 tabs, readable labels): keep the active tab visible.
+  const active = document.querySelector('#tabbar .tab[data-rail="' + key + '"]')
+  if (active && window.innerWidth < 1024 && active.scrollIntoView) {
+    try { active.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }) } catch (_) {}
+  }
 }
 // Phones get the same sections as a bottom bar, built from the rail so the two
 // can never drift apart.
@@ -178,18 +227,21 @@ function wireTabs () {
   if (!bar) return
   bar.innerHTML = ''
   for (const b of document.querySelectorAll('#rail .rail-item')) {
-    const t = document.createElement('button')
-    t.className = 'tab'
-    t.dataset.rail = b.dataset.rail
-    t.setAttribute('aria-current', 'false')
+    const tab = document.createElement('button')
+    tab.className = 'tab'
+    tab.dataset.rail = b.dataset.rail
+    tab.setAttribute('aria-current', 'false')
     const i = document.createElement('span'); i.className = 'ti'
     const l = document.createElement('span'); l.className = 'tl'
-    const short = { documents: 'Docs', downloads: 'Files' }
+    const ar = state.lang === 'ar'
+    const short = { documents: ar ? 'ملفات' : 'Docs', downloads: ar ? 'تنزيلات' : 'Downloads',
+      discovery: ar ? 'اكتشاف' : 'Discover', photos: ar ? 'صور' : 'Photos',
+      settings: ar ? 'الإعدادات' : 'Settings', podcasts: ar ? 'بودكاست' : 'Podcasts' }
     i.textContent = (b.querySelector('.ri') || {}).textContent || ''
     l.textContent = short[b.dataset.rail] || (b.querySelector('.rl') || {}).textContent || ''
-    t.append(i, l)
-    t.onclick = () => b.click()
-    bar.appendChild(t)
+    tab.append(i, l)
+    tab.onclick = () => b.click()
+    bar.appendChild(tab)
   }
   // The bar's real height drives the room the screens and the player leave for
   // it, so nothing can sit under it at any width.
@@ -205,9 +257,9 @@ function wireRail () {
   if (!$('rail')) return
   const go = {
     home: () => { show('home'); renderHome(); $('title').textContent = '' },
-    podcasts: () => { show('podcasts'); $('title').textContent = 'Podcasts'; renderPodcasts() },
+    podcasts: () => { show('podcasts'); $('title').textContent = t('podcasts'); renderPodcasts() },
     downloads: () => openDownloads(),
-    settings: () => { show('settings'); $('title').textContent = 'Settings'; paintSettings() }
+    settings: () => { show('settings'); $('title').textContent = t('settings'); paintSettings() }
   }
   for (const m of MODES) go[m.key] = () => openMode(m)
   for (const b of document.querySelectorAll('#rail .rail-item')) {
@@ -235,7 +287,39 @@ function folderName (p) {
 
 const PROFILE_KEY = 'seb.profile.v1'
 const ACCENTS = { amber: '#D9A441', blue: '#5B84D6', green: '#63B27A', rose: '#D97A9B' }
-const PROFILE_DEFAULTS = { name: '', theme: 'dark', accent: 'amber', speed: 1, resume: true, volume: 100, autoplay: true, motion: true, subShadow: true, subBox: false, introOn: true }
+const PROFILE_DEFAULTS = { name: '', theme: 'dark', accent: 'amber', speed: 1, resume: true, volume: 100, autoplay: true, motion: true, subShadow: true, subBox: false, introOn: true, language: 'auto' }
+
+
+// ---------------- language / welcome ----------------
+// The welcome speaks the user's language first: profile choice wins, then the
+// device/browser language, then English. Arabic flips the whole shell RTL.
+const I18N = {
+ en:{who:"Who’s watching?",choose:"Choose your profile to continue",welcomeBack:"Welcome back",addProfile:"Add profile",manage:"Manage profiles",create:"Create profile",cancel:"Cancel",yourName:"Your name",tour:"Show me around",gateFoot:"Your library, settings and progress stay with your profile.",language:"Language",languageMeta:"Welcome and interface language for this profile",home:"Home",video:"Video",music:"Music",books:"Books",documents:"Documents",downloads:"Downloads",podcasts:"Podcasts",settings:"Settings",library:"LIBRARY",continue:"CONTINUE WATCHING",recent:"RECENTLY ADDED",thisDevice:"THIS DEVICE",heroKicker:"SeB · your library",heroTitle:"Your cinema, your rules",heroSub:"Films, music, books and documents — one beautiful place, on this device.",play:"Play",browse:"Browse library",morning:"Good morning",afternoon:"Good afternoon",evening:"Good evening",night:"Good night",hello:"Hello",films:"Films and clips",songs:"Songs and albums",reader:"Library and reader",office:"PDF and office",paste:"Paste a link, keep the file",desktopOnly:"Desktop app only",locked:"PIN locked",kids:"Kids",noFolder:'No folder yet. Open Video and choose a folder.',openVideo:'Open Video',openFolder:'Open a folder',nothingYet:'Nothing yet. Video opens the folder scan.',filesPlayed:'FILES PLAYED',timeWatched:'TIME WATCHED',subScripts:'SUBTITLE SCRIPTS',daysUsed:'DAYS USED',done:'Done',editProfile:'Edit',newProfile:'New profile',saveProfile:'Save profile',profileName:'Name',avatar:'Avatar',letter:'Letter',emoji:'Emoji',photo:'Photo',uploadPhoto:'Upload photo',removePhoto:'Remove photo',color:'Colour',shape:'Shape',rounded:'Rounded',circle:'Circle',squircle:'Squircle',ring:'Ring',kidsProfile:'Kids profile',kidsProfileMeta:'Entering this profile turns Kids mode on. Leaving always needs its PIN.',defaultProfile:'Default',defaultMeta:'Focused first on the Who’s watching? gate. Enter opens it.',skipGate:'Skip the gate',skipGateMeta:'Open SeB straight into this profile (only without a PIN).',duplicate:'Duplicate',deleteProfile:'Delete',deleteConfirm:'Tap again to delete',switchTo:'Switch',inUse:'In use',pinSet:'PIN set',noPin:'No PIN',setPin:'Set PIN',changePin:'Change PIN',removePin:'Remove PIN',pinRemoved:'PIN removed',pinDigits:'PIN must be four to eight digits.',lastActive:'Last active',never:'never',justNow:'just now',today:'today',yesterday:'yesterday',plays:'plays',watched:'watched',created:'created',copySuffix:'copy',profileLimit:'Eight profiles is the limit here — delete one first.',moveEarlier:'Move earlier',moveLater:'Move later',manageHint:'Tap a profile to edit it. A PIN profile asks for its PIN first.',kidsNeedPinFirst:'A Kids profile needs a PIN first, so there is always a way out 🔒',theme:'Theme',accent:'Accent',dark:'Dark',sepia:'Sepia',light:'Light',optional:'optional',createEnter:'Create & enter',createOnly:'Create only',photoBad:'That photo could not be read — try another image.'},
+ ar:{who:"مين بيتفرج؟",choose:"اختار البروفايل بتاعك عشان تكمل",welcomeBack:"أهلاً برجوعك",addProfile:"ضيف بروفايل",manage:"إدارة البروفايلات",create:"إنشاء البروفايل",cancel:"إلغاء",yourName:"اسمك",tour:"وريني المكان",gateFoot:"مكتبتك وإعداداتك وتقدمك بيضلوا مع البروفايل بتاعك.",language:"اللغة",languageMeta:"لغة الترحيب والواجهة للبروفايل ده",home:"الرئيسية",video:"فيديو",music:"موسيقى",books:"كتب",documents:"مستندات",downloads:"التنزيلات",podcasts:"بودكاست",settings:"الإعدادات",library:"المكتبة",continue:"كمّل المشاهدة",recent:"أحدث الإضافات",thisDevice:"الجهاز ده",heroKicker:"SeB · مكتبتك",heroTitle:"سينمتك، على مزاجك",heroSub:"أفلام وموسيقى وكتب ومستندات — مكان واحد شيك، على جهازك.",play:"تشغيل",browse:"تصفح المكتبة",morning:"صباح الخير",afternoon:"نهارك سعيد",evening:"مساء الخير",night:"ليلة سعيدة",hello:"أهلاً",films:"أفلام ومقاطع",songs:"أغاني وألبومات",reader:"مكتبة وقارئ",office:"PDF وملفات أوفيس",paste:"الصق لينك واحتفظ بالملف",desktopOnly:"تطبيق الكمبيوتر بس",locked:"مقفل بـ PIN",kids:"أطفال",noFolder:'لسه مفيش فولدر. افتح فيديو واختار فولدر.',openVideo:'افتح فيديو',openFolder:'افتح فولدر',nothingYet:'لسه مفيش حاجة. فيديو بيفتح مسح الفولدر.',filesPlayed:'ملفات اتشغلت',timeWatched:'وقت المشاهدة',subScripts:'لغات ترجمة',daysUsed:'أيام الاستخدام',done:'تم',editProfile:'تعديل',newProfile:'بروفايل جديد',saveProfile:'حفظ البروفايل',profileName:'الاسم',avatar:'الصورة',letter:'حرف',emoji:'إيموجي',photo:'صورة',uploadPhoto:'ارفع صورة',removePhoto:'شيل الصورة',color:'اللون',shape:'الشكل',rounded:'مدوّر',circle:'دايرة',squircle:'مربّع ناعم',ring:'حلقة',kidsProfile:'بروفايل أطفال',kidsProfileMeta:'الدخول للبروفايل ده بيشغّل وضع الأطفال. الخروج دايماً بـ PIN بتاعه.',defaultProfile:'الأساسي',defaultMeta:'بيتحدد أول واحد في شاشة مين بيتفرج؟ وEnter بيفتحه.',skipGate:'عدّي شاشة الاختيار',skipGateMeta:'افتح SeB على البروفايل ده على طول (من غير PIN بس).',duplicate:'انسخ',deleteProfile:'احذف',deleteConfirm:'دوس تاني للحذف',switchTo:'بدّل',inUse:'شغال دلوقتي',pinSet:'PIN موجود',noPin:'من غير PIN',setPin:'حط PIN',changePin:'غيّر PIN',removePin:'شيل PIN',pinRemoved:'اتشال الـ PIN',pinDigits:'الـ PIN لازم من ٤ لـ ٨ أرقام.',lastActive:'آخر نشاط',never:'أبداً',justNow:'دلوقتي',today:'النهارده',yesterday:'إمبارح',plays:'تشغيل',watched:'مشاهدة',created:'اتعمل',copySuffix:'نسخة',profileLimit:'الحد ٨ بروفايلات هنا — احذف واحد الأول.',moveEarlier:'قدّمه',moveLater:'أخّره',manageHint:'دوس على بروفايل عشان تعدّله. اللي بـ PIN هيطلب الـ PIN الأول.',kidsNeedPinFirst:'بروفايل الأطفال محتاج PIN الأول، عشان دايماً يبقى فيه مخرج 🔒',theme:'المظهر',accent:'اللون الأساسي',dark:'غامق',sepia:'بني',light:'فاتح',optional:'اختياري',createEnter:'إنشاء ودخول',createOnly:'إنشاء بس',photoBad:'الصورة دي ما اتقرتش — جرّب صورة تانية.'},
+ fr:{who:"Qui regarde ?",choose:"Choisissez votre profil pour continuer",welcomeBack:"Bon retour",addProfile:"Ajouter un profil",manage:"Gérer les profils",create:"Créer le profil",cancel:"Annuler",yourName:"Votre nom",tour:"Faire le tour",gateFoot:"Votre bibliothèque, vos réglages et votre progression restent avec votre profil.",language:"Langue",languageMeta:"Langue d’accueil et d’interface de ce profil",home:"Accueil",video:"Vidéo",music:"Musique",books:"Livres",documents:"Documents",downloads:"Téléchargements",podcasts:"Podcasts",settings:"Réglages",library:"BIBLIOTHÈQUE",continue:"REPRENDRE",recent:"AJOUTS RÉCENTS",thisDevice:"CET APPAREIL",heroKicker:"SeB · votre bibliothèque",heroTitle:"Votre cinéma, vos règles",heroSub:"Films, musique, livres et documents — un seul endroit, sur cet appareil.",play:"Lecture",browse:"Parcourir",morning:"Bonjour",afternoon:"Bon après-midi",evening:"Bonsoir",night:"Bonne nuit",hello:"Bonjour",films:"Films et clips",songs:"Chansons et albums",reader:"Bibliothèque et lecteur",office:"PDF et bureautique",paste:"Collez un lien, gardez le fichier",desktopOnly:"Application bureau uniquement",locked:"Verrouillé par PIN",kids:"Enfants",noFolder:'Aucun dossier. Ouvrez Vidéo et choisissez-en un.',openVideo:'Ouvrir Vidéo',openFolder:'Ouvrir un dossier',nothingYet:'Rien pour le moment.',filesPlayed:'FICHIERS LUS',timeWatched:'TEMPS REGARDÉ',subScripts:'SCRIPTS DE SOUS-TITRES',daysUsed:'JOURS D’USAGE'},
+ es:{who:"¿Quién está viendo?",choose:"Elige tu perfil para continuar",welcomeBack:"Hola de nuevo",addProfile:"Añadir perfil",manage:"Gestionar perfiles",create:"Crear perfil",cancel:"Cancelar",yourName:"Tu nombre",tour:"Muéstrame",gateFoot:"Tu biblioteca, ajustes y progreso se quedan con tu perfil.",language:"Idioma",languageMeta:"Idioma de bienvenida e interfaz de este perfil",home:"Inicio",video:"Vídeo",music:"Música",books:"Libros",documents:"Documentos",downloads:"Descargas",podcasts:"Podcasts",settings:"Ajustes",library:"BIBLIOTECA",continue:"SEGUIR VIENDO",recent:"AÑADIDO RECIENTE",thisDevice:"ESTE DISPOSITIVO",heroKicker:"SeB · tu biblioteca",heroTitle:"Tu cine, tus reglas",heroSub:"Películas, música, libros y documentos en un solo lugar, en este dispositivo.",play:"Reproducir",browse:"Explorar",morning:"Buenos días",afternoon:"Buenas tardes",evening:"Buenas noches",night:"Buenas noches",hello:"Hola",films:"Películas y clips",songs:"Canciones y álbumes",reader:"Biblioteca y lector",office:"PDF y oficina",paste:"Pega un enlace y guarda el archivo",desktopOnly:"Solo app de escritorio",locked:"Bloqueado con PIN",kids:"Infantil",noFolder:'Aún no hay carpeta. Abre Vídeo y elige una.',openVideo:'Abrir Vídeo',openFolder:'Abrir una carpeta',nothingYet:'Nada todavía.',filesPlayed:'ARCHIVOS REPRODUCIDOS',timeWatched:'TIEMPO VISTO',subScripts:'IDIOMAS DE SUBTÍTULOS',daysUsed:'DÍAS DE USO'},
+ de:{who:"Wer schaut gerade?",choose:"Wähle dein Profil, um fortzufahren",welcomeBack:"Willkommen zurück",addProfile:"Profil hinzufügen",manage:"Profile verwalten",create:"Profil erstellen",cancel:"Abbrechen",yourName:"Dein Name",tour:"Zeig mir alles",gateFoot:"Deine Bibliothek, Einstellungen und Fortschritte bleiben bei deinem Profil.",language:"Sprache",languageMeta:"Begrüßungs- und Oberflächensprache für dieses Profil",home:"Start",video:"Video",music:"Musik",books:"Bücher",documents:"Dokumente",downloads:"Downloads",podcasts:"Podcasts",settings:"Einstellungen",library:"BIBLIOTHEK",continue:"WEITER ANSEHEN",recent:"NEU HINZUGEFÜGT",thisDevice:"DIESES GERÄT",heroKicker:"SeB · deine Bibliothek",heroTitle:"Dein Kino, deine Regeln",heroSub:"Filme, Musik, Bücher und Dokumente — ein schöner Ort, auf diesem Gerät.",play:"Abspielen",browse:"Bibliothek durchsuchen",morning:"Guten Morgen",afternoon:"Guten Tag",evening:"Guten Abend",night:"Gute Nacht",hello:"Hallo",films:"Filme und Clips",songs:"Songs und Alben",reader:"Bibliothek und Reader",office:"PDF und Office",paste:"Link einfügen, Datei behalten",desktopOnly:"Nur Desktop-App",locked:"PIN-gesperrt",kids:"Kinder",noFolder:'Noch kein Ordner. Öffne Video und wähle einen.',openVideo:'Video öffnen',openFolder:'Ordner öffnen',nothingYet:'Noch nichts hier.',filesPlayed:'ABGESPIELTE DATEIEN',timeWatched:'SEHZEIT',subScripts:'UNTERTITEL-SCHRIFTEN',daysUsed:'NUTZUNGSTAGE'}
+}
+function detectLanguage () {
+ const pref = (state.profile && state.profile.language) || 'auto'
+ if (pref !== 'auto' && I18N[pref]) return pref
+ try { const g = localStorage.getItem('seb.language'); if (g && I18N[g]) return g } catch (_) {}
+ for (const l of (navigator.languages || [navigator.language || 'en'])) {
+   const c = String(l).toLowerCase().slice(0, 2); if (I18N[c]) return c
+ }
+ return 'en'
+}
+function t (key) { const lang = state.lang || detectLanguage(); return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key }
+function applyLanguage () {
+ state.lang = detectLanguage()
+ document.documentElement.lang = state.lang === 'ar' ? 'ar-EG' : state.lang
+ document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr'
+ document.body.dataset.lang = state.lang
+ for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n)
+ const gl = $('gateLanguage'); if (gl) gl.value = (state.profile && state.profile.language) || 'auto'
+ const sl = $('setLanguage'); if (sl) sl.value = (state.profile && state.profile.language) || 'auto'
+ paintGate()
+}
 
 function loadProfile () {
   try { return Object.assign({}, PROFILE_DEFAULTS, JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}') || {}) } catch (_) { return Object.assign({}, PROFILE_DEFAULTS) }
@@ -285,8 +369,12 @@ async function addFeed (address) {
   if (!/^https?:\/\//i.test(url)) { $('feedStatus').textContent = 'That does not look like an address.'; return }
   if (!window.seb.fetchText) { $('feedStatus').textContent = 'This build cannot fetch a feed here.'; return }
   $('feedStatus').textContent = 'Reading ' + url + ' …'
-  const res = await window.seb.fetchText(url)
-  if (!res || res.error) { $('feedStatus').textContent = 'Could not read that feed: ' + ((res && res.error) || 'no answer'); return }
+  let res
+  try { res = await window.seb.fetchText(url) } catch (e) { res = { error: String((e && e.message) || e) } }
+  if (!res || res.error || typeof res.text !== 'string') {
+    $('feedStatus').textContent = 'Could not read that feed: ' + ((res && res.error) || 'no answer')
+    return
+  }
   let feed
   try { feed = parseFeed(res.text, url) } catch (e) { $('feedStatus').textContent = String(e.message || e); return }
   if (!feed.episodes.length) { $('feedStatus').textContent = 'That feed has no playable episodes.'; return }
@@ -354,6 +442,7 @@ function notePlay (it) {
   if (!st.days.includes(day)) st.days.push(day)
   state.stats = st
   saveStats()
+  profileStatPlay(it)
 }
 function noteWatched (ms) {
   if (!(ms > 0)) return
@@ -361,6 +450,7 @@ function noteWatched (ms) {
   st.seconds += ms / 1000
   state.stats = st
   saveStats()
+  profileStatWatched(ms / 1000)
 }
 function noteScript (lang) {
   const code = String(lang || '').toLowerCase().slice(0, 2)
@@ -466,6 +556,7 @@ function loadProfileList () {
     try { localStorage.setItem(ACTIVE_PROFILE_KEY, 'p1') } catch (_) {}
   }
   state.profiles = list
+  normalizeProfiles()
   let active = ''
   try { active = localStorage.getItem(ACTIVE_PROFILE_KEY) || '' } catch (_) {}
   state.activeProfile = list.some((p) => p.id === active) ? active : list[0].id
@@ -482,78 +573,564 @@ async function hashPin (pin, id) {
   const d = await crypto.subtle.digest('SHA-256', bytes)
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
+// ---------------- profiles 0.9.40: avatar, kids, default, stats, editor ----
+// Entry shape (seb.profiles.v1, so backup/sync carry it):
+// { id, name, pin(hash), profile:{settings}, avatar:{kind,emoji,color,shape,photo},
+//   kids, isDefault, skipGate, createdAt, lastActiveAt, stats:{plays,seconds,lastTitle} }
+// Old entries are migrated in place by normalizeProfiles(); nothing is dropped.
+const MAX_PROFILES = 8
+const AVATAR_COLORS = {
+  amber: 'linear-gradient(145deg,#f0b84a,#b95d12)', ember: 'linear-gradient(145deg,#e50914,#6d050b)',
+  forest: 'linear-gradient(145deg,#2f9e6e,#0d4d33)', violet: 'linear-gradient(145deg,#7b5cd6,#2c1660)',
+  rose: 'linear-gradient(145deg,#d94f8a,#5c1030)', ocean: 'linear-gradient(145deg,#3f8fd2,#123a63)',
+  teal: 'linear-gradient(145deg,#2bb3a3,#0b4f4a)', plum: 'linear-gradient(145deg,#a34fd9,#3d1160)',
+  lime: 'linear-gradient(145deg,#9bc53d,#3f6212)', slate: 'linear-gradient(145deg,#8b93a7,#2e3444)'
+}
+const AVATAR_COLOR_KEYS = Object.keys(AVATAR_COLORS)
+const AVATAR_EMOJIS = ['🦁', '🐯', '🦊', '🐼', '🦉', '🐺', '🦄', '🐲', '🎬', '🍿', '🎧', '🎮', '⚽', '🚀', '🌙', '⭐', '🔥', '💎', '🎭', '📚', '🎸', '🏆', '🧒', '👑']
+const AVATAR_SHAPES = ['rounded', 'circle', 'squircle', 'ring']
+const LANG_NAMES = { auto: 'Auto', ar: 'العربية', en: 'English', fr: 'Français', es: 'Español', de: 'Deutsch' }
+function defaultAvatarFor (id) {
+  let h = 0; for (const c of String(id || 'p1')) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return { kind: 'letter', emoji: '', color: AVATAR_COLOR_KEYS[h % 6], shape: 'rounded', photo: '' }
+}
+function normalizeAvatar (av, id) {
+  const d = defaultAvatarFor(id)
+  const a = (av && typeof av === 'object') ? av : {}
+  return {
+    kind: ['letter', 'emoji', 'photo'].includes(a.kind) ? a.kind : 'letter',
+    emoji: AVATAR_EMOJIS.includes(a.emoji) ? a.emoji : '',
+    color: AVATAR_COLORS[a.color] ? a.color : d.color,
+    shape: AVATAR_SHAPES.includes(a.shape) ? a.shape : 'rounded',
+    photo: (typeof a.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(a.photo) && a.photo.length < 220000) ? a.photo : ''
+  }
+}
+function normalizeProfiles () {
+  const list = Array.isArray(state.profiles) ? state.profiles : []
+  for (const e of list) {
+    e.name = String(e.name || (e.profile && e.profile.name) || 'Profile').slice(0, 24)
+    e.pin = typeof e.pin === 'string' ? e.pin : ''
+    e.profile = Object.assign({}, PROFILE_DEFAULTS, e.profile || {})
+    if (!e.profile.name) e.profile.name = e.name
+    e.avatar = normalizeAvatar(e.avatar, e.id)
+    if (e.avatar.kind === 'photo' && !e.avatar.photo) e.avatar.kind = 'letter'
+    if (e.avatar.kind === 'emoji' && !e.avatar.emoji) e.avatar.kind = 'letter'
+    e.kids = e.kids === true
+    e.isDefault = e.isDefault === true
+    e.skipGate = e.skipGate === true
+    e.createdAt = Number(e.createdAt) || 0
+    e.lastActiveAt = Number(e.lastActiveAt) || 0
+    const s = (e.stats && typeof e.stats === 'object') ? e.stats : {}
+    e.stats = { plays: Number(s.plays) || 0, seconds: Number(s.seconds) || 0, lastTitle: String(s.lastTitle || '').slice(0, 80) }
+  }
+  // Exactly one default: the first flagged one, else the active/first profile.
+  let seen = false
+  for (const e of list) { if (e.isDefault && seen) e.isDefault = false; if (e.isDefault) seen = true }
+  if (list.length && !seen) (list.find((p) => p.id === state.activeProfile) || list[0]).isDefault = true
+  for (const e of list) if (e.skipGate && !e.isDefault) e.skipGate = false
+  state.profiles = list
+  return list
+}
+function profileById (id) { return (state.profiles || []).find((p) => p.id === id) || null }
+function defaultProfile () { return (state.profiles || []).find((p) => p.isDefault) || (state.profiles || [])[0] || null }
+function profileInitial (name) {
+  const s = String(name || 'S').trim()
+  try { const seg = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)]; if (seg.length) return seg[0].segment.toUpperCase() } catch (_) {}
+  return (s.slice(0, 1) || 'S').toUpperCase()
+}
+function avatarEl (entry, cls) {
+  const av = normalizeAvatar(entry && entry.avatar, entry && entry.id)
+  const el = document.createElement('span')
+  el.className = (cls || 'prof-avatar') + ' av-' + av.shape + (av.kind === 'photo' ? ' av-photo' : '')
+  el.style.background = AVATAR_COLORS[av.color]
+  el.setAttribute('aria-hidden', 'true')
+  if (av.kind === 'photo' && av.photo) {
+    const img = document.createElement('img'); img.src = av.photo; img.alt = ''; img.draggable = false
+    el.appendChild(img)
+  } else if (av.kind === 'emoji' && av.emoji) {
+    const sp = document.createElement('span'); sp.className = 'av-emoji'; sp.textContent = av.emoji; el.appendChild(sp)
+  } else {
+    const sp = document.createElement('span'); sp.className = 'av-letter'; sp.textContent = profileInitial(entry && entry.name); el.appendChild(sp)
+  }
+  if (entry && entry.pin) { const lock = document.createElement('i'); lock.className = 'gate-lock'; lock.textContent = '🔒'; el.appendChild(lock) }
+  return el
+}
+function relTime (ts) {
+  if (!ts) return t('never')
+  const diff = Date.now() - ts
+  if (diff < 90000) return t('justNow')
+  const day = 86400000
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0)
+  if (ts >= d0.getTime()) return t('today')
+  if (ts >= d0.getTime() - day) return t('yesterday')
+  try { return new Date(ts).toLocaleDateString(state.lang === 'ar' ? 'ar-EG' : undefined, { day: 'numeric', month: 'short' }) } catch (_) { return new Date(ts).toISOString().slice(0, 10) }
+}
+function watchedText (secs) {
+  secs = Math.round(Number(secs) || 0)
+  if (secs >= 3600) return (secs / 3600).toFixed(1) + ' h'
+  if (secs >= 60) return Math.round(secs / 60) + ' min'
+  return secs + ' s'
+}
+function profileBadges (e) {
+  const out = []
+  if (e.isDefault) out.push('★ ' + t('defaultProfile'))
+  if (e.kids) out.push('🧒 ' + t('kids'))
+  out.push(e.pin ? '🔒 PIN' : t('noPin'))
+  const lang = (e.profile && e.profile.language) || 'auto'
+  out.push(LANG_NAMES[lang] || lang)
+  return out
+}
+let profStatSaveAt = 0
+function profileStatPlay (it) {
+  const e = profileById(state.activeProfile); if (!e) return
+  normalizeProfiles()
+  e.stats.plays += 1
+  if (it && it.name) e.stats.lastTitle = String(it.name).replace(/\.[a-z0-9]{2,4}$/i, '').slice(0, 80)
+  e.lastActiveAt = Date.now()
+  saveProfileList()
+}
+function profileStatWatched (secs) {
+  const e = profileById(state.activeProfile); if (!e || !(secs > 0)) return
+  if (!e.stats) e.stats = { plays: 0, seconds: 0, lastTitle: '' }
+  e.stats.seconds += secs
+  const now = Date.now()
+  if (now - profStatSaveAt > 15000) { profStatSaveAt = now; e.lastActiveAt = now; saveProfileList() }
+}
+function setKidsStore (on) {
+  try { localStorage.setItem('seb.pro.kids', JSON.stringify(!!on)) } catch (_) {}
+  document.body.classList.toggle('pro-kids', !!on)
+  if ($('setKids')) paintChips('setKids', on ? 'on' : 'off')
+}
+// Entering a profile is where kids rules live: a kids profile turns Kids mode
+// on (PIN required, enforced when the flag is set); leaving Kids mode for an
+// adult profile always asks the current profile's PIN first.
+function enterProfile (id, done) {
+  const e = profileById(id); if (!e) { if (done) done(false); return }
+  const proceed = () => {
+    applyProfileById(id)
+    if (e.kids && e.pin) { setKidsStore(true); toast('🧒 ' + t('kids') + ' · ' + e.name) }
+    else if (e.kids && !e.pin) toast(t('kidsNeedPinFirst'))
+    else if (kidsOn() && id === state.activeProfile) setKidsStore(kidsOn())
+    if (done) done(true)
+  }
+  if (kidsOn() && id !== state.activeProfile) {
+    requestKidsExit((ok) => { if (ok) { setKidsStore(false); proceed() } else if (done) done(false) })
+    return
+  }
+  proceed()
+}
 function paintProfiles () {
   const host = $('profList')
   if (!host) return
+  normalizeProfiles()
   host.innerHTML = ''
+  const grid = document.createElement('div'); grid.className = 'prof-grid'
   const list = state.profiles || []
-  for (const pr of list) {
+  list.forEach((pr, idx) => {
     const on = pr.id === state.activeProfile
-    const row = document.createElement('div')
-    row.className = 'prof-row' + (on ? ' on' : '')
-    const badge = document.createElement('div')
-    badge.className = 'prof-badge'
-    badge.textContent = (String(pr.name || 'P').trim().slice(0, 1) || 'P').toUpperCase()
-    const mid = document.createElement('div')
+    const card = document.createElement('div')
+    card.className = 'prof-row prof-card' + (on ? ' on' : '')
+    card.draggable = true
+    card.dataset.pid = pr.id
+    card.addEventListener('dragstart', (ev) => { ev.dataTransfer.setData('text/plain', pr.id); card.classList.add('dragging') })
+    card.addEventListener('dragend', () => card.classList.remove('dragging'))
+    card.addEventListener('dragover', (ev) => { ev.preventDefault(); card.classList.add('drop-hint') })
+    card.addEventListener('dragleave', () => card.classList.remove('drop-hint'))
+    card.addEventListener('drop', (ev) => {
+      ev.preventDefault(); card.classList.remove('drop-hint')
+      const fromId = ev.dataTransfer.getData('text/plain')
+      if (fromId && fromId !== pr.id) reorderProfile(fromId, pr.id)
+    })
+    const top = document.createElement('div'); top.className = 'prof-card-top'
+    top.appendChild(avatarEl(pr, 'prof-avatar'))
+    const mid = document.createElement('div'); mid.className = 'prof-card-mid'
     const nm = document.createElement('div'); nm.className = 'prof-name'; nm.textContent = pr.name || 'Profile'
+    if (on) { const chip = document.createElement('span'); chip.className = 'prof-inuse'; chip.textContent = t('inUse'); nm.appendChild(chip) }
+    const badges = document.createElement('div'); badges.className = 'prof-badges'
+    for (const b of profileBadges(pr)) { const s = document.createElement('span'); s.textContent = b; badges.appendChild(s) }
     const mt = document.createElement('div'); mt.className = 'prof-meta'
-    mt.textContent = (on ? 'In use' : 'Ready') + ' · ' + (pr.pin ? 'PIN set' : 'no PIN')
-    mid.append(nm, mt)
+    mt.textContent = t('lastActive') + ': ' + relTime(pr.lastActiveAt) + ' · ' + pr.stats.plays + ' ' + t('plays') + ' · ' + watchedText(pr.stats.seconds) + ' ' + t('watched')
+    mid.append(nm, badges, mt)
+    if (pr.stats.lastTitle) {
+      const lt = document.createElement('div'); lt.className = 'prof-meta prof-last'; lt.textContent = '▶ ' + pr.stats.lastTitle; mid.appendChild(lt)
+    }
+    top.appendChild(mid)
     const acts = document.createElement('div'); acts.className = 'prof-acts'
-    if (!on) {
-      const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'Switch'
-      b.onclick = () => switchProfile(pr.id)
-      acts.appendChild(b)
+    const btn = (label, fn, title) => {
+      const b = document.createElement('button'); b.className = 'ghost prof-act'; b.textContent = label
+      if (title) { b.title = title; b.setAttribute('aria-label', title + ' · ' + pr.name) }
+      b.onclick = fn; acts.appendChild(b); return b
     }
-    const pb = document.createElement('button'); pb.className = 'ghost'
-    pb.textContent = pr.pin ? 'Change PIN' : 'Set PIN'
-    pb.onclick = () => askPin(pr.id, 'set')
-    acts.appendChild(pb)
+    if (!on) btn(t('switchTo'), () => switchProfile(pr.id))
+    btn('✎ ' + t('editProfile'), () => editProfileGuarded(pr.id))
+    btn(pr.isDefault ? '★' : '☆', () => setDefaultProfile(pr.id), t('defaultProfile'))
+    btn('⧉', () => duplicateProfile(pr.id), t('duplicate'))
+    const earlier = btn('‹', () => moveProfile(pr.id, -1), t('moveEarlier')); earlier.disabled = idx === 0
+    const later = btn('›', () => moveProfile(pr.id, 1), t('moveLater')); later.disabled = idx === list.length - 1
     if (list.length > 1) {
-      const db = document.createElement('button'); db.className = 'ghost'; db.textContent = 'Delete'
-      db.onclick = () => deleteProfile(pr.id)
-      acts.appendChild(db)
+      const db = btn(t('deleteProfile'), () => {
+        if (db.dataset.armed) { deleteProfile(pr.id); return }
+        db.dataset.armed = '1'; db.textContent = t('deleteConfirm'); db.classList.add('danger')
+        setTimeout(() => { if (db.isConnected) { delete db.dataset.armed; db.textContent = t('deleteProfile'); db.classList.remove('danger') } }, 3500)
+      })
     }
-    row.append(badge, mid, acts)
-    host.appendChild(row)
-  }
+    card.append(top, acts)
+    grid.appendChild(card)
+  })
+  host.appendChild(grid)
+}
+function refreshProfileSurfaces () { paintProfiles(); paintGate() }
+function setDefaultProfile (id) {
+  const e = profileById(id); if (!e) return
+  for (const p of state.profiles) { p.isDefault = p.id === id; if (!p.isDefault) p.skipGate = false }
+  saveProfileList(); refreshProfileSurfaces()
+  toast('★ ' + e.name + ' · ' + t('defaultProfile'))
+}
+function moveProfile (id, dir) {
+  const list = state.profiles || []
+  const i = list.findIndex((p) => p.id === id); const j = i + dir
+  if (i < 0 || j < 0 || j >= list.length) return
+  const tmp = list[i]; list[i] = list[j]; list[j] = tmp
+  saveProfileList(); refreshProfileSurfaces()
+  const card = document.querySelector('.prof-card[data-pid="' + id + '"]')
+  if (card) card.scrollIntoView({ block: 'nearest' })
+}
+function reorderProfile (fromId, toId) {
+  const list = state.profiles || []
+  const from = list.findIndex((p) => p.id === fromId)
+  const to = list.findIndex((p) => p.id === toId)
+  if (from < 0 || to < 0) return
+  const moved = list.splice(from, 1)[0]
+  list.splice(to, 0, moved)
+  saveProfileList(); refreshProfileSurfaces()
+}
+function duplicateProfile (id) {
+  const src = profileById(id); if (!src) return null
+  if ((state.profiles || []).length >= MAX_PROFILES) { toast(t('profileLimit')); return null }
+  normalizeProfiles()
+  const copy = JSON.parse(JSON.stringify(src))
+  copy.id = 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36)
+  copy.name = (src.name + ' ' + t('copySuffix')).slice(0, 24)
+  copy.pin = '' // a PIN is never copied; the copy starts unlocked
+  copy.isDefault = false; copy.skipGate = false
+  copy.createdAt = Date.now(); copy.lastActiveAt = 0
+  copy.stats = { plays: 0, seconds: 0, lastTitle: '' }
+  copy.profile = Object.assign({}, src.profile, { name: copy.name })
+  const i = state.profiles.findIndex((p) => p.id === id)
+  state.profiles.splice(i + 1, 0, copy)
+  saveProfileList(); refreshProfileSurfaces()
+  toast('⧉ ' + copy.name)
+  return copy
 }
 function applyProfileById (id) {
   stashActiveProfile()
   state.activeProfile = id
   try { localStorage.setItem(ACTIVE_PROFILE_KEY, id) } catch (_) {}
-  const e = (state.profiles || []).find((p) => p.id === id)
+  const e = profileById(id)
+  if (e) { e.lastActiveAt = Date.now(); saveProfileList() }
   state.profile = Object.assign({}, PROFILE_DEFAULTS, (e && e.profile) || {})
   saveProfile()
   applyProfile()
   paintSettings()
   paintProfiles()
+  paintGate()
 }
 function switchProfile (id) {
-  const e = (state.profiles || []).find((p) => p.id === id)
+  const e = profileById(id)
   if (!e) return
-  if (e.pin) { askPin(id, 'unlock'); return }
-  applyProfileById(id)
-  toast('Profile: ' + (e.name || 'Profile'))
+  if (e.pin && id !== state.activeProfile) { askPin(id, 'unlock'); return }
+  const swap = () => enterProfile(id, (ok) => { if (ok) toast(t('welcomeBack') + ', ' + (e.name || 'Profile')) })
+  if (window.SebTrans) SebTrans.flip(swap); else swap()
 }
 function deleteProfile (id) {
   const list = state.profiles || []
   if (list.length < 2) return
-  const gone = list.find((p) => p.id === id)
+  const gone = profileById(id)
+  const wasDefault = !!(gone && gone.isDefault)
   state.profiles = list.filter((p) => p.id !== id)
-  if (state.activeProfile === id) applyProfileById(state.profiles[0].id)
-  else { saveProfileList(); paintProfiles() }
-  toast('Removed ' + ((gone && gone.name) || 'profile'))
+  if (wasDefault && state.profiles.length) state.profiles[0].isDefault = true
+  try { localStorage.removeItem('seb.vault.' + id); localStorage.removeItem('seb.feeds.' + id) } catch (_) {}
+  if (state.activeProfile === id) {
+    if (kidsOn()) setKidsStore(false)
+    applyProfileById((defaultProfile() || state.profiles[0]).id)
+  } else { saveProfileList(); refreshProfileSurfaces() }
+  toast('🗑 ' + ((gone && gone.name) || 'profile'))
 }
-function askPin (id, mode) {
-  const e = (state.profiles || []).find((p) => p.id === id)
+function editProfileGuarded (id) {
+  const e = profileById(id); if (!e) return
+  // Editing a PIN-locked profile needs its PIN, Netflix-style — except the
+  // profile you are already inside.
+  if (e.pin && id !== state.activeProfile) { askPin(id, 'edit', () => openProfileEditor(id)); return }
+  openProfileEditor(id)
+}
+// ---------------- profile editor (create + edit, gate + settings) ----------
+let profEdit = null
+function openProfileEditor (id, opts) {
+  opts = opts || {}
+  normalizeProfiles()
+  if (!id && (state.profiles || []).length >= MAX_PROFILES) { toast(t('profileLimit')); return }
+  const e = id ? profileById(id) : null
+  if (id && !e) return
+  const baseProfile = e ? e.profile : Object.assign({}, PROFILE_DEFAULTS, { language: ($('gateLanguage') && $('gateLanguage').value) || 'auto' })
+  profEdit = {
+    id: id || null,
+    from: opts.from || (e ? 'settings' : 'gate'),
+    pinDraft: '',
+    deleteArmed: false,
+    draft: {
+      name: e ? e.name : '',
+      avatar: normalizeAvatar(e ? e.avatar : defaultAvatarFor('p' + Date.now().toString(36)), e ? e.id : 'new'),
+      kids: e ? !!e.kids : false,
+      isDefault: e ? !!e.isDefault : false,
+      skipGate: e ? !!e.skipGate : false,
+      language: baseProfile.language || 'auto',
+      theme: baseProfile.theme || 'dark',
+      accent: baseProfile.accent || 'amber'
+    }
+  }
+  $('profEditor').hidden = false
+  paintProfileEditor()
+  setTimeout(() => { const n = $('profEditName'); if (n && !e) n.focus() }, 40)
+}
+function closeProfileEditor () {
+  profEdit = null
+  if ($('profEditor')) $('profEditor').hidden = true
+}
+function escHtml (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])) }
+function paintProfileEditor () {
+  const host = $('profEditorCard'); if (!host || !profEdit) return
+  const d = profEdit.draft
+  const e = profEdit.id ? profileById(profEdit.id) : null
+  const isNew = !e
+  const toggle = (key, label, meta) =>
+    '<button type="button" class="prof-toggle' + (d[key] ? ' on' : '') + '" data-act="toggle" data-k="' + key + '" aria-pressed="' + !!d[key] + '">' +
+    '<span class="prof-toggle-txt"><b>' + escHtml(label) + '</b><small>' + escHtml(meta) + '</small></span><span class="prof-switch" aria-hidden="true"></span></button>'
+  const chip = (group, v, label) =>
+    '<button type="button" class="chip" data-act="chip" data-g="' + group + '" data-v="' + v + '" aria-pressed="' + (String(d[group]) === String(v)) + '">' + escHtml(label) + '</button>'
+  host.innerHTML =
+    '<div class="prof-ed-head"><div class="prof-ed-preview" id="profEdPreview"></div>' +
+    '<div class="prof-ed-title"><h2>' + escHtml(isNew ? t('newProfile') : t('editProfile')) + '</h2>' +
+    (e ? '<div class="prof-meta">' + escHtml(t('lastActive') + ': ' + relTime(e.lastActiveAt) + ' · ' + e.stats.plays + ' ' + t('plays') + ' · ' + watchedText(e.stats.seconds) + ' ' + t('watched') + (e.createdAt ? ' · ' + t('created') + ' ' + relTime(e.createdAt) : '')) + '</div>' : '') +
+    '</div><button type="button" class="icon prof-ed-x" data-act="close" aria-label="' + escHtml(t('cancel')) + '">✕</button></div>' +
+    '<label class="prof-ed-label" for="profEditName">' + escHtml(t('profileName')) + '</label>' +
+    '<input id="profEditName" class="field prof-ed-name" maxlength="24" autocomplete="off" placeholder="' + escHtml(t('yourName')) + '">' +
+    '<div class="prof-ed-label">' + escHtml(t('avatar')) + '</div>' +
+    '<div class="chips prof-ed-kinds">' +
+      '<button type="button" class="chip" data-act="kind" data-v="letter" aria-pressed="' + (d.avatar.kind === 'letter') + '">' + escHtml(t('letter')) + '</button>' +
+      '<button type="button" class="chip" data-act="kind" data-v="emoji" aria-pressed="' + (d.avatar.kind === 'emoji') + '">' + escHtml(t('emoji')) + '</button>' +
+      '<button type="button" class="chip" data-act="photo" aria-pressed="' + (d.avatar.kind === 'photo') + '">📷 ' + escHtml(d.avatar.photo ? t('photo') : t('uploadPhoto')) + '</button>' +
+      (d.avatar.photo ? '<button type="button" class="chip" data-act="removePhoto">' + escHtml(t('removePhoto')) + '</button>' : '') +
+    '</div>' +
+    (d.avatar.kind === 'emoji'
+      ? '<div class="prof-emoji-grid">' + AVATAR_EMOJIS.map((em) =>
+          '<button type="button" class="prof-emoji' + (d.avatar.emoji === em ? ' on' : '') + '" data-act="emoji" data-v="' + em + '" aria-label="' + em + '">' + em + '</button>').join('') + '</div>'
+      : '') +
+    '<div class="prof-ed-label">' + escHtml(t('color')) + '</div>' +
+    '<div class="prof-swatches">' + AVATAR_COLOR_KEYS.map((c) =>
+      '<button type="button" class="prof-swatch' + (d.avatar.color === c ? ' on' : '') + '" data-act="color" data-v="' + c + '" aria-label="' + c + '" style="background:' + AVATAR_COLORS[c] + '"></button>').join('') + '</div>' +
+    '<div class="prof-ed-label">' + escHtml(t('shape')) + '</div>' +
+    '<div class="chips">' + AVATAR_SHAPES.map((s) =>
+      '<button type="button" class="chip" data-act="shape" data-v="' + s + '" aria-pressed="' + (d.avatar.shape === s) + '">' + escHtml(t(s)) + '</button>').join('') + '</div>' +
+    '<div class="prof-ed-grid">' +
+      '<div><div class="prof-ed-label">' + escHtml(t('language')) + '</div>' +
+      '<select id="profEditLang" class="field prof-ed-select" aria-label="' + escHtml(t('language')) + '">' +
+        Object.keys(LANG_NAMES).map((l) => '<option value="' + l + '"' + (d.language === l ? ' selected' : '') + '>' + LANG_NAMES[l] + '</option>').join('') +
+      '</select></div>' +
+      '<div><div class="prof-ed-label">' + escHtml(t('theme')) + '</div><div class="chips">' +
+        chip('theme', 'dark', t('dark')) + chip('theme', 'sepia', t('sepia')) + chip('theme', 'light', t('light')) + '</div></div>' +
+      '<div><div class="prof-ed-label">' + escHtml(t('accent')) + '</div><div class="chips">' +
+        chip('accent', 'amber', 'Amber') + chip('accent', 'blue', 'Blue') + chip('accent', 'green', 'Green') + chip('accent', 'rose', 'Rose') + '</div></div>' +
+    '</div>' +
+    '<div class="prof-ed-toggles">' +
+      toggle('kids', '🧒 ' + t('kidsProfile'), t('kidsProfileMeta')) +
+      toggle('isDefault', '★ ' + t('defaultProfile'), t('defaultMeta')) +
+      toggle('skipGate', '⏩ ' + t('skipGate'), t('skipGateMeta')) +
+    '</div>' +
+    (isNew
+      ? '<div class="prof-ed-label">PIN <small>(' + escHtml(t('optional')) + ')</small></div>' +
+        '<input id="profEditPin" class="field prof-ed-pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••">'
+      : '<div class="prof-ed-label">PIN</div><div class="chips">' +
+        '<button type="button" class="chip" data-act="pin">' + escHtml(e.pin ? t('changePin') : t('setPin')) + '</button>' +
+        (e.pin ? '<button type="button" class="chip" data-act="pinRemove">' + escHtml(t('removePin')) + '</button>' : '') +
+        '<span class="prof-meta">' + escHtml(e.pin ? '🔒 ' + t('pinSet') : t('noPin')) + '</span></div>') +
+    '<div class="prof-ed-actions">' +
+      (!isNew && (state.profiles || []).length > 1
+        ? '<button type="button" class="ghost prof-ed-del' + (profEdit.deleteArmed ? ' danger' : '') + '" data-act="delete">' + escHtml(profEdit.deleteArmed ? t('deleteConfirm') : t('deleteProfile')) + '</button>' +
+          '<button type="button" class="ghost" data-act="duplicate">⧉ ' + escHtml(t('duplicate')) + '</button>'
+        : '') +
+      '<span class="grow"></span>' +
+      '<button type="button" class="ghost" data-act="close">' + escHtml(t('cancel')) + '</button>' +
+      (isNew && profEdit.from === 'gate' ? '<button type="button" class="ghost" data-act="createOnly">' + escHtml(t('createOnly')) + '</button>' : '') +
+      '<button type="button" class="primary" data-act="save">' + escHtml(isNew ? (profEdit.from === 'gate' ? t('createEnter') : t('create')) : t('saveProfile')) + '</button>' +
+    '</div>'
+  const nameInput = $('profEditName')
+  nameInput.value = d.name
+  nameInput.oninput = () => { d.name = nameInput.value.slice(0, 24); paintEditorPreview() }
+  nameInput.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); saveProfileEditor(true) } }
+  const pinInput = $('profEditPin')
+  if (pinInput) { pinInput.value = profEdit.pinDraft || ''; pinInput.oninput = () => { profEdit.pinDraft = pinInput.value.replace(/\D/g, '').slice(0, 8); pinInput.value = profEdit.pinDraft } }
+  const langSel = $('profEditLang')
+  if (langSel) langSel.onchange = () => { d.language = langSel.value }
+  paintEditorPreview()
+}
+function paintEditorPreview () {
+  const host = $('profEdPreview'); if (!host || !profEdit) return
+  host.innerHTML = ''
+  host.appendChild(avatarEl({ id: profEdit.id || 'new', name: profEdit.draft.name || 'S', avatar: profEdit.draft.avatar, pin: '' }, 'prof-avatar prof-avatar-lg'))
+}
+async function saveProfileEditor (enter) {
+  if (!profEdit) return
+  const d = profEdit.draft
+  const name = String(d.name || '').trim().slice(0, 24) || ('Profile ' + (((state.profiles || []).length) + 1))
+  const existing = profEdit.id ? profileById(profEdit.id) : null
+  const pinDraft = String(profEdit.pinDraft || '')
+  if (!existing && pinDraft && !/^\d{4,8}$/.test(pinDraft)) { toast(t('pinDigits')); return }
+  if (d.kids && !((existing && existing.pin) || pinDraft)) { toast(t('kidsNeedPinFirst')); return }
+  if (d.skipGate) d.isDefault = true
+  let entry = existing
+  if (!entry) {
+    if ((state.profiles || []).length >= MAX_PROFILES) { toast(t('profileLimit')); return }
+    const id = 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36)
+    entry = {
+      id, name, pin: pinDraft ? await hashPin(pinDraft, id) : '',
+      profile: Object.assign({}, PROFILE_DEFAULTS, { name, language: d.language, theme: d.theme, accent: d.accent }),
+      avatar: normalizeAvatar(d.avatar, id), kids: !!d.kids, isDefault: false, skipGate: false,
+      createdAt: Date.now(), lastActiveAt: 0, stats: { plays: 0, seconds: 0, lastTitle: '' }
+    }
+    state.profiles.push(entry)
+  } else {
+    entry.name = name
+    entry.avatar = normalizeAvatar(d.avatar, entry.id)
+    entry.kids = !!d.kids
+    entry.profile = Object.assign({}, PROFILE_DEFAULTS, entry.profile || {}, { name, language: d.language, theme: d.theme, accent: d.accent })
+    if (entry.id === state.activeProfile) {
+      state.profile = Object.assign({}, state.profile, { name, language: d.language, theme: d.theme, accent: d.accent })
+      saveProfile()
+    }
+  }
+  if (d.isDefault) { for (const p of state.profiles) { p.isDefault = p.id === entry.id; if (!p.isDefault) p.skipGate = false } }
+  entry.skipGate = !!d.skipGate && entry.isDefault
+  normalizeProfiles()
+  saveProfileList()
+  const from = profEdit.from
+  closeProfileEditor()
+  refreshProfileSurfaces()
+  if (entry.id === state.activeProfile) { applyProfile(); paintSettings() }
+  toast('✓ ' + entry.name)
+  if (!existing && enter && from === 'gate') {
+    enterProfile(entry.id, (ok) => { if (ok) { closeIntro(false); toast(t('welcomeBack') + ', ' + entry.name) } })
+  } else if (!existing && enter && from === 'settings') {
+    // Created from Settings: stay here, the new card is right below.
+    paintProfiles()
+  }
+}
+function handleProfilePhoto (file) {
+  if (!file || !profEdit) return
+  if (!/^image\//.test(file.type || '')) { toast(t('photoBad')); return }
+  const url = URL.createObjectURL(file)
+  const img = new Image()
+  img.onload = () => {
+    try {
+      const side = Math.min(img.naturalWidth, img.naturalHeight)
+      const sx = (img.naturalWidth - side) / 2, sy = (img.naturalHeight - side) / 2
+      let out = ''
+      for (const size of [256, 192, 128]) {
+        const c = document.createElement('canvas'); c.width = size; c.height = size
+        c.getContext('2d').drawImage(img, sx, sy, side, side, 0, 0, size, size)
+        out = c.toDataURL('image/jpeg', 0.82)
+        if (out.length < 120000) break
+      }
+      profEdit.draft.avatar.photo = out
+      profEdit.draft.avatar.kind = 'photo'
+      paintProfileEditor()
+    } catch (_) { toast(t('photoBad')) }
+    URL.revokeObjectURL(url)
+  }
+  img.onerror = () => { URL.revokeObjectURL(url); toast(t('photoBad')) }
+  img.src = url
+}
+document.addEventListener('click', (ev) => {
+  const btn = ev.target.closest ? ev.target.closest('#profEditor [data-act]') : null
+  if (!btn || !profEdit) return
+  const act = btn.dataset.act
+  const d = profEdit.draft
+  if (act === 'close') closeProfileEditor()
+  else if (act === 'kind') { d.avatar.kind = btn.dataset.v; if (d.avatar.kind === 'emoji' && !d.avatar.emoji) d.avatar.emoji = AVATAR_EMOJIS[0]; paintProfileEditor() }
+  else if (act === 'emoji') { d.avatar.emoji = btn.dataset.v; d.avatar.kind = 'emoji'; paintProfileEditor() }
+  else if (act === 'color') { d.avatar.color = btn.dataset.v; paintProfileEditor() }
+  else if (act === 'shape') { d.avatar.shape = btn.dataset.v; paintProfileEditor() }
+  else if (act === 'photo') { const f = $('profPhotoFile'); if (f) f.click() }
+  else if (act === 'removePhoto') { d.avatar.photo = ''; d.avatar.kind = 'letter'; paintProfileEditor() }
+  else if (act === 'chip') { d[btn.dataset.g] = btn.dataset.v; paintProfileEditor() }
+  else if (act === 'toggle') {
+    const k = btn.dataset.k
+    if (k === 'kids' && !d.kids) {
+      const e = profEdit.id ? profileById(profEdit.id) : null
+      if (e && !e.pin) {
+        // Kids needs a PIN to ever exit: set one first, then flip the flag.
+        askPin(e.id, 'set', () => { if (profEdit) { profEdit.draft.kids = true; paintProfileEditor() } })
+        return
+      }
+      if (!e && !profEdit.pinDraft) toast(t('kidsNeedPinFirst'))
+    }
+    if (k === 'kids' && d.kids && kidsOn() && profEdit.id === state.activeProfile) {
+      requestKidsExit((ok) => { if (ok) { setKidsStore(false); if (profEdit) { profEdit.draft.kids = false; paintProfileEditor() } } })
+      return
+    }
+    d[k] = !d[k]
+    if (k === 'skipGate' && d.skipGate) d.isDefault = true
+    if (k === 'isDefault' && !d.isDefault) d.skipGate = false
+    paintProfileEditor()
+  }
+  else if (act === 'pin') { const e = profileById(profEdit.id); if (e) askPin(e.id, 'set', () => paintProfileEditor()) }
+  else if (act === 'pinRemove') {
+    const e = profileById(profEdit.id); if (!e) return
+    askPin(e.id, 'pinremove', () => {
+      e.pin = ''; e.kids = false
+      if (profEdit) profEdit.draft.kids = false
+      saveProfileList(); refreshProfileSurfaces(); paintProfileEditor()
+      toast(t('pinRemoved') + ' · ' + e.name)
+    })
+  }
+  else if (act === 'duplicate') { const id = profEdit.id; closeProfileEditor(); duplicateProfile(id) }
+  else if (act === 'delete') {
+    if (!profEdit.deleteArmed) { profEdit.deleteArmed = true; paintProfileEditor(); return }
+    const id = profEdit.id; closeProfileEditor(); deleteProfile(id)
+  }
+  else if (act === 'createOnly') saveProfileEditor(false)
+  else if (act === 'save') saveProfileEditor(true)
+})
+document.addEventListener('keydown', (ev) => {
+  if (!profEdit || !$('profEditor') || $('profEditor').hidden) return
+  if (!$('pinDlg').hidden) return
+  if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeProfileEditor() }
+  else if (ev.key === 'Tab') {
+    const items = [...document.querySelectorAll('#profEditorCard button, #profEditorCard input, #profEditorCard select')].filter((el) => !el.disabled && el.offsetParent !== null)
+    if (!items.length) return
+    const first = items[0], last = items[items.length - 1]
+    if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus() }
+    else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus() }
+  }
+}, true)
+function askPin (id, mode, done) {
+  const e = profileById(id)
   if (!e) return
-  pinPending = { id, mode }
-  $('pinTitle').textContent = mode === 'set' ? (e.pin ? 'Change the PIN' : 'Set a PIN') : (mode === 'vault' ? 'Open the vault' : 'Enter the PIN')
+  pinPending = { id, mode, done: done || (pinPending && pinPending.done) || null }
+  const ar = state.lang === 'ar'
+  $('pinTitle').textContent = mode === 'set' ? (e.pin ? (ar ? 'غيّر الـ PIN' : 'Change the PIN') : (ar ? 'حط PIN' : 'Set a PIN'))
+    : (mode === 'vault' ? (ar ? 'افتح الخزنة' : 'Open the vault')
+    : (mode === 'kids' ? (ar ? 'الخروج من وضع الأطفال' : 'Exit Kids mode')
+    : (mode === 'edit' ? (ar ? 'PIN عشان تعدّل' : 'PIN to edit')
+    : (mode === 'pinremove' ? (ar ? 'أكّد شيل الـ PIN' : 'Confirm PIN removal')
+    : (ar ? 'اكتب الـ PIN' : 'Enter the PIN')))))
   $('pinSub').textContent = mode === 'set'
-    ? 'Four to eight digits for ' + (e.name || 'this profile') + '. It is stored only as a hash.'
-    : (mode === 'vault' ? 'Private files open only with the PIN of ' + (e.name || 'this profile') + '.' : (e.name || 'This profile') + ' is locked.')
-  $('pinOk').textContent = mode === 'set' ? 'Save' : 'Unlock'
+    ? (ar ? 'من ٤ لـ ٨ أرقام لـ ' + (e.name || 'البروفايل ده') + '. بيتحفظ كـ hash بس.' : 'Four to eight digits for ' + (e.name || 'this profile') + '. It is stored only as a hash.')
+    : (mode === 'vault' ? (ar ? 'الملفات الخاصة بتتفتح بـ PIN بتاع ' + (e.name || 'البروفايل ده') + ' بس.' : 'Private files open only with the PIN of ' + (e.name || 'this profile') + '.')
+    : (mode === 'kids' ? (ar ? 'اكتب PIN البروفايل عشان تطلع من وضع الأطفال.' : 'Enter the profile PIN to leave Kids mode.')
+    : (mode === 'edit' ? (ar ? (e.name || 'البروفايل ده') + ' مقفول — اكتب الـ PIN عشان تعدّله.' : (e.name || 'This profile') + ' is locked — enter its PIN to edit it.')
+    : (mode === 'pinremove' ? (ar ? 'اكتب الـ PIN الحالي عشان تشيله من ' + (e.name || 'البروفايل ده') + '.' : 'Enter the current PIN to remove it from ' + (e.name || 'this profile') + '.')
+    : (ar ? (e.name || 'البروفايل ده') + ' مقفول.' : (e.name || 'This profile') + ' is locked.')))))
+  $('pinOk').textContent = mode === 'set' ? (ar ? 'حفظ' : 'Save') : (ar ? 'افتح' : 'Unlock')
   $('pinErr').textContent = ''
   $('pinInput').value = ''
   $('pinDlg').hidden = false
@@ -565,17 +1142,33 @@ async function pinSubmit () {
   const e = (state.profiles || []).find((p) => p.id === pinPending.id)
   if (!e) return
   if (pinPending.mode === 'set') {
-    if (!/^\d{4,8}$/.test(pin)) { $('pinErr').textContent = 'Use four to eight digits.'; return }
+    if (!/^\d{4,8}$/.test(pin)) { $('pinErr').textContent = t('pinDigits'); return }
     e.pin = await hashPin(pin, e.id)
     saveProfileList()
     $('pinDlg').hidden = true
-    paintProfiles()
-    toast('PIN saved for ' + (e.name || 'this profile'))
+    refreshProfileSurfaces()
+    toast('🔒 PIN · ' + (e.name || 'this profile'))
+    const doneSet = pinPending.done
     pinPending = null
+    if (doneSet) doneSet(true)
     return
   }
   const h = await hashPin(pin, e.id)
-  if (h !== e.pin) { $('pinErr').textContent = 'That PIN does not match.'; $('pinInput').value = ''; return }
+  if (h !== e.pin) { $('pinErr').textContent = state.lang === 'ar' ? 'الـ PIN ده مش صح.' : 'That PIN does not match.'; $('pinInput').value = ''; return }
+  if (pinPending.mode === 'edit' || pinPending.mode === 'pinremove') {
+    const doneCb = pinPending.done
+    $('pinDlg').hidden = true
+    pinPending = null
+    if (doneCb) doneCb(true)
+    return
+  }
+  if (pinPending.mode === 'kids') {
+    const done = pinPending.done
+    $('pinDlg').hidden = true
+    pinPending = null
+    if (done) done(true)
+    return
+  }
   if (pinPending.mode === 'vault') {
     const f = vaultPending
     vaultPending = null
@@ -590,8 +1183,22 @@ async function pinSubmit () {
   const id = e.id
   $('pinDlg').hidden = true
   pinPending = null
-  applyProfileById(id)
-  toast('Profile: ' + (e.name || 'Profile'))
+  enterProfile(id, (ok) => {
+    if (!ok) return
+    if (!$('intro').hidden) closeIntro(false)
+    toast(t('welcomeBack') + ', ' + (e.name || 'Profile'))
+  })
+}
+function activeProfileHasPin () {
+  const e = (state.profiles || []).find((p) => p.id === state.activeProfile)
+  return !!(e && e.pin)
+}
+// Kids exit: only the active profile's PIN opens the gate. No PIN set ->
+// done(false) and the caller keeps kids on (enabling requires a PIN too).
+function requestKidsExit (done) {
+  if (!activeProfileHasPin()) { if (done) done(false); return }
+  pinPending = { done }
+  askPin(state.activeProfile, 'kids')
 }
 $('pinOk').onclick = pinSubmit
 $('pinCancel').onclick = () => { $('pinDlg').hidden = true; pinPending = null }
@@ -618,13 +1225,14 @@ async function restoreFrom (file) {
       toast('That file is not a SeB backup'); return
     }
     state.profiles = data.profiles
+    normalizeProfiles()
     state.vault = Array.isArray(data.vault) ? data.vault : []
     state.activeProfile = data.profiles.some((p) => p.id === data.activeProfile) ? data.activeProfile : data.profiles[0].id
     saveProfileList(); saveVault()
     // Restoring must not stash the old settings over the profile being restored.
     const restored = state.profiles.find((p) => p.id === state.activeProfile)
     state.profile = Object.assign({}, PROFILE_DEFAULTS, (restored && restored.profile) || {})
-    saveProfile(); applyProfile(); paintSettings(); paintProfiles()
+    saveProfile(); applyProfile(); paintSettings(); refreshProfileSurfaces()
     toast('Backup restored: ' + state.profiles.length + ' profile' + (state.profiles.length === 1 ? '' : 's'))
     return true
   } catch (e) { toast('Could not read that backup'); return false }
@@ -644,14 +1252,7 @@ $('vaultAdd').onclick = async () => {
   renderLibrary()
   toast('Added to the vault: ' + name)
 }
-$('profAdd').onclick = () => {
-  const n = (state.profiles || []).length + 1
-  const id = 'p' + Date.now().toString(36)
-  state.profiles.push({ id, name: 'Profile ' + n, pin: '', profile: Object.assign({}, PROFILE_DEFAULTS) })
-  saveProfileList()
-  paintProfiles()
-  toast('Added Profile ' + n)
-}
+$('profAdd').onclick = () => openProfileEditor(null, { from: 'settings' })
 
 // One line, one direction: an Arabic name reads right to left, a Latin name
 // turns the whole greeting around instead of mixing both inside one sentence.
@@ -661,11 +1262,14 @@ function applyProfile () {
   document.documentElement.dataset.accent = p.accent
   document.documentElement.style.setProperty('--amber', ACCENTS[p.accent] || ACCENTS.amber)
   const name = String(p.name || '').trim()
-  const latin = /[A-Za-z]/.test(name) && !/[\u0600-\u06FF]/.test(name)
+  applyLanguage()
+  const hour = new Date().getHours()
+  const greet = hour < 5 ? t('night') : hour < 12 ? t('morning') : hour < 18 ? t('afternoon') : hour < 23 ? t('evening') : t('night')
   const hello = $('hello')
-  hello.textContent = name ? (latin ? 'Hello ' + name : 'أهلاً ' + name) : 'أهلاً'
-  hello.dir = latin ? 'ltr' : 'rtl'
-  hello.style.textAlign = latin ? 'left' : 'right'
+  hello.textContent = name ? greet + '، ' + name : greet
+  if (state.lang !== 'ar') hello.textContent = name ? greet + ', ' + name : greet
+  hello.dir = document.documentElement.dir
+  hello.style.textAlign = 'start'
   document.body.classList.toggle('no-motion', p.motion === false)
 }
 
@@ -699,31 +1303,128 @@ function setSyncStatus (text) {
   saveSync()
 }
 
-async function syncPush () {
-  if (!syncReady()) { setSyncStatus('Add the endpoint and a key of at least 16 characters first.'); return false }
-  setSyncStatus('Sending…')
+// Progress travels with the profile: the resume map (newest 300 entries)
+// plus My List / ratings, so Continue Watching follows the user across
+// devices. Entries keep their own `at` stamp; merge is newest-wins.
+function resumeSnapshot () {
+  const out = {}
+  const entries = Object.entries(state.resume || {})
+    .filter(([k, v]) => k && v && isFinite(v.pos))
+    .sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 300)
+  for (const [k, v] of entries) out[k] = { pos: Math.round(v.pos), dur: Math.round(v.dur || 0), at: v.at || 0 }
+  return out
+}
+function mergeResume (remote) {
+  if (!remote || typeof remote !== 'object') return 0
+  let changed = 0
+  state.resume = state.resume || {}
+  for (const [k, v] of Object.entries(remote).slice(0, 500)) {
+    if (!k || k.length > 500 || !v || !isFinite(v.pos) || v.pos < 0) continue
+    const cur = state.resume[k]
+    const newer = !cur || (v.at || 0) > (cur.at || 0) || (!(v.at || cur.at) && v.pos > cur.pos)
+    if (newer) { state.resume[k] = { pos: Math.round(v.pos), dur: Math.round(v.dur || 0), at: v.at || 0 }; changed++ }
+  }
+  if (changed) {
+    // Persist where this shell keeps resume: web = localStorage map,
+    // desktop = main-process store keyed by file path.
+    if (state.web) {
+      try {
+        const d = JSON.parse(localStorage.getItem('seb.resume.v1') || '{}')
+        Object.assign(d, state.resume)
+        localStorage.setItem('seb.resume.v1', JSON.stringify(d))
+      } catch (_) {}
+    } else if (window.seb.resumeSet) {
+      for (const [k, v] of Object.entries(state.resume)) {
+        if (/^(url:|file:)/.test(k)) continue
+        try { window.seb.resumeSet(k, v.pos, v.dur) } catch (_) {}
+      }
+    }
+    renderRecent()
+  }
+  return changed
+}
+function syncPayloadProfile () {
+  let pro = {}
+  try {
+    pro = { mylist: JSON.parse(localStorage.getItem('seb.pro.mylist') || '[]'),
+      ratings: JSON.parse(localStorage.getItem('seb.pro.ratings') || '{}') }
+  } catch (_) {}
+  const me = profileById(state.activeProfile)
+  let meta = null
+  if (me) {
+    meta = { name: me.name, kids: !!me.kids, isDefault: !!me.isDefault, avatar: normalizeAvatar(me.avatar, me.id) }
+    if (meta.avatar.photo && meta.avatar.photo.length > 90000) meta.avatar = Object.assign({}, meta.avatar, { photo: '', kind: meta.avatar.emoji ? 'emoji' : 'letter' })
+  }
+  return Object.assign({}, state.profile, { resumeMap: resumeSnapshot(), pro, profileMeta: meta })
+}
+function applySyncedProfile (incoming) {
+  if (!incoming || typeof incoming !== 'object') return
+  const { resumeMap, pro, profileMeta, ...profile } = incoming
+  state.profile = Object.assign({}, PROFILE_DEFAULTS, profile)
+  const meSync = profileById(state.activeProfile)
+  if (meSync && profileMeta && typeof profileMeta === 'object') {
+    if (profileMeta.name) meSync.name = String(profileMeta.name).slice(0, 24)
+    if (profileMeta.avatar) meSync.avatar = normalizeAvatar(profileMeta.avatar, meSync.id)
+    if (typeof profileMeta.kids === 'boolean') meSync.kids = profileMeta.kids && !!meSync.pin
+    normalizeProfiles(); saveProfileList()
+  }
+  mergeResume(resumeMap)
+  if (pro && typeof pro === 'object') {
+    try {
+      if (Array.isArray(pro.mylist)) localStorage.setItem('seb.pro.mylist', JSON.stringify(pro.mylist.slice(0, 200)))
+      if (pro.ratings && typeof pro.ratings === 'object') localStorage.setItem('seb.pro.ratings', JSON.stringify(pro.ratings))
+    } catch (_) {}
+  }
+  saveProfile(); applyProfile(); paintSettings()
+}
+let syncPushing = false
+let syncQueued = false
+async function syncPush (opts) {
+  const quiet = !!(opts && opts.quiet)
+  if (!syncReady()) { if (!quiet) setSyncStatus('Add the endpoint and a key of at least 16 characters first.'); return false }
+  if (syncPushing) { syncQueued = true; return false }
+  syncPushing = true
+  if (!quiet) setSyncStatus('Sending…')
   try {
     const res = await fetch(state.sync.url.replace(/\/$/, '') + '/v1/profile', {
       method: 'PUT',
       headers: syncHeaders(),
-      body: JSON.stringify({ baseRev: state.sync.rev || 0, profile: state.profile })
+      keepalive: true,
+      body: JSON.stringify({ baseRev: state.sync.rev || 0, profile: syncPayloadProfile() })
     })
     const body = await res.json().catch(() => ({}))
     if (res.status === 409) {
       state.sync.rev = body.rev || 0
-      if (body.profile) { state.profile = Object.assign({}, state.profile, body.profile); saveProfile(); applyProfile(); paintSettings() }
-      setSyncStatus('Another device changed this profile first. Its copy is now on this device.')
+      if (body.profile) applySyncedProfile(body.profile)
+      setSyncStatus('Another device changed this profile first. Its copy (with progress) is now on this device.')
       return false
     }
     if (!res.ok) { setSyncStatus('The server refused this sync (' + res.status + ').'); return false }
     state.sync.rev = body.rev || state.sync.rev
-    setSyncStatus('Sent · revision ' + state.sync.rev)
+    setSyncStatus('Sent · revision ' + state.sync.rev + ' · progress included')
     return true
   } catch (_) {
-    setSyncStatus('No answer from the sync server. This device keeps its profile until it can reach it.')
+    if (!quiet) setSyncStatus('No answer from the sync server. This device keeps its profile until it can reach it.')
     return false
+  } finally {
+    syncPushing = false
+    if (syncQueued) { syncQueued = false; setTimeout(() => syncPush({ quiet: true }), 600) }
   }
 }
+// Auto-sync: when the toggle is on AND sync is set up, progress pushes
+// itself on pause / end / back / seek (every saveResume) — debounced,
+// quiet, one at a time. Toggle on without setup sends nothing; the
+// drawer says so honestly instead of pretending.
+let autoSyncTimer = null
+function autoSyncOn () {
+  try { return JSON.parse(localStorage.getItem('seb.pro.autosync') || 'false') === true } catch (_) { return false }
+}
+function autoSyncMaybe () {
+  if (!autoSyncOn() || !syncReady()) return
+  clearTimeout(autoSyncTimer)
+  autoSyncTimer = setTimeout(() => syncPush({ quiet: true }), 1500)
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) autoSyncMaybe() })
 
 async function syncPull () {
   if (!syncReady()) { setSyncStatus('Add the endpoint and a key of at least 16 characters first.'); return false }
@@ -733,10 +1434,9 @@ async function syncPull () {
     if (res.status === 404) { setSyncStatus('No profile is stored for this key yet. Send this one first.'); return false }
     const body = await res.json()
     if (!res.ok || !body.profile) { setSyncStatus('The server refused this request (' + res.status + ').'); return false }
-    state.profile = Object.assign({}, PROFILE_DEFAULTS, body.profile)
     state.sync.rev = body.rev || 0
-    saveProfile(); applyProfile(); paintSettings()
-    setSyncStatus('Received · revision ' + state.sync.rev)
+    applySyncedProfile(body.profile)
+    setSyncStatus('Received · revision ' + state.sync.rev + ' · progress merged')
     return true
   } catch (_) {
     setSyncStatus('No answer from the sync server.')
@@ -744,12 +1444,11 @@ async function syncPull () {
   }
 }
 
+const SEB_VERSION = '0.9.41'
 async function readVersion () {
-  try {
-    if (window.seb.version) return await window.seb.version()
-    const r = await fetch('package.json')
-    return (await r.json()).version
-  } catch (_) { return 'unknown' }
+  try { if (window.seb.version) return await window.seb.version() } catch (_) {}
+  try { const r = await fetch('version.txt'); const v=(await r.text()).trim(); if(v) return v } catch (_) {}
+  return SEB_VERSION
 }
 
 // The capability row says what this build actually does, in words, from the
@@ -800,18 +1499,17 @@ async function paintDiagnostics () {
     $('diagLast').textContent = state.lastError || 'none since launch'
   }
   $('diagCaps').textContent = caps
-  $('diagUpdateNote').textContent = state.web
-    ? 'The web build updates when a new one is deployed: reload to take it.'
-    : 'The desktop build updates by installing a newer release.'
-  $('diagUpdate').textContent = state.web ? 'Reload' : 'Releases'
+  $('diagUpdateNote').textContent = state.lang === 'ar'
+    ? 'بيتحقق من آخر نسخة منشورة فعلاً — لو في أحدث هيظهر بوب-أب التحديث.'
+    : 'Checks the actually published version — a newer one opens the update popup.'
+  $('diagUpdate').textContent = state.lang === 'ar' ? 'اتحقق' : 'Check'
   $('diagCopy').onclick = async () => {
     const text = ['SeB Player ' + version, 'shell: ' + (state.web ? 'web' : 'desktop'), 'engine: ' + engine, 'capabilities: ' + caps, 'last error: ' + (state.lastError || 'none')].join('\n')
     try { await navigator.clipboard.writeText(text); toast('Diagnostics copied') } catch (_) { toast('Copy failed: select the text instead') }
   }
-  $('diagUpdate').onclick = () => {
-    if (state.web) { location.reload(); return }
-    if (window.seb.openExternal) window.seb.openExternal('https://github.com/CestKsra/SeB-Player/releases')
-    else toast('Releases: github.com/CestKsra/SeB-Player/releases')
+  $('diagUpdate').onclick = async () => {
+    if (window.sebCheckUpdate) { await window.sebCheckUpdate(true); return }
+    toast('Update check is unavailable in this build')
   }
 }
 
@@ -821,6 +1519,7 @@ function paintSettings () {
   paintVault()
   paintMilestones()
   $('setName').value = p.name
+  if ($('setLanguage')) $('setLanguage').value = p.language || 'auto'
   paintChips('setTheme', p.theme)
   paintChips('setAccent', p.accent)
   paintChips('setSpeed', String(p.speed))
@@ -828,7 +1527,9 @@ function paintSettings () {
   paintChips('setVol', String(p.volume))
   paintChips('setAutoplay', p.autoplay ? 'on' : 'off')
   paintChips('setMotion', p.motion ? 'on' : 'off')
+  paintChips('setIntro', p.introOn === false ? 'off' : 'on')
   paintChips('setSubSize', state.subSize)
+  paintPartySettings()
   paintChips('setSubShadow', p.subShadow === false ? 'off' : 'on')
   paintChips('setSubBox', p.subBox ? 'on' : 'off')
   if ($('syncUrl')) {
@@ -839,19 +1540,90 @@ function paintSettings () {
   paintDiagnostics()
 }
 
+// Watch Party settings live in Settings too, not only in the party panel.
+// They edit the same store the glue uses; the live glue applies them at once.
+function partySettings () {
+  const live = window.SeBWatchPartyLive
+  if (live && live.settings) return live.settings
+  try { return Object.assign({ name: '', defaultMode: 'same-file', controlPermission: 'shared', autoAccept: false, keepFile: true, chat: true, reactions: true }, JSON.parse(localStorage.getItem('seb-watch-party-settings') || '{}')) } catch (_) { return { name: '', defaultMode: 'same-file', controlPermission: 'shared', autoAccept: false, keepFile: true, chat: true, reactions: true } }
+}
+function savePartySettings (next) {
+  const live = window.SeBWatchPartyLive
+  if (live && live.applySettings) { live.applySettings(next); return }
+  try { localStorage.setItem('seb-watch-party-settings', JSON.stringify(next)) } catch (_) {}
+}
+function paintPartySettings () {
+  if (!$('partyMode')) return
+  const s = partySettings()
+  if ($('partyName')) $('partyName').value = s.name || ''
+  paintChips('partyMode', s.defaultMode)
+  paintChips('partyControl', s.controlPermission)
+  paintChips('partyChat', s.chat === false ? 'off' : 'on')
+  paintChips('partyReact', s.reactions === false ? 'off' : 'on')
+  paintChips('partyAutoAccept', s.autoAccept ? 'on' : 'off')
+  paintChips('partyKeep', s.keepFile === false ? 'off' : 'on')
+  if ($('setAutoSync')) paintChips('setAutoSync', autoSyncOn() ? 'on' : 'off')
+  if ($('setKids')) paintChips('setKids', kidsOn() ? 'on' : 'off')
+}
+function wirePartySettings () {
+  if (!$('partyMode')) return
+  const chip = (id, apply) => {
+    for (const b of document.querySelectorAll('#' + id + ' .chip')) {
+      b.onclick = () => { const s = partySettings(); apply(s, b.dataset.v); savePartySettings(s); paintPartySettings(); toast(state.lang === 'ar' ? 'اتحفظت إعدادات المشاهدة مع بعض 🎬' : 'Watch Party settings saved 🎬') }
+    }
+  }
+  chip('partyMode', (s, v) => { s.defaultMode = v })
+  chip('partyControl', (s, v) => { s.controlPermission = v })
+  chip('partyChat', (s, v) => { s.chat = v === 'on' })
+  chip('partyReact', (s, v) => { s.reactions = v === 'on' })
+  chip('partyAutoAccept', (s, v) => { s.autoAccept = v === 'on' })
+  chip('partyKeep', (s, v) => { s.keepFile = v === 'on' })
+  if ($('partyName')) $('partyName').oninput = () => { const s = partySettings(); s.name = $('partyName').value.slice(0, 40); savePartySettings(s) }
+  for (const b of document.querySelectorAll('#setAutoSync .chip')) {
+    b.onclick = () => {
+      const on = b.dataset.v === 'on'
+      try { localStorage.setItem('seb.pro.autosync', JSON.stringify(on)) } catch (_) {}
+      paintPartySettings()
+      if (on && !syncReady()) toast(state.lang === 'ar' ? 'المزامنة التلقائية اشتغلت، بس لسه محتاجة Endpoint + Key تحت في Sync — مش هيتبعت حاجة قبلها' : 'Auto-sync is on, but Sync below still needs an endpoint + key — nothing sends until then')
+      else if (on) { toast(state.lang === 'ar' ? 'المزامنة التلقائية اشتغلت ☁' : 'Auto-sync on ☁'); syncPush({ quiet: true }) }
+      else toast(state.lang === 'ar' ? 'المزامنة التلقائية وقفت' : 'Auto-sync off')
+    }
+  }
+  for (const b of document.querySelectorAll('#setKids .chip')) {
+    b.onclick = () => { if (window.SebPro && window.SebPro.setKids) window.SebPro.setKids(b.dataset.v === 'on') }
+  }
+}
 function wireSettings () {
+  wirePartySettings()
   if ($('setTour')) $('setTour').onclick = () => openTutorial()
   $('setName').oninput = () => {
     state.profile.name = $('setName').value.slice(0, 24)
-    saveProfile(); applyProfile()
+    saveProfile(); stashActiveProfile(); applyProfile(); paintProfiles(); paintGate()
   }
-  const chipSet = (hostId, apply) => {
+  const chipSet = (hostId, apply, waveColor) => {
     for (const b of document.querySelectorAll('#' + hostId + ' .chip')) {
-      b.onclick = () => { apply(b.dataset.v); saveProfile(); applyProfile(); paintSettings() }
+      b.onclick = () => {
+        apply(b.dataset.v); saveProfile()
+        if (window.SebTrans) SebTrans.pulse(b)
+        if (waveColor && window.SebTrans) {
+          // Colour/theme: a feed of the new colour sweeps right -> left and
+          // the variables switch as it passes mid-screen. Chips repaint now
+          // so the pressed state answers the tap instantly.
+          paintSettings()
+          SebTrans.wave(waveColor(b.dataset.v), () => { applyProfile(); paintSettings() })
+        } else { applyProfile(); paintSettings() }
+      }
     }
   }
-  chipSet('setTheme', (v) => { state.profile.theme = v })
-  chipSet('setAccent', (v) => { state.profile.accent = v })
+  if ($('setLanguage')) $('setLanguage').onchange = () => {
+    const v = $('setLanguage').value
+    const swap = () => { state.profile.language = v; try { localStorage.setItem('seb.language', detectLanguage()) } catch (_) {} saveProfile(); stashActiveProfile(); applyProfile(); wireTabs(); renderHome(); renderRecent(); if ($('setLanguage')) $('setLanguage').value = v }
+    // Language: the whole shell flips over, text/RTL swap edge-on.
+    if (window.SebTrans) SebTrans.flip(swap); else swap()
+  }
+  chipSet('setTheme', (v) => { state.profile.theme = v },
+    (v) => ({ light: '#E8DCC2', sepia: '#B98A4A', dark: ACCENTS[state.profile.accent] || ACCENTS.amber })[v] || ACCENTS.amber)
+  chipSet('setAccent', (v) => { state.profile.accent = v }, (v) => ACCENTS[v] || ACCENTS.amber)
   chipSet('setSpeed', (v) => { state.profile.speed = Number(v) })
   chipSet('setResume', (v) => { state.profile.resume = v === 'on' })
   chipSet('setVol', (v) => { state.profile.volume = Number(v); setVolume(Number(v)) })
@@ -876,15 +1648,15 @@ function renderHome () {
     const b = document.createElement('button')
     b.className = 'mode'
     b.innerHTML = `<div class="dot dot-${m.key}">${m.icon}</div>
-      <div><div class="name">${m.name}</div><div class="meta">${m.meta}</div></div>`
+      <div><div class="name">${t(m.key)}</div><div class="meta">${t({video:'films',music:'songs',books:'reader',documents:'office'}[m.key])}</div></div>`
     b.onclick = () => openMode(m)
     g.appendChild(b)
   }
   const dl = document.createElement('button')
   dl.className = 'mode'
   dl.innerHTML = '<div class="dot dot-downloads">\u2193</div>' +
-    '<div><div class="name">Downloads</div><div class="meta">' +
-    (state.web ? 'Desktop app only' : 'Paste a link, keep the file') + '</div></div>'
+    '<div><div class="name">' + t('downloads') + '</div><div class="meta">' +
+    (state.web ? t('desktopOnly') : t('paste')) + '</div></div>'
   dl.onclick = () => openDownloads()
   g.appendChild(dl)
 }
@@ -907,7 +1679,7 @@ function rowItem (it, onClick) {
     const bar = document.createElement('div')
     bar.className = 'rowbar'
     bar.innerHTML = '<i></i>'
-    bar.querySelector('i').style.width = pct + '%'
+    bar.querySelector('i').style.transform = 'scaleX(' + (pct / 100).toFixed(4) + ')'
     d.appendChild(bar)
   }
   if (it.kind === 'video' || it.kind === 'audio' || /\\.(mp4|mkv|webm|mov|avi|m4v|mp3|m4a|flac|wav|ogg|opus|aac)$/i.test(it.name)) {
@@ -920,7 +1692,7 @@ function rowItem (it, onClick) {
   }
   d.onclick = onClick
   // The poster is the film's own frame when the shell can decode one.
-  if (!state.web && window.seb.thumb) {
+  if (!state.web && window.seb.thumb && (it.kind === 'video' || /\.(mp4|mkv|webm|mov|avi|m4v|ts|m2ts|flv)$/i.test(it.name || ''))) {
     window.seb.thumb(it.file || it.url || '').then((u) => {
       if (!u) return
       const t = d.querySelector('.thumb')
@@ -980,9 +1752,10 @@ function renderLibrary () {
     ? (items.length === pool.length ? noun(items.length)
       : items.length + ' of ' + noun(pool.length))
     : (pool.length ? 'Nothing matches “' + state.query + '”' : '')
+  state.view = items
   if (!items.length) {
     l.innerHTML = '<div class="empty">' +
-      (state.items.length ? 'No file in this folder matches that search.' :
+      (state.query ? 'No file in this folder matches that search.' : state.items.length ? 'Nothing of this kind in that folder yet. Use “Open file…”.' :
         (state.web ? 'No folder yet. Press “Choose folder” to give the browser a folder, or “Open file…”.' :
           'No video files in that folder. Use “Open file…”.')) + '</div>'
     return
@@ -995,6 +1768,7 @@ function renderLibrary () {
       return play(it)
     }))
   }
+  if (window.SebTrans) SebTrans.stagger(l, '.row-item', 14)
 }
 
 async function openMode (m) {
@@ -1029,14 +1803,82 @@ async function openMode (m) {
 // Desktop only: the sidecar is a separate program, so the web shell shows the
 // same screen with the reason written on it instead of a dead button.
 
-const dlState = { status: null, info: null, jobs: [] }
+const dlState = { status: null, info: null, jobs: [], opening: false, installing: false, installTried: false, autoReinstallTried: false, pendingCheck: false }
+const DL_NEED_TEXT = 'The downloader is not installed yet. It is one program, yt-dlp (about 20 MB), fetched from its official release page at github.com/yt-dlp/yt-dlp, and it runs beside the app. Nothing else gets installed.'
+const DL_WAIT_TEXT = 'Check is waiting for the downloader (yt-dlp, about 20 MB from github.com/yt-dlp/yt-dlp) to finish installing. Paste your link now and press Enter to queue it \u2014 it is checked as soon as the downloader is ready.'
+
+function dlAvailable () { return !!(dlState.status && dlState.status.available) }
+
+// The missing/installing state, painted synchronously: a fresh install sees
+// the Get-the-downloader row (with size and source) the moment the screen
+// opens, Check is disabled with the reason on it, and the link box stays
+// usable so a pasted link can queue behind the install.
+function dlPaintNeed (text) {
+  const need = $('dlNeed')
+  if (!need) return
+  need.hidden = false
+  need.querySelector('.dlneedtext').textContent = text || (dlState.installing ? 'Fetching the downloader\u2026 yt-dlp (about 20 MB) from github.com/yt-dlp/yt-dlp. ' + DL_WAIT_TEXT : DL_NEED_TEXT)
+  const btn = $('dlInstall')
+  btn.disabled = !!dlState.installing
+  btn.textContent = dlState.installing ? 'Getting the downloader\u2026' : (dlState.installTried ? 'Retry: get the downloader' : 'Get the downloader')
+  $('dlUrl').disabled = false
+  const check = $('dlCheck')
+  check.disabled = true
+  check.title = DL_WAIT_TEXT
+  check.setAttribute('aria-label', 'Check (waiting for the downloader to install)')
+}
+
+function dlPaintReady () {
+  $('dlNeed').hidden = true
+  $('dlUrl').disabled = false
+  const check = $('dlCheck')
+  check.disabled = false
+  check.title = ''
+  check.removeAttribute('aria-label')
+  const btn = $('dlInstall')
+  btn.disabled = false
+  btn.textContent = 'Get the downloader'
+}
+
+// One install path for the auto-start on first open, the Get/Retry button,
+// and a queued Check. Concurrent calls collapse; a failure leaves the row
+// up with Retry and never auto-retries in a loop (installTried gates the
+// auto-start, the button is the manual way back).
+async function dlInstallNow () {
+  if (state.web || dlState.installing || dlAvailable()) return dlAvailable()
+  dlState.installing = true
+  dlState.installTried = true
+  dlPaintNeed('Fetching the downloader\u2026 yt-dlp (about 20 MB) from its official release page at github.com/yt-dlp/yt-dlp. ' + DL_WAIT_TEXT)
+  try {
+    await window.seb.dlInstall()
+    dlState.status = Object.assign({}, dlState.status, { available: true })
+    dlState.installing = false
+    dlPaintReady()
+    if (dlState.pendingCheck) {
+      dlState.pendingCheck = false
+      if ($('dlUrl').value.trim()) dlCheck()
+    }
+    return true
+  } catch (e) {
+    dlState.installing = false
+    const raw = String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+    console.log('[downloads] ' + raw)
+    dlPaintNeed('The downloader could not be fetched: ' + raw + ' Check your connection, then press Retry. It is yt-dlp, about 20 MB, from github.com/yt-dlp/yt-dlp, and nothing else gets installed.')
+    $('dlWhere').textContent = humanLinkError('the downloader is not installed yet')
+    $('dlWhere').hidden = false
+    return false
+  }
+}
 
 async function openDownloads () {
+  dlState.opening = true
   show('downloads')
+  dlState.opening = false
   $('title').textContent = 'Downloads'
   $('dlWebNote').hidden = !state.web
   if (state.web) {
     $('dlWebNote').textContent = 'Downloads need the desktop app. A web page cannot start the downloader that saves the file, so this screen cannot fetch anything here. Paste the link into the desktop app and it will keep the file.'
+    $('dlNeed').hidden = true
     $('dlUrl').disabled = true
     $('dlCheck').disabled = true
     $('dlReveal').hidden = true
@@ -1049,14 +1891,20 @@ async function openDownloads () {
     renderDlJobs()
     return
   }
+  // Fresh install: paint the row BEFORE awaiting the status, so the screen
+  // never opens with a silently disabled Check and no explanation.
+  if (!dlAvailable()) dlPaintNeed(dlState.installing ? undefined : DL_NEED_TEXT)
   try { dlState.status = await window.seb.dlStatus() } catch (_) { dlState.status = { available: false } }
   $('dlWhere').hidden = true
   $('dlDest').textContent = 'Saved to ' + folderName(dlState.status.dir || '')
-  $('dlNeed').hidden = state.web || !!dlState.status.available
-  $('dlNeed').querySelector('.dlneedtext').textContent =
-    'The downloader is not installed yet. It is one program, yt-dlp, fetched from its official release page (about 20 MB), and it runs beside the app. Nothing else gets installed.'
-  $('dlCheck').disabled = !dlState.status.available
-  $('dlUrl').disabled = !dlState.status.available
+  if (dlAvailable()) {
+    dlPaintReady()
+  } else {
+    dlPaintNeed()
+    // Auto-start the one-time fetch; progress paints the row via dlEvent.
+    // Not awaited, so the queue below still renders while it downloads.
+    if (!dlState.installing && !dlState.installTried) dlInstallNow()
+  }
   try { dlState.jobs = await window.seb.dlList() } catch (_) {}
   renderDlJobs()
 }
@@ -1078,7 +1926,12 @@ function dlQualityOptions (info) {
 // A link that cannot be read is one sentence for the person, not the tool's
 // own words. The full text goes to the log.
 function humanLinkError (raw) {
-  const t = raw.toLowerCase()
+  const t = String(raw || '').toLowerCase()
+  // Before every link-shaped guess: a missing downloader is not a bad link,
+  // and must never surface as the generic "could not be read" below.
+  if (/downloader is not installed|not installed yet|downloads need the desktop/.test(t)) {
+    return 'The downloader is not installed yet, so this link cannot be checked. Get the downloader above \u2014 yt-dlp, about 20 MB from github.com/yt-dlp/yt-dlp \u2014 then press Check again.'
+  }
   if (/unsupported url|is not a valid url/.test(t)) return 'That link is not something this can download.'
   if (/unable to download webpage|failed to resolve|name or service not known|transport|connection|timed out|network/.test(t)) {
     return 'Could not reach that link. Check the address and try again.'
@@ -1091,6 +1944,21 @@ function humanLinkError (raw) {
 async function dlCheck () {
   const url = $('dlUrl').value.trim()
   if (!url) return
+  if (!state.web && !dlAvailable()) {
+    // Status may simply not have landed yet (Enter pressed during the first
+    // open): refresh once before deciding the downloader is really missing.
+    if (!dlState.status) { try { dlState.status = await window.seb.dlStatus() } catch (_) {} }
+    if (!dlAvailable()) {
+      // Queue this check behind the install instead of probing into the
+      // not-installed error; dlInstallNow re-runs it when ready.
+      dlState.pendingCheck = true
+      dlPaintNeed()
+      $('dlWhere').textContent = humanLinkError('the downloader is not installed yet')
+      $('dlWhere').hidden = false
+      if (!dlState.installing && !dlState.installTried) dlInstallNow()
+      return
+    }
+  }
   $('dlCheck').disabled = true
   $('dlCheck').textContent = 'Reading…'
   try {
@@ -1118,14 +1986,32 @@ async function dlCheck () {
     renderDlJobs()
     $('dlWhere').textContent = humanLinkError(raw)
     $('dlWhere').hidden = false
+    if (/downloader is not installed|not installed yet/.test(raw.toLowerCase())) {
+      // Status said available but the binary is gone: repaint the row and
+      // queue this check behind one auto-reinstall (once, never a loop).
+      dlState.status = Object.assign({}, dlState.status, { available: false })
+      dlState.pendingCheck = true
+      dlPaintNeed()
+      if (!dlState.installing && !dlState.autoReinstallTried) { dlState.autoReinstallTried = true; dlInstallNow() }
+    }
   } finally {
-    $('dlCheck').disabled = false
+    // Never re-enable Check into a missing downloader: it stays disabled
+    // with the reason until dlPaintReady runs.
+    $('dlCheck').disabled = !state.web && !dlAvailable()
+    if ($('dlCheck').disabled) $('dlCheck').title = DL_WAIT_TEXT
     $('dlCheck').textContent = 'Check'
   }
 }
 
 async function dlGo () {
   if (!dlState.info) return
+  if (!state.web && !dlAvailable()) {
+    dlPaintNeed()
+    $('dlWhere').textContent = humanLinkError('the downloader is not installed yet')
+    $('dlWhere').hidden = false
+    if (!dlState.installing && !dlState.installTried) dlInstallNow()
+    return
+  }
   const quality = $('dlQuality').value
   const opts = { url: dlState.info.url, title: dlState.info.title, quality }
   $('dlGo').disabled = true
@@ -1152,7 +2038,9 @@ function renderDlJobs () {
     if (!state.web && !dlState.info) {
       const e = document.createElement('div')
       e.className = 'empty'
-      e.textContent = 'The queue is empty. Paste a link above and press Check.'
+      e.textContent = (!state.web && !dlAvailable())
+        ? 'The queue is empty. The downloader (yt-dlp) is ' + (dlState.installing ? 'being fetched now \u2014 paste a link above and press Enter to queue its check.' : 'not installed yet \u2014 use Get the downloader above, then paste a link and press Check.')
+        : 'The queue is empty. Paste a link above and press Check.'
       box.appendChild(e)
     }
     return
@@ -1167,11 +2055,11 @@ function renderDlJobs () {
     const pct = Math.round(j.percent || 0)
     d.querySelector('.m').textContent = j.state === 'done'
       ? (j.already ? 'already saved' : 'saved') + (j.file ? ' · ' + j.file.split(/[\\/]/).pop() : '')
-      : j.state === 'error' ? 'stopped' : j.state === 'canceled' ? 'canceled' : pct + '%'
+      : j.state === 'error' ? (j.error ? humanLinkError(j.error) : 'stopped') : j.state === 'canceled' ? 'canceled' : pct + '%'
     const bar = document.createElement('div')
     bar.className = 'rowbar'
     bar.innerHTML = '<i></i>'
-    bar.querySelector('i').style.width = (j.state === 'done' ? 100 : pct) + '%'
+    bar.querySelector('i').style.transform = 'scaleX(' + ((j.state === 'done' ? 100 : pct) / 100).toFixed(4) + ')'
     d.appendChild(bar)
     const cancel = d.querySelector('.dlcancel')
     if (cancel) cancel.onclick = (ev) => { ev.stopPropagation(); window.seb.dlCancel(j.id); j.state = 'canceled'; renderDlJobs() }
@@ -1181,26 +2069,38 @@ function renderDlJobs () {
 
 function dlEvent (ev) {
   if (ev.type === 'install') {
-    $('dlNeed').querySelector('.dlneedtext').textContent = 'Fetching the downloader… ' +
-      (ev.total ? Math.round((ev.got / ev.total) * 100) + '%' : bytes(ev.got))
+    $('dlNeed').hidden = false
+    $('dlInstall').disabled = true
+    $('dlInstall').textContent = 'Getting the downloader\u2026'
+    $('dlCheck').disabled = true
+    $('dlCheck').title = DL_WAIT_TEXT
+    $('dlNeed').querySelector('.dlneedtext').textContent = 'Fetching the downloader\u2026 ' +
+      (ev.total ? Math.round((ev.got / ev.total) * 100) + '%' : bytes(ev.got)) +
+      ' (yt-dlp, about 20 MB, from github.com/yt-dlp/yt-dlp). ' + DL_WAIT_TEXT
     return
   }
   if (ev.type === 'installed') {
     dlState.status = Object.assign({}, dlState.status, { available: true })
-    $('dlNeed').hidden = true
-    $('dlUrl').disabled = false
-    $('dlCheck').disabled = false
+    dlState.installing = false
+    dlPaintReady()
     return
   }
   const j = dlState.jobs.find((x) => x.id === ev.id)
-  if (!j) return
+  if (!j) {
+    if (ev.type === 'error' && ev.message) {
+      $('dlWhere').textContent = humanLinkError(ev.message)
+      $('dlWhere').hidden = false
+      if (/downloader is not installed|not installed yet/.test(String(ev.message).toLowerCase())) dlPaintNeed()
+    }
+    return
+  }
   if (ev.type === 'progress') { j.percent = ev.percent; j.state = 'running' }
   if (ev.type === 'file') j.file = ev.file
   if (ev.type === 'done') {
     j.state = 'done'; j.percent = 100; j.file = ev.file || j.file
     if (ev.already) j.already = true
   }
-  if (ev.type === 'error') j.state = 'error'
+  if (ev.type === 'error') { j.state = 'error'; j.error = ev.message || '' }
   renderDlJobs()
 }
 
@@ -1334,6 +2234,7 @@ async function renderChapter () {
   $('docFrame').classList.remove('turn')
   void $('docFrame').offsetWidth
   $('docFrame').classList.add('turn')
+  const dt = $('docText'); if (dt && !dt.hidden) { dt.classList.remove('turn'); void dt.offsetWidth; dt.classList.add('turn') }
   const r = state.reader
   const th = r.theme === 'sepia' ? { bg: '#F1E7D0', fg: '#2A2117', link: '#8A5A1B' }
     : r.theme === 'light' ? { bg: '#FFFFFF', fg: '#1A1A1A', link: '#8A5A1B' }
@@ -1406,6 +2307,7 @@ function reportRect () {
 
 function mpvSet (name, value) { window.seb.cmd('set_property', name, value) }
 function seekTo (sec) {
+  if (window.__sebPartyGuestLocked && !window.__sebPartySyncing) return
   // The web shell owns its <video>, so it seeks it directly: the bridge is
   // for the desktop player and cannot move a browser element.
   const v = $('webvideo')
@@ -1446,7 +2348,7 @@ async function attachWebSidecar (it) {
   state.sid = null
   state.webSidecar = ''
   const stem = (n) => String(n || '').replace(/\.[a-z0-9]+$/i, '').toLowerCase()
-  const side = (state.sidecars || []).concat(state.items || []).find((x) => /\.(srt|vtt)$/i.test(x.name || '') && stem(x.name) === stem(it.name))
+  const side = (state.sidecars || []).concat(state.items || []).find((x) => /\.(srt|vtt|ass|ssa)$/i.test(x.name || '') && (stem(x.name) === stem(it.name) || stem(x.name).startsWith(stem(it.name) + '.')))
   if (!side) return
   try {
     const src = side.url || (side.file instanceof Blob ? URL.createObjectURL(side.file) : side.file)
@@ -1458,20 +2360,25 @@ async function attachWebSidecar (it) {
     }
     const url = URL.createObjectURL(new Blob([text], { type: 'text/vtt' }))
     const tr = document.createElement('track')
-    tr.kind = 'subtitles'; tr.label = side.name; tr.srclang = 'en'; tr.src = url; tr.default = true
+    tr.kind = 'subtitles'; tr.label = side.name; tr.srclang = /\.ar\.|arabic/i.test(side.name) ? 'ar' : 'en'; tr.src = url; tr.default = true
     v.appendChild(tr)
+    const showSide = () => { try { tr.track.mode = 'showing' } catch (_) {} }
+    tr.addEventListener('load', showSide); showSide(); setTimeout(showSide, 60)
     state.webSidecar = side.name
-    state.tracks.push({ type: 'sub', id: 1, lang: 'en', title: side.name })
+    state.sid = 1
+    state.tracks.push({ type: 'sub', id: 1, lang: tr.srclang, title: side.name })
+    tick()
   } catch (_) { /* a broken sidecar must never stop the video */ }
 }
 
-async function play (it) {
+async function play (it, queueOverride) {
   const audio = isAudio(it)
   state.audio = audio
-  const explicit = state.userQueue.filter((x) => isAudio(x) === audio)
+  if (queueOverride && queueOverride.length) { state.queue = queueOverride; state.index = Math.max(0, queueOverride.indexOf(it)) }
+  else { const explicit = state.userQueue.filter((x) => isAudio(x) === audio)
   state.queue = explicit.length ? explicit
     : (state.view && state.view.length ? state.view : state.items).filter((x) => isAudio(x) === audio)
-  state.index = state.queue.findIndex((x) => x.name === it.name)
+  state.index = state.queue.findIndex((x) => x.name === it.name) }
   state.current = it
   notePlay(it)
   state.loaded = false
@@ -1534,14 +2441,15 @@ function tick () {
   if (!state.paused && state.loaded && state.pos > lastTickPos && state.pos - lastTickPos < 2000) noteWatched(state.pos - lastTickPos)
   lastTickPos = state.pos
   const pct = state.duration ? Math.min(100, (state.pos / state.duration) * 100) : 0
-  $('fill').style.width = pct + '%'
+  $('fill').style.transform = 'scaleX(' + (pct / 100).toFixed(4) + ')'
   $('knob').style.left = pct + '%'
   $('time').textContent = `${fmt(state.pos)} / ${fmt(state.duration)}`
   $('playpause').textContent = state.paused ? '▶' : '❚❚'
   $('volume').value = String(state.volume)
   $('vollabel').textContent = String(state.mute ? 0 : state.volume)
   $('volmute').textContent = state.mute || state.volume === 0 ? '⊘' : '◍'
-  $('speedbtn').textContent = state.speed.toFixed(2).replace(/0$/, '') + '×'
+  $('speedbtn').textContent = formatSpeed(state.speed)
+  paintSpeedMenu()
   $('speedbtn').classList.toggle('on', state.speed !== 1)
   // mpv reports a subtitle track id that need not match the scanned track, so
   // the chip follows the selected id itself, not a lookup that can miss.
@@ -1578,10 +2486,9 @@ function menuItem (title, meta, on, onClick) {
   return b
 }
 function closeMenus () {
-  $('submenu').hidden = true
-  $('audmenu').hidden = true
-  $('chapmenu').hidden = true
+  for (const id of ['submenu','audmenu','chapmenu','queuemenu','viewmenu','speedmenu']) { const el=$(id); if(el) el.hidden=true }
   $('menuHost').hidden = true
+  const sb=$('speedbtn'); if(sb) sb.setAttribute('aria-expanded','false')
 }
 
 function chapterIndex () {
@@ -1605,6 +2512,7 @@ function openChapterMenu () {
     }))
   })
   m.hidden = false
+  $('menuHost').hidden = false
 }
 function openAudioMenu () {
   closeMenus()
@@ -1626,7 +2534,7 @@ function openAudioMenu () {
 
 function addToQueue (it) {
   if (!it) return
-  if (state.userQueue.some((x) => x.name === it.name && x.size === it.size)) {
+  if (state.userQueue.some((x) => (x.file||x.url||x.name) === (it.file||it.url||it.name) && x.size === it.size)) {
     toast('Already in the queue'); return
   }
   state.userQueue.push(it)
@@ -1764,7 +2672,7 @@ function openSubMenu () {
     if (!f) return
     const r = await window.seb.request('sub-add', f, 'select')
     if (r && r.error) { toast('Subtitle failed: ' + r.error); return }
-    toast('Subtitle added: ' + f.split(/[\\/]/).pop())
+    toast('Subtitle added: ' + String(f.name || f).split(/[\\/]/).pop())
   }
   m.appendChild(add)
   m.hidden = false
@@ -1781,10 +2689,34 @@ function setVolume (v) {
   tick()
 }
 function setSpeed (v) {
-  const val = Math.max(0.25, Math.min(4, v))
+  if (window.__sebPartyGuestLocked) return
+  const val = Math.max(0.25, Math.min(3, v))
   state.speed = val
   mpvSet('speed', val)
   tick()
+}
+
+// YouTube-style speed picker (merged from Watch Party snapshot, reconciled onto 0.9.31)
+function formatSpeed (v) { return Math.abs(v-1)<0.001 ? 'Normal' : (Math.round(v*100)/100).toString().replace(/0$/,'') + 'x' }
+function paintSpeedMenu () {
+  const m=$('speedmenu'); if(!m||m.hidden) return
+  const slider=m.querySelector('.speed-slider'), value=m.querySelector('.speed-value')
+  if(slider){ slider.value=String(state.speed); slider.style.setProperty('--speed-fill',((state.speed-0.25)/2.75*100)+'%'); slider.setAttribute('aria-valuetext',formatSpeed(state.speed)) }
+  if(value) value.textContent=formatSpeed(state.speed)
+  m.querySelectorAll('.speed-preset').forEach(b=>b.classList.toggle('on',Math.abs(Number(b.dataset.speed)-state.speed)<0.001))
+}
+function openSpeedMenu () {
+  closeMenus(); const m=$('speedmenu'); if(!m) return; m.innerHTML=''
+  const head=document.createElement('div'); head.className='speed-head'
+  head.innerHTML='<span class="speed-title">Playback speed</span><span class="speed-value"></span>'; m.appendChild(head)
+  const row=document.createElement('div'); row.className='speed-slider-row'
+  row.innerHTML='<span>0.25x</span><input class="speed-slider" type="range" min="0.25" max="3" step="0.05" aria-label="Playback speed"><span>3x</span>'
+  row.querySelector('.speed-slider').oninput=(e)=>setSpeed(Number(e.target.value)); m.appendChild(row)
+  const presets=document.createElement('div'); presets.className='speed-presets'
+  for(const sp of [0.25,0.5,0.75,1,1.25,1.5,1.75,2,2.5,3]){ const b=document.createElement('button'); b.className='speed-preset'; b.dataset.speed=String(sp); b.textContent=formatSpeed(sp); b.onclick=()=>setSpeed(sp); presets.appendChild(b) }
+  m.appendChild(presets)
+  const note=document.createElement('div'); note.className='speed-note'; note.textContent='Pitch stays natural at every speed.'; m.appendChild(note)
+  m.hidden=false; $('menuHost').hidden=false; $('speedbtn').setAttribute('aria-expanded','true'); paintSpeedMenu()
 }
 
 // ---------------- resume ----------------
@@ -1808,9 +2740,14 @@ async function maybeResume (file) {
 let saveTimer = null
 function saveResume () {
   if (!state.current || !state.duration) return
+  const pos = state.pos / 1000
+  const dur = state.duration / 1000
+  const key = resumeKey(state.current)
+  if (key) { state.resume = state.resume || {}; state.resume[key] = { pos: Math.round(pos), dur: Math.round(dur), at: Date.now() } }
   clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
-    window.seb.resumeSet(state.current.file, state.pos / 1000, state.duration / 1000)
+    window.seb.resumeSet(state.current.file, pos, dur)
+    autoSyncMaybe() // pause / end / back / seek all land here
   }, 400)
 }
 
@@ -1818,6 +2755,7 @@ function saveResume () {
 
 let toastTimer = null
 function toast (text, actionLabel, action) {
+  $('toast').classList.remove('seb-leaving')
   $('toastText').textContent = text
   const b = $('toastAct')
   if (actionLabel) { b.hidden = false; b.textContent = actionLabel; b.onclick = action } else { b.hidden = true; b.onclick = null }
@@ -1825,7 +2763,15 @@ function toast (text, actionLabel, action) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(hideToast, 9000)
 }
-function hideToast () { $('toast').hidden = true }
+function hideToast () {
+  const el = $('toast')
+  if (el.hidden) return
+  if (window.SebTrans && SebTrans.motionOn()) {
+    el.classList.add('seb-leaving')
+    clearTimeout(el._sebHideTimer)
+    el._sebHideTimer = setTimeout(() => { el.hidden = true; el.classList.remove('seb-leaving') }, 210)
+  } else el.hidden = true
+}
 
 // ---------------- error card ----------------
 
@@ -1890,7 +2836,7 @@ function nudgeAudDelay (d) {
   state.audDelay = Math.round((state.audDelay + d) * 10) / 10
   mpvSet('audio-delay', state.audDelay)
   toast('Audio ' + fmtSigned(state.audDelay))
-  if (!$('audmenu').hidden) openAudMenu()
+  if (!$('audmenu').hidden) openAudioMenu()
 }
 
 function abCycle () {
@@ -1898,11 +2844,11 @@ function abCycle () {
   const pos = state.pos
   if (state.ab.a === null) {
     state.ab = { a: pos, b: null }
-    mpvSet('ab-loop-a', pos)
+    mpvSet('ab-loop-a', pos / 1000)
     toast('A–B: A at ' + fmt(pos))
   } else if (state.ab.b === null) {
     state.ab.b = pos
-    mpvSet('ab-loop-b', pos)
+    mpvSet('ab-loop-b', pos / 1000)
     toast('A–B: looping ' + fmt(state.ab.a) + ' → ' + fmt(pos))
   } else {
     state.ab = { a: null, b: null }
@@ -1980,6 +2926,21 @@ async function onDrop (e) {
   document.body.classList.remove('dropping')
   const files = Array.from((e.dataTransfer && e.dataTransfer.files) || [])
   if (!files.length) return
+  if (state.web) {
+    const kindOf = (n) => /\.(mp3|m4a|aac|flac|wav|ogg|opus|wma|aiff)$/i.test(n) ? 'audio' : /\.epub$/i.test(n) ? 'book' : /\.(pdf|txt|md|markdown|rtf)$/i.test(n) ? 'doc' : 'video'
+    const subs = files.filter(f=>/\.(srt|vtt|ass|ssa)$/i.test(f.name))
+    const rest = files.filter(f=>!/\.(srt|vtt|ass|ssa)$/i.test(f.name))
+    for (const sf of subs) { const r = await window.seb.request('sub-add', sf, 'select'); toast(r && r.error ? 'Subtitle failed: '+r.error : 'Subtitle added: '+sf.name) }
+    if (!rest.length) return
+    const items = rest.map(f=>({ file:f, name:f.name, size:f.size, mtime:f.lastModified||Date.now(), kind:kindOf(f.name) }))
+    state.items = items.concat(state.items.filter(x=>!items.some(y=>y.name===x.name&&y.size===x.size)))
+    state.kind = items[0].kind
+    if (items[0].kind==='doc') return openDoc(items[0])
+    if (items[0].kind==='book') return openBook(items[0])
+    state.queue = items; state.index = 0; await play(items[0], items)
+    if (items.length>1) toast(items.length+' files queued from the drop')
+    return
+  }
   // A proof run cannot produce a real OS drop, so it may hand the handler the
   // paths directly; everything after this line is the same code a drop uses.
   const paths = (state.testDropPaths && state.testDropPaths.length)
@@ -2004,7 +2965,7 @@ async function onDrop (e) {
     state.kind = kindOf(media[0])
     show('library')
     $('title').textContent = state.queue[0].name
-    await play(state.queue[0])
+    await play(state.queue[0], state.queue)
     if (state.queue.length > 1) toast(state.queue.length + ' files queued from the drop')
     return
   }
@@ -2018,14 +2979,20 @@ async function onDrop (e) {
     state.index = 0
     show('library')
     $('title').textContent = folderName(dirs[0])
-    await play(items[0])
+    await play(items[0], items)
     toast(items.length + ' files queued from ' + folderName(dirs[0]))
   }
 }
 
-document.addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('dropping') })
-document.addEventListener('dragleave', (e) => { if (e.target === document.documentElement) document.body.classList.remove('dropping') })
-document.addEventListener('drop', onDrop)
+let dragDepth = 0
+const dropOff = () => { dragDepth = 0; document.body.classList.remove('dropping') }
+document.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; document.body.classList.add('dropping') })
+document.addEventListener('dragover', (e) => { e.preventDefault(); if(e.dataTransfer) e.dataTransfer.dropEffect='copy'; document.body.classList.add('dropping') })
+document.addEventListener('dragleave', (e) => { dragDepth = Math.max(0, dragDepth-1); if (!dragDepth || e.relatedTarget === null) dropOff() })
+document.addEventListener('dragend', dropOff)
+document.addEventListener('drop', (e) => { dropOff(); onDrop(e) })
+window.addEventListener('blur', dropOff)
+document.addEventListener('mouseleave', dropOff)
 
 // ---------------- first run and the tour ----------------
 // The intro is shown once per profile; the tour can be replayed from Settings
@@ -2091,10 +3058,18 @@ function introThemeNext () {
 }
 function openIntro () {
   const box = $('intro')
+  try { $('heroVid').pause() } catch (_) {}
   box.dataset.introTheme = String(introThemeNext())
   const motion = !(state.profile && state.profile.motion === false)
   box.classList.toggle('no-motion', !motion)
+  state.gateManage = false
+  paintGate()
   box.hidden = false
+  setTimeout(() => {
+    if (box.hidden || profEdit) return
+    const tile = document.querySelector('.gate-profile[data-default="1"]') || document.querySelector('.gate-profile[aria-selected="true"]') || document.querySelector('.gate-profile')
+    if (tile && (document.activeElement === document.body || box.contains(document.activeElement))) tile.focus()
+  }, 60)
   const vid = $('introVid'), mus = $('introMusic')
   box.classList.toggle('web', !!state.web)
   // The film is framed for the window it is shown in: a landscape cut for a
@@ -2127,7 +3102,8 @@ function closeIntro (tour) {
   const done = () => {
     box.hidden = true
     box.classList.remove('leaving')
-    try { $('introVid').pause() } catch (_) {}
+    try { const iv = $('introVid'); iv.pause(); iv.removeAttribute('src'); iv.load() } catch (_) {}
+    syncHeroVideo()
     if (tour) openTutorial()
   }
   // Leaving the gate is a door opening: the panel and the film go up and out,
@@ -2136,12 +3112,164 @@ function closeIntro (tour) {
   box.classList.add('leaving')
   setTimeout(done, 300)
 }
-$('introGo').onclick = (e) => { e.stopPropagation(); closeIntro(false) }
+
+// Netflix-style profile gate: every entry starts with "Who's watching?"
+// (unless turned off in Settings, or the default profile skips the gate).
+// Tiles carry each profile's own avatar, badges and last-active line.
+// Manage mode turns tiles into edit targets (PIN-guarded), like Netflix.
+function gateColor (id) { const e = profileById(id); return AVATAR_COLORS[normalizeAvatar(e && e.avatar, id).color] }
+function paintGate () {
+ const host = $('gateProfiles'); if (!host) return
+ normalizeProfiles()
+ const manage = !!state.gateManage
+ if ($('intro')) $('intro').classList.toggle('gate-manage-on', manage)
+ if ($('gateTitle')) $('gateTitle').textContent = manage ? t('manage') : t('who')
+ if ($('gateSub')) $('gateSub').textContent = manage ? t('manageHint') : t('choose')
+ if ($('gateManage')) $('gateManage').textContent = manage ? t('done') : t('manage')
+ if ($('introTour')) $('introTour').textContent = t('tour')
+ if ($('gateFoot')) $('gateFoot').textContent = t('gateFoot')
+ host.innerHTML = ''
+ for (const pr of (state.profiles || [])) {
+   const b = document.createElement('button'); b.className = 'gate-profile' + (manage ? ' managing' : '')
+   b.setAttribute('role', 'option')
+   b.dataset.pid = pr.id
+   if (pr.isDefault) b.dataset.default = '1'
+   b.setAttribute('aria-selected', String(pr.id === state.activeProfile))
+   b.setAttribute('aria-label', pr.name + (manage ? ' · ' + t('editProfile') : ''))
+   const av = avatarEl(pr, 'gate-avatar')
+   if (manage) { const ed = document.createElement('i'); ed.className = 'gate-edit-badge'; ed.textContent = '✎'; av.appendChild(ed) }
+   const nm = document.createElement('span'); nm.className = 'gate-name'; nm.textContent = pr.name || 'Profile'
+   const meta = document.createElement('span'); meta.className = 'gate-meta'
+   meta.textContent = profileBadges(pr).slice(0, 3).join(' · ')
+   const last = document.createElement('span'); last.className = 'gate-last'
+   last.textContent = pr.lastActiveAt ? t('lastActive') + ': ' + relTime(pr.lastActiveAt) : ''
+   b.append(av, nm, meta, last)
+   b.onclick = () => { if (state.gateManage) editProfileGuarded(pr.id); else chooseGateProfile(pr.id, b) }
+   host.appendChild(b)
+ }
+ if ((state.profiles || []).length < MAX_PROFILES) {
+   const add = document.createElement('button'); add.className = 'gate-profile gate-add'
+   add.innerHTML = '<span class="gate-avatar gate-plus">＋</span><span class="gate-name"></span><span class="gate-meta"></span><span class="gate-last"></span>'
+   add.querySelector('.gate-name').textContent = t('addProfile')
+   add.onclick = () => openProfileEditor(null, { from: 'gate' })
+   host.appendChild(add)
+ }
+}
+function chooseGateProfile (id, tile) {
+ const e = profileById(id); if (!e) return
+ // Language picked on the gate belongs to the profile being entered.
+ const gl = $('gateLanguage')
+ if (gl && gl.value && gl.value !== 'auto') {
+   e.profile = Object.assign({}, PROFILE_DEFAULTS, e.profile || {}, { language: gl.value })
+   try { localStorage.setItem('seb.language', gl.value) } catch (_) {}
+   saveProfileList()
+ }
+ if (e.pin && id !== state.activeProfile) { askPin(id, 'unlock'); return }
+ const enter = () => enterProfile(id, (ok) => { if (ok) { closeIntro(false); toast(t('welcomeBack') + ', ' + (e.name || '')) } })
+ const intro = $('intro')
+ if (window.SebTrans && SebTrans.motionOn() && intro && !intro.hidden && !intro.classList.contains('seb-picking')) {
+   // The picked tile zooms/flips toward you, the rest fall back, then the
+   // gate doors open into Home.
+   intro.classList.add('seb-picking')
+   for (const t2 of document.querySelectorAll('.gate-profile')) t2.classList.toggle('seb-picked', t2 === tile)
+   setTimeout(() => { intro.classList.remove('seb-picking'); enter() }, 300)
+ } else enter()
+}
+if ($('profPhotoFile')) $('profPhotoFile').onchange = (ev) => { handleProfilePhoto(ev.target.files && ev.target.files[0]); ev.target.value = '' }
+if ($('profEditor')) $('profEditor').addEventListener('click', (ev) => { if (ev.target === $('profEditor')) closeProfileEditor() })
+if ($('gateManage')) $('gateManage').onclick = () => {
+  state.gateManage = !state.gateManage
+  paintGate()
+  const first = document.querySelector('.gate-profile')
+  if (first) first.focus()
+}
+if ($('gateLanguage')) $('gateLanguage').onchange = () => {
+ const v = $('gateLanguage').value
+ const swap = () => {
+   state.profile.language = v; saveProfile(); stashActiveProfile()
+   try { localStorage.setItem('seb.language', detectLanguage()) } catch (_) {}
+   applyProfile(); wireTabs(); renderHome(); renderRecent()
+   if ($('gateLanguage')) $('gateLanguage').value = v
+ }
+ if (window.SebTrans) SebTrans.flip(swap); else swap()
+}
+if ($('heroPlay')) $('heroPlay').onclick=()=>{
+ const first=document.querySelector('#continue .row-item, #recent .row-item')
+ if (first) first.click(); else openMode(MODES[0])
+}
+if ($('heroMore')) $('heroMore').onclick=()=>openMode(MODES[0])
+function paintHero () {
+ const title=$('heroTitle'); if(!title) return
+ const watching=(state.items||[]).find(it=>{const r=state.resume[resumeKey(it)];return r&&r.pos>5&&(!r.dur||r.pos<r.dur*.95)})
+ const pick=watching||(state.items||[]).find(it=>!isPrivate(it))
+ title.textContent=pick?String(pick.name).replace(/\.[a-z0-9]{2,4}$/i,''):t('heroTitle')
+ syncHeroVideo()
+}
+// Background-lag fix: the hero film used to play forever — behind the gate,
+// on every other screen, while a film played, and in a hidden tab — a second
+// decoder + full-screen composite competing with everything. It now plays
+// only while Home is the visible screen, the gate is closed, the tab/window
+// is visible, motion is on, and the hero is actually on screen.
+let heroInView = true
+function syncHeroVideo () {
+  const vid = $('heroVid'); if (!vid) return
+  const home = $('home'), intro = $('intro')
+  const want = heroInView && !document.hidden &&
+    state.screen === 'home' && home && !home.hidden &&
+    (!intro || intro.hidden) &&
+    !(state.profile && state.profile.motion === false)
+  if (want) {
+    if (vid.paused) { vid.muted = true; const pr = vid.play(); if (pr && pr.catch) pr.catch(() => {}) }
+  } else if (!vid.paused) vid.pause()
+}
+document.addEventListener('visibilitychange', syncHeroVideo)
+if (window.IntersectionObserver) {
+  const heroEl = $('hero')
+  if (heroEl) new IntersectionObserver((es) => { heroInView = es.some(e => e.isIntersecting); syncHeroVideo() }, { threshold: 0.05 }).observe(heroEl)
+}
+
+if ($('introGo')) $('introGo').onclick = (e) => { e.stopPropagation(); closeIntro(false) }
 $('introTour').onclick = (e) => { e.stopPropagation(); closeIntro(true) }
-$('intro').onclick = () => closeIntro(false)
+/* gate: choose a profile — no click-anywhere skip */
 document.addEventListener('keydown', (e) => {
   if ($('intro').hidden) return
-  if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeIntro(false) }
+  if (profEdit || !$('pinDlg').hidden) return
+  const tiles = [...document.querySelectorAll('#gateProfiles .gate-profile')]
+  const idx = tiles.indexOf(document.activeElement)
+  const rtl = document.documentElement.dir === 'rtl'
+  const move = (j) => { if (tiles.length) { e.preventDefault(); e.stopImmediatePropagation(); tiles[(j + tiles.length) % tiles.length].focus() } }
+  if (e.key === 'ArrowRight') move((idx < 0 ? 0 : idx) + (rtl ? -1 : 1))
+  else if (e.key === 'ArrowLeft') move((idx < 0 ? 0 : idx) + (rtl ? 1 : -1))
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    // Jump a visual row: nearest tile in that direction from the focused one.
+    if (idx < 0) { move(0); return }
+    const r = tiles[idx].getBoundingClientRect()
+    const down = e.key === 'ArrowDown'
+    let best = -1, bestScore = Infinity
+    tiles.forEach((tile, j) => {
+      if (j === idx) return
+      const q = tile.getBoundingClientRect()
+      const dy = q.top - r.top
+      if (down ? dy < 8 : dy > -8) return
+      const score = Math.abs(dy) * 2 + Math.abs(q.left - r.left)
+      if (score < bestScore) { bestScore = score; best = j }
+    })
+    if (best >= 0) move(best)
+  }
+  else if (e.key === 'Home') move(0)
+  else if (e.key === 'End') move(tiles.length - 1)
+  else if (/^[1-8]$/.test(e.key) && document.activeElement && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) {
+    const pr = (state.profiles || [])[Number(e.key) - 1]
+    if (pr) { e.preventDefault(); if (state.gateManage) editProfileGuarded(pr.id); else chooseGateProfile(pr.id, tiles[Number(e.key) - 1]) }
+  }
+  else if (e.key === 'Enter' && document.activeElement === document.body) {
+    e.preventDefault()
+    const d = defaultProfile()
+    chooseGateProfile(d ? d.id : state.activeProfile)
+  } else if (e.key === 'Escape') {
+    if (state.gateManage) { e.preventDefault(); state.gateManage = false; paintGate() }
+    else if (introSeen()) { e.preventDefault(); closeIntro(false) }
+  }
 }, true)
 $('introReplay').onclick = () => openIntro()
 
@@ -2199,7 +3327,8 @@ function toggleKeys (force) {
 window.addEventListener('keydown', (e) => {
   if (state.screen !== 'player') return
   const tag = (e.target && e.target.tagName) || ''
-  if (/input|textarea/i.test(tag)) return
+  if (/input|textarea|select/i.test(tag) || e.target.isContentEditable) return
+  if ((e.ctrlKey || e.metaKey) && !e.altKey) return
   const k = e.key
   if (k === ' ' || k === 'k' || k === 'K') { window.seb.cmd('cycle', 'pause'); e.preventDefault(); return }
   if (k === 'ArrowLeft') { seekBy(e.shiftKey ? -30 : -5); e.preventDefault(); return }
@@ -2236,17 +3365,12 @@ window.addEventListener('keydown', (e) => {
 // ---------------- wiring ----------------
 
 $('back').onclick = () => {
-  if (state.screen === 'settings') { show('home'); $('title').textContent = ''; return }
-  if (state.screen === 'player' || state.screen === 'library') {
-    saveResume()
-    closePlayer()
-    if (window.seb.setVideoVisible) window.seb.setVideoVisible(true)
-    show('home'); $('title').textContent = ''
-    setTimeout(async () => {
-      try { state.resume = (await window.seb.resumeAll()) || {} } catch (_) {}
-      renderRecent()
-    }, 500)
+  saveResume()
+  if (state.screen === 'player') {
+    if (window.seb.setVideoVisible) window.seb.setVideoVisible(false)
+    show('library'); renderLibrary(); return
   }
+  show('home'); $('title').textContent=''; renderHome(); renderRecent()
 }
 $('playpause').onclick = () => window.seb.cmd('cycle', 'pause')
 function step (dir) {
@@ -2287,10 +3411,14 @@ $('repbtn').onclick = () => {
 $('prev').onclick = () => step(-1)
 $('next').onclick = () => step(1)
 $('picklib').onclick = async () => {
-  const f = await window.seb.pickVideo()
+  const kind = state.kind || 'video'
+  const f = window.seb.pickFile ? await window.seb.pickFile(kind) : await window.seb.pickVideo()
   if (!f) return
-  if (typeof f === 'string') play({ file: f, name: f.split(/[\\/]/).pop(), size: 0 })
-  else play({ file: f, name: f.name, size: f.size })
+  const it = typeof f === 'string' ? { file: f, name: f.split(/[\/]/).pop(), size: 0, kind } : { file: f, name: f.name, size: f.size, kind }
+  if (!state.items.some(x=>x.name===it.name && x.size===it.size)) state.items.unshift(it)
+  if (kind === 'doc') return openDoc(it)
+  if (kind === 'book') return openBook(it)
+  play(it)
 }
 $('pickfolder').onclick = async () => {
   if (window.seb.pickFolder) {
@@ -2304,7 +3432,8 @@ $('pickfolder').onclick = async () => {
   }
   const r = await window.seb.chooseFolder()
   if (!r || !r.ok) { toast((r && r.reason) || 'No folder chosen'); return }
-  await openMode(MODES[0])
+  const cur = MODES.find(m => (m.key==='music'?'audio':m.key==='documents'?'doc':m.key==='books'?'book':'video') === state.kind) || MODES[0]
+  await openMode(cur)
 }
 $('search').oninput = (e) => { state.query = e.target.value; renderLibrary() }
 $('sort').onchange = (e) => { state.sort = e.target.value; renderLibrary() }
@@ -2321,10 +3450,7 @@ $('abbtn').onclick = abCycle
 $('viewbtn').onclick = () => { $('viewmenu').hidden ? openViewMenu() : closeMenus() }
 $('shotbtn').onclick = captureFrame
 $('pinbtn').onclick = togglePin
-$('speedbtn').onclick = () => {
-  const i = SPEEDS.findIndex((s) => Math.abs(s - state.speed) < 0.01)
-  setSpeed(SPEEDS[(i + 1) % SPEEDS.length])
-}
+$('speedbtn').onclick = () => { $('speedmenu').hidden ? openSpeedMenu() : closeMenus() }
 $('subbtn').onclick = () => { $('submenu').hidden ? openSubMenu() : closeMenus() }
 $('audbtn').onclick = () => { $('audmenu').hidden ? openAudioMenu() : closeMenus() }
 $('chapbtn').onclick = () => { $('chapmenu').hidden ? openChapterMenu() : closeMenus() }
@@ -2341,8 +3467,8 @@ $('pipbtn').onclick = async () => {
   } catch (_) { toast('Picture in picture did not start for this file') }
 }
 // the web player rebuilds its <video> for every file, so listen at the document
-document.addEventListener('ended', (e) => { if (e.target && e.target.id === 'webvideo' && state.screen === 'player') onTrackEnd() }, true)
-$('setbtn').onclick = () => { show('settings'); $('title').textContent = 'Settings'; paintSettings() }
+// track-end comes once via platform end-file; a second DOM listener skipped tracks
+$('setbtn').onclick = () => { show('settings'); $('title').textContent = t('settings'); paintSettings() }
 $('toastX').onclick = () => hideToast()
 $('bookPrev').onclick = () => { if (state.book && state.book.i > 0) { state.book.i--; renderChapter() } }
 $('bookNext').onclick = () => {
@@ -2356,8 +3482,10 @@ $('bookFontDown').onclick = () => {
 }
 $('bookTheme').onclick = () => {
   const order = ['dark', 'sepia', 'light']
-  state.reader.theme = order[(order.indexOf(state.reader.theme) + 1) % order.length]
-  saveReaderPrefs(); renderChapter()
+  const next = order[(order.indexOf(state.reader.theme) + 1) % order.length]
+  const swap = () => { state.reader.theme = next; saveReaderPrefs(); renderChapter() }
+  const paper = { sepia: '#C9A15C', light: '#E8DCC2', dark: '#8A5A1B' }[next]
+  if (window.SebTrans) SebTrans.wave(paper, swap); else swap()
 }
 $('errRetry').onclick = () => { if (state.current) play(state.current) }
 $('errBack').onclick = () => { show('library'); $('title').textContent = 'Video' }
@@ -2369,31 +3497,53 @@ $('errDesktop').onclick = () => {
 
 // seek bar: click, drag, release
 const trackEl = $('track')
+// Physical x -> time fraction. The controls are pinned LTR in styles.css
+// (#player #controls) and the fill is anchored to the physical left, so in
+// practice left = 0 and right = 1 in every language. If a theme ever makes
+// the track itself RTL, the reading start (right edge) is 0 instead, and
+// paintSeek mirrors the knob/hint/fill anchor to match — pointer, knob and
+// committed time must always agree, never invert against each other.
+function fractionFromX (clientX, left, width, rtl) {
+  if (!isFinite(clientX) || !isFinite(left) || !isFinite(width) || width <= 0) return null
+  const physical = Math.max(0, Math.min(1, (clientX - left) / width))
+  return rtl ? 1 - physical : physical
+}
+function trackRtl () {
+  try { return getComputedStyle(trackEl).direction === 'rtl' } catch (_) { return false }
+}
 function seekFraction (e) {
   const r = trackEl.getBoundingClientRect()
-  return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))
+  return fractionFromX(e.clientX, r.left, r.width, trackRtl())
 }
-trackEl.addEventListener('pointerdown', (e) => {
-  if (!state.duration) return
-  state.dragging = true
-  trackEl.setPointerCapture(e.pointerId)
-  const f = seekFraction(e)
+function paintSeek (f, scrub) {
+  const physical = trackRtl() ? 1 - f : f
   $('seekhint').hidden = false
   $('seekhint').textContent = fmt(f * state.duration)
-  $('fill').style.width = (f * 100) + '%'
-  $('knob').style.left = (f * 100) + '%'
+  $('seekhint').style.left = (physical * 100) + '%'
+  if (!scrub) return
+  const fill = $('fill')
+  fill.style.width = (f * 100) + '%'
+  // Anchor the fill at the reading start so it grows toward the knob.
+  if (trackRtl()) { fill.style.left = 'auto'; fill.style.right = '0' } else { fill.style.left = '0'; fill.style.right = 'auto' }
+  $('knob').style.left = (physical * 100) + '%'
+}
+trackEl.addEventListener('pointerdown', (e) => {
+  if (!state.duration || !isFinite(state.duration)) return
+  const f = seekFraction(e)
+  if (f === null) return
+  state.dragging = true
+  state.dragFrac = f
+  try { trackEl.setPointerCapture(e.pointerId) } catch (_) {}
+  paintSeek(f, true)
 })
 // Hovering the bar tells you where you would land before you click; dragging
 // then moves the same bubble with the playhead.
 trackEl.addEventListener('pointermove', (e) => {
-  if (!state.duration) return
+  if (!state.duration || !isFinite(state.duration)) return
   const f = seekFraction(e)
-  $('seekhint').hidden = false
-  $('seekhint').textContent = fmt(f * state.duration)
-  $('seekhint').style.left = (f * 100) + '%'
-  if (!state.dragging) return
-  $('fill').style.width = (f * 100) + '%'
-  $('knob').style.left = (f * 100) + '%'
+  if (f === null) return
+  if (state.dragging) state.dragFrac = f
+  paintSeek(f, state.dragging)
 })
 trackEl.addEventListener('pointerleave', () => {
   if (!state.dragging) $('seekhint').hidden = true
@@ -2401,10 +3551,21 @@ trackEl.addEventListener('pointerleave', () => {
 trackEl.addEventListener('pointerup', (e) => {
   if (!state.dragging) return
   state.dragging = false
-  const f = seekFraction(e)
   $('seekhint').hidden = true
+  // Commit the fraction stored during the drag, not a fresh read of the
+  // release event: a pointerup can arrive with clientX 0 (capture release,
+  // synthetic events), which used to commit a seek to 0.
+  const stored = (typeof state.dragFrac === 'number' && isFinite(state.dragFrac)) ? state.dragFrac : null
+  state.dragFrac = null
+  const f = stored !== null ? stored : seekFraction(e)
+  if (f === null || !state.duration || !isFinite(state.duration)) return
   seekTo((f * state.duration) / 1000)
   saveResume()
+})
+trackEl.addEventListener('pointercancel', () => {
+  state.dragging = false
+  state.dragFrac = null
+  $('seekhint').hidden = true
 })
 
 window.seb.onRelayout(() => { if (state.screen === 'player') reportRect() })
@@ -2635,7 +3796,7 @@ async function verifyRun (kind) {
     return
   }
   if (kind === 'sync') {
-    show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(300)
+    show('settings'); $('title').textContent = t('settings'); paintSettings(); await sleep(300)
     state.sync.url = location.origin + '/sync'
     state.sync.key = 'test-key-0123456789abcdef'
     state.sync.rev = 0
@@ -2656,7 +3817,7 @@ async function verifyRun (kind) {
     return
   }
   if (kind === 'settings') {
-    show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(300)
+    show('settings'); $('title').textContent = t('settings'); paintSettings(); await sleep(300)
     const chip = (host, v) => document.querySelector('#' + host + ' .chip[data-v="' + v + '"]')
     chip('setTheme', 'light').click(); await sleep(300)
     await sleep(900)
@@ -2678,7 +3839,7 @@ async function verifyRun (kind) {
     if (vid) {
       await play(vid); await waitLoaded(); await sleep(1200)
       chk('settings: default speed applied', Math.abs(state.speed - 1.5) < 0.01, 'speed=' + state.speed)
-      closePlayer(); show('settings'); $('title').textContent = 'Settings'
+      closePlayer(); show('settings'); $('title').textContent = t('settings')
     }
     chip('setSpeed', '1').click(); await sleep(200)
     chip('setTheme', 'dark').click(); chip('setAccent', 'amber').click()
@@ -2836,7 +3997,7 @@ async function verifyAllRun () {
       if (k === 'books') { await openMode(MODES[2]); await sleep(400) }
       if (k === 'docs') { await openMode(MODES[3]); await sleep(400) }
       if (k === 'downloads') { show('downloads'); $('title').textContent = 'Downloads'; await sleep(300) }
-      if (k === 'podcast') { show('podcasts'); $('title').textContent = 'Podcasts'; await sleep(200) }
+      if (k === 'podcast') { show('podcasts'); $('title').textContent = t('podcasts'); await sleep(200) }
       auditLayout(k + ':before')
       await verifyRun(k)
       auditLayout(k)
@@ -2855,9 +4016,9 @@ async function demoRun () {
     // Design proof run: open one section, let it settle, hold still for the shot.
     const s = d.slice(4)
     if (s === 'home') { show('home'); renderHome(); $('title').textContent = '' }
-    else if (s === 'settings') { show('settings'); $('title').textContent = 'Settings'; paintSettings() }
+    else if (s === 'settings') { show('settings'); $('title').textContent = t('settings'); paintSettings() }
     else if (s === 'podcasts') {
-      show('podcasts'); $('title').textContent = 'Podcasts'
+      show('podcasts'); $('title').textContent = t('podcasts')
       try { await addFeed('https://feeds.npr.org/510289/podcast.xml') } catch (e) { console.log('SEC podcasts feed ' + e.message) }
     } else if (s === 'downloads') {
       await openDownloads()
@@ -2894,7 +4055,7 @@ async function demoRun () {
     const it = find('backrooms') || state.items[0]
     if (!it) { console.log('OVERLAP no items'); return }
     await play(it); await waitLoaded(8000); await sleep(1500)
-    show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(700)
+    show('settings'); $('title').textContent = t('settings'); paintSettings(); await sleep(700)
     const box = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return { id: el.id, hidden: !!el.closest('[hidden]'), disp: cs.display, vis: cs.visibility, pos: cs.position, r: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] } }
     const playerEl = $('player')
     const out = { player: box(playerEl), mini: box($('mini')), miniShown: !$('mini').hidden,
@@ -2918,7 +4079,7 @@ async function demoRun () {
   }
   if (d === 'podcasts') {
     // A real feed over the network: parse it, list the newest episodes.
-    show('podcasts'); $('title').textContent = 'Podcasts'
+    show('podcasts'); $('title').textContent = t('podcasts')
     await addFeed('https://feeds.npr.org/510289/podcast.xml')
     await sleep(1500)
     const rows = document.querySelectorAll('#podList .row-item').length
@@ -2933,7 +4094,7 @@ async function demoRun () {
     await play(it); await waitLoaded(); await sleep(2500)
     state.stats = Object.assign(loadStats(), { plays: 12, seconds: 3725, scripts: ['ar', 'he', 'zh'], days: ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19'] })
     saveStats()
-    show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(500)
+    show('settings'); $('title').textContent = t('settings'); paintSettings(); await sleep(500)
     const rows = document.querySelectorAll('#milList .prof-row')
     const earned = [...rows].filter((r) => r.classList.contains('on')).length
     console.log('MILESTONES rows=' + rows.length + ' earned=' + earned + ' summary=' + (document.querySelector('#milList .prof-meta:last-child') || {}).textContent)
@@ -2945,7 +4106,7 @@ async function demoRun () {
   if (d === 'backup') {
     const ok = await restoreFrom('/tmp/seb-backup-test.json')
     console.log('BACKUP restored=' + ok + ' profiles=' + state.profiles.length + ' active=' + state.activeProfile + ' name=' + state.profile.name)
-    show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(600)
+    show('settings'); $('title').textContent = t('settings'); paintSettings(); await sleep(600)
     const row = [...document.querySelectorAll('.setrow')].find((r) => /Save a backup/.test(r.textContent))
     if (row) row.scrollIntoView({ block: 'center' })
     await sleep(800)
@@ -2961,7 +4122,7 @@ async function demoRun () {
     state.vault = [{ file: secret, name: 'Two Tracks 2026 H264.mp4' }]
     saveVault(); renderLibrary(); renderRecent(); paintSettings(); await sleep(300)
     const listed = [...document.querySelectorAll('#liblist .row-item')].some((r) => /Two Tracks/.test(r.textContent))
-    show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(400)
+    show('settings'); $('title').textContent = t('settings'); paintSettings(); await sleep(400)
     const vaultRows = document.querySelectorAll('#vaultList .prof-row').length
     openVaultFile(state.vault[0]); await sleep(250)
     const gate = !$('pinDlg').hidden
@@ -2970,7 +4131,7 @@ async function demoRun () {
     $('pinInput').value = '4321'; await pinSubmit(); await sleep(800)
     const opened = !!state.current && /Two Tracks/.test(state.current.name || '')
     console.log('VAULT rows=' + vaultRows + ' in_library=' + listed + ' gate=' + gate + ' wrong_refused=' + refused + ' opened=' + opened)
-    show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(600)
+    show('settings'); $('title').textContent = t('settings'); paintSettings(); await sleep(600)
     const vr = document.querySelector('#vaultList .prof-row')
     if (vr) vr.scrollIntoView({ block: 'center' })
     await sleep(900)
@@ -3061,6 +4222,9 @@ async function demoRun () {
     // A real second profile with a real PIN: set it, get refused with the wrong
     // one, then get in with the right one.
     $('profAdd').click(); await sleep(300)
+    $('profEditName').value = 'Second'
+    profEdit.draft.name = 'Second'
+    document.querySelector('#profEditor [data-act="save"]').click(); await sleep(300)
     const second = state.profiles[state.profiles.length - 1]
     askPin(second.id, 'set'); await sleep(200)
     $('pinInput').value = '2468'; await pinSubmit(); await sleep(400)
@@ -3073,10 +4237,45 @@ async function demoRun () {
     $('pinInput').value = '2468'; await pinSubmit(); await sleep(350)
     const entered = state.activeProfile === second.id
     console.log('PROFILES hashed=' + hashed + ' plaintext_stored=' + plain + ' gate_shown=' + gate + ' wrong_refused=' + refused + ' right_entered=' + entered + ' profiles=' + state.profiles.length)
-    show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(300)
+    show('settings'); $('title').textContent = t('settings'); paintSettings(); await sleep(300)
     const row = document.querySelector('.prof-row')
     if (row) row.scrollIntoView({ block: 'center' })
     await sleep(1200)
+    return
+  }
+
+  if (d === 'profilesgate' || d === 'profilesmanage' || d === 'profilesedit' || d === 'profilessettings') {
+    // Rich seed for screenshots/checks (localhost/file demo only): varied
+    // avatars, a kids profile, a PIN profile, default + last-active + stats.
+    const now = Date.now()
+    state.profiles = [
+      { id: 'p1', name: 'Shehab', pin: '', isDefault: true, kids: false, createdAt: now - 40 * 86400000, lastActiveAt: now - 3600000,
+        avatar: { kind: 'emoji', emoji: '🦁', color: 'amber', shape: 'rounded', photo: '' },
+        stats: { plays: 128, seconds: 54000, lastTitle: 'Dune Part Two' },
+        profile: Object.assign({}, PROFILE_DEFAULTS, { name: 'Shehab', language: 'ar', accent: 'amber' }) },
+      { id: 'p2', name: 'Mama', pin: 'x'.repeat(64), isDefault: false, kids: false, createdAt: now - 30 * 86400000, lastActiveAt: now - 86400000,
+        avatar: { kind: 'letter', emoji: '', color: 'rose', shape: 'circle', photo: '' },
+        stats: { plays: 34, seconds: 9000, lastTitle: 'مسلسل الاختيار' },
+        profile: Object.assign({}, PROFILE_DEFAULTS, { name: 'Mama', language: 'ar', accent: 'rose' }) },
+      { id: 'p3', name: 'Kids', pin: 'y'.repeat(64), isDefault: false, kids: true, createdAt: now - 12 * 86400000, lastActiveAt: now - 2 * 86400000,
+        avatar: { kind: 'emoji', emoji: '🦄', color: 'violet', shape: 'squircle', photo: '' },
+        stats: { plays: 57, seconds: 12600, lastTitle: 'Bluey' },
+        profile: Object.assign({}, PROFILE_DEFAULTS, { name: 'Kids', language: 'en', accent: 'blue' }) },
+      { id: 'p4', name: 'Guest', pin: '', isDefault: false, kids: false, createdAt: now - 3 * 86400000, lastActiveAt: 0,
+        avatar: { kind: 'emoji', emoji: '🎮', color: 'ocean', shape: 'ring', photo: '' },
+        stats: { plays: 0, seconds: 0, lastTitle: '' },
+        profile: Object.assign({}, PROFILE_DEFAULTS, { name: 'Guest', language: 'en', accent: 'green' }) }
+    ]
+    state.activeProfile = 'p1'
+    state.profile = Object.assign({}, state.profiles[0].profile)
+    saveProfileList(); saveProfile(); applyProfile(); paintSettings()
+    if (d === 'profilessettings') { show('settings'); $('title').textContent = t('settings'); paintSettings(); await sleep(400) }
+    else {
+      openIntro(); await sleep(500)
+      if (d === 'profilesmanage') { state.gateManage = true; paintGate(); await sleep(300) }
+      if (d === 'profilesedit') { openProfileEditor('p1'); await sleep(300) }
+    }
+    console.log('PROFILESDEMO ' + d + ' profiles=' + state.profiles.length + ' gateTiles=' + document.querySelectorAll('.gate-profile').length + ' cards=' + document.querySelectorAll('.prof-card').length + ' editor=' + !$('profEditor').hidden + ' logoLeft=' + Math.round(document.querySelector('.gate-logo').getBoundingClientRect().left) + ' dir=' + document.documentElement.dir)
     return
   }
   if (d === 'intro' || d === 'introstill') {
@@ -3284,7 +4483,7 @@ async function demoRun () {
     console.log('DEMO: queue ready n=' + state.userQueue.length)
   } else if (d === 'settings') {
     show('settings')
-    $('title').textContent = 'Settings'
+    $('title').textContent = t('settings')
     paintSettings()
     console.log('DEMO: settings ready')
   } else if (d === 'shortcuts') {
@@ -3301,9 +4500,11 @@ async function demoRun () {
 }
 
 async function boot () {
-  state.demo = window.seb.demo || ''
+  document.body.dataset.sec = 'home'
+  const demoAllowed = !window.seb.platform || window.seb.platform !== 'web' || /^(localhost|127\.|\[::1\])/.test(location.hostname) || location.protocol === 'file:'
+  state.demo = demoAllowed ? (window.seb.demo || '') : ''
   setSubSize(localStorage.getItem('seb.subs') || 's')
-  state.demoUrl = window.seb.demoUrl || ''
+  state.demoUrl = demoAllowed ? (window.seb.demoUrl || '') : ''
   state.reader = Object.assign({ size: 17, theme: 'dark' }, readerPrefs())
   // Offline shell: only a real http(s) origin can hold a service worker.
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
@@ -3329,7 +4530,11 @@ async function boot () {
   document.body.classList.toggle('web', state.web)
   try { state.resume = (await window.seb.resumeAll()) || {} } catch (_) { state.resume = {} }
   const forceIntro = /[?&]intro=1/.test(location.search)
-  if (forceIntro || (!state.demo && state.profile.introOn !== false && !introSeen())) { paintTut(); openIntro() }
+  const bootDefault = defaultProfile()
+  const skipGate = !forceIntro && bootDefault && bootDefault.skipGate && !bootDefault.pin && bootDefault.id === state.activeProfile
+  const meBoot = profileById(state.activeProfile)
+  if (meBoot) { meBoot.lastActiveAt = Date.now(); saveProfileList() }
+  if (forceIntro || (!state.demo && state.profile.introOn !== false && !skipGate)) { paintTut(); openIntro() }
   if (!state.web && $('pinbtn')) $('pinbtn').hidden = false
   if (state.web) {
     $('picture').classList.remove('audio-mode')
@@ -3343,11 +4548,7 @@ async function boot () {
   $('dlGo').onclick = dlGo
   $('dlUrl').onkeydown = (e) => { if (e.key === 'Enter') dlCheck() }
   $('dlReveal').onclick = () => window.seb.dlReveal()
-  $('dlInstall').onclick = async () => {
-    $('dlInstall').disabled = true
-    try { await window.seb.dlInstall() } catch (e) { $('dlNeed').querySelector('.dlneedtext').textContent = String(e.message || e) }
-    $('dlInstall').disabled = false
-  }
+  $('dlInstall').onclick = () => dlInstallNow()
   window.seb.onDl(dlEvent)
   const recent = await window.seb.listLibrary()
   state.items = recent.items; state.root = recent.root
@@ -3370,10 +4571,10 @@ function paintStats () {
   const st = state.stats || loadStats()
   const secs = st.seconds || 0
   const items = [
-    ['Files played', String(st.plays || 0)],
-    ['Time watched', secs >= 3600 ? (secs / 3600).toFixed(1) + ' h' : Math.round(secs / 60) + ' min'],
-    ['Subtitle scripts', String((st.scripts || []).length)],
-    ['Days used', String((st.days || []).length)]
+    [t('filesPlayed'), String(st.plays || 0)],
+    [t('timeWatched'), secs >= 3600 ? (secs / 3600).toFixed(1) + ' h' : Math.round(secs / 60) + ' min'],
+    [t('subScripts'), String((st.scripts || []).length)],
+    [t('daysUsed'), String((st.days || []).length)]
   ]
   host.innerHTML = ''
   for (const pair of items) {
@@ -3391,9 +4592,8 @@ function renderRecent () {
   r.innerHTML = ''
   if (!state.items.length) {
     r.innerHTML = '<div class="empty">' +
-      (state.web ? 'No folder yet. Open Video and press “Choose folder”.' :
-        'Nothing yet. Video opens the folder scan; “Open file…” takes any file.') + '</div>' +
-      '<button class="primary homeadd" id="homeAdd">' + (state.web ? 'Open Video' : 'Open a folder') + '</button>'
+      (state.web ? t('noFolder') : t('nothingYet')) + '</div>' +
+      '<button class="primary homeadd" id="homeAdd">' + (state.web ? t('openVideo') : t('openFolder')) + '</button>'
     const add = $('homeAdd')
     if (add) add.onclick = () => openMode(MODES[0])
   }
@@ -3414,6 +4614,7 @@ function renderRecent () {
   box.innerHTML = ''
   head.hidden = !watching.length
   for (const w of watching) box.appendChild(rowItem(w.it, () => play(w.it)))
+  paintHero()
 }
 // A resized window is a different subtitle problem: the cue has to keep its
 // margins and its line count, so the style is recomputed, not just redrawn.
@@ -3423,4 +4624,5 @@ window.addEventListener('resize', () => {
   subResizeTimer = setTimeout(() => applySubStyle(), 180)
 })
 
+window.SebApp = { state, show, play, toast, seekTo, resumeKey, toggleKeys, wireTabs, openMode, MODES, syncPush, syncPull, syncReady, autoSyncOn, kidsOn, activeProfileHasPin, requestKidsExit, paintSettings, paintGate, paintProfiles, openProfileEditor, duplicateProfile, moveProfile, setDefaultProfile, enterProfile, normalizeProfiles, version: SEB_VERSION }
 boot()

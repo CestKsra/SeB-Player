@@ -10,7 +10,7 @@
 [![Linux](https://img.shields.io/badge/Linux-x64-FCC624?style=for-the-badge&logo=linux&logoColor=black&labelColor=141311)](#windows--linux--web)
 [![Web](https://img.shields.io/badge/Web-PWA-D9A441?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=141311)](#windows--linux--web)
 [![Desktop and Web CI](https://img.shields.io/badge/Desktop_%26_Web-CI-2EA44F?style=for-the-badge&logo=githubactions&logoColor=white&labelColor=141311)](https://github.com/CestKsra/SeB-Player/actions/workflows/desktop-windows.yml)
-[![Downloads](https://img.shields.io/badge/Downloads-v0.9.30-D9A441?style=for-the-badge&logo=github&logoColor=white&labelColor=141311)](https://github.com/CestKsra/SeB-Player/releases/tag/v0.9.30)
+[![Downloads](https://img.shields.io/badge/Downloads-v0.9.41-D9A441?style=for-the-badge&logo=github&logoColor=white&labelColor=141311)](https://github.com/CestKsra/SeB-Player/releases/tag/v0.9.41)
 
 ### A calm, offline-first home for your films, music, books and photos.
 
@@ -34,31 +34,19 @@ hardware decoding when available, and a software-decoder fallback when
 a weak chip cannot handle a format such as HEVC Main10.
 
 > **Current versions:** Android 3.15 (code185) in this repository ·
-> Desktop/Web 0.9.30 · English UI · Arabic + English subtitles
+> Desktop/Web 0.9.41 · English UI · Arabic + English subtitles
 >
-> This repository is currently a **private preview**. Download links
-> require access to the repository until the public release.
+> Web version: **https://seb.ksra.me**
 
 ## Download
 
 ### Windows / Linux / Web
 
-Desktop and Web **0.9.30** are attached to the
-[**v0.9.30 release**](https://github.com/CestKsra/SeB-Player/releases/tag/v0.9.30):
+Desktop and Web **0.9.41** source is in [`desktop/`](desktop/) and
+[`web/`](web/); CI builds Windows, Linux and Web bundles, and tagged
+`v*` builds attach them to the GitHub release. The Web version runs at
+[**seb.ksra.me**](https://seb.ksra.me).
 
-| Platform | Download | Size | How to run |
-|---|---|---:|---|
-| Windows x64 | [**SeB-0.9.30-win64.zip**](https://github.com/CestKsra/SeB-Player/releases/download/v0.9.30/SeB-0.9.30-win64.zip) | 155.3 MiB | Unzip, then run `SeB.exe`. mpv is bundled. |
-| Linux x64 | [**SeB-0.9.30-linux-x64.zip**](https://github.com/CestKsra/SeB-Player/releases/download/v0.9.30/SeB-0.9.30-linux-x64.zip) | 103.9 MiB | Install `mpv` from your distribution, unzip, then run the `seb-desktop` binary. |
-| Web | [**SeB-web-0.9.30.zip**](https://github.com/CestKsra/SeB-Player/releases/download/v0.9.30/SeB-web-0.9.30.zip) | 65 KiB | Unzip and serve the folder from any static host, then open `index.html`. |
-
-SHA-256 checksums for the 0.9.30 assets:
-
-```text
-9b3b0e376c3ec473584d275f0c21411bad5dff849bcbb6249cdff69b4d18f5d7  SeB-0.9.30-win64.zip
-678d93651adbf85052f925a30cf06f1c7bc5a420c94d0c04e0a38a4551d30759  SeB-0.9.30-linux-x64.zip
-e8fb1b544b40a9ce9d1b784d3e88089539d8cd2574ec84dc79fda5e43a5ab6ea  SeB-web-0.9.30.zip
-```
 
 Known Web limits: HEVC files do not play in the browser, audio-track
 switching is unavailable, and downloads need the desktop app. The Web
@@ -66,11 +54,9 @@ player says so on screen instead of hiding the controls.
 
 ### Android
 
-Android **3.15 (code185)** is in its private trial. The APKs are
-attached to the
-[**android-v3.15-code185 release**](https://github.com/CestKsra/SeB-Player/releases/tag/android-v3.15-code185)
-in this private repository, so the links below need repository access
-until the public release. Updates after that arrive through the in-app
+Android **3.15 (code185)** APKs are attached to the
+[**android-v3.15-code185 release**](https://github.com/CestKsra/SeB-Player/releases/tag/android-v3.15-code185).
+Newer builds arrive through the in-app
 updater as small delta patches and install over the previous version.
 You never need to uninstall first.
 

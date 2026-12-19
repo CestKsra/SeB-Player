@@ -2,12 +2,12 @@
 // Offline shell for the web build. Bump VERSION whenever a shell file
 // changes: the old cache is dropped on activate, so a stale shell can never
 // outlive its own version.
-const VERSION = 'seb-shell-v2'
+const VERSION = 'seb-shell-v0.9.41'
 const SHELL = [
   './',
   'index.html',
-  'styles.css',
-  'app.js',
+  'styles.css','theme-pc.css','watch-party.css','watch-party.js','watch-party-ui.js','watch-party-glue.js','version.txt',
+  'app.js','seb-pro.css','seb-pro.js','seb-transitions.css','seb-transitions.js','seb-modes.css','seb-modes.js','seb-layout.css','seb-layout.js',
   'platform.js',
   'manifest.webmanifest',
   'icon-192.png',
@@ -45,6 +45,6 @@ self.addEventListener('fetch', (e) => {
         caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => {})
       }
       return res
-    }).catch(() => caches.match(req).then((hit) => hit || caches.match('index.html')))
+    }).catch(() => caches.match(req).then((hit) => hit || (req.mode==='navigate' ? caches.match('index.html') : Response.error())))
   )
 })

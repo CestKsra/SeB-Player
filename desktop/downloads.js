@@ -49,9 +49,15 @@ function ffmpegPath (app) {
   if (env && fs.existsSync(env)) return (ffmpegCache = env)
   const spots = [
     path.join(resourcesBin(app), ffmpegName()),
-    path.join(app.getPath('userData'), 'bin', ffmpegName())
+    path.join(app.getPath('userData'), 'bin', ffmpegName()),
+    path.join(process.resourcesPath || '', 'mpv', ffmpegName())
   ]
   for (const p of spots) if (fs.existsSync(p)) return (ffmpegCache = p)
+  for (const dir of String(process.env.PATH || '').split(path.delimiter)) {
+    if (!dir) continue
+    const p = path.join(dir, ffmpegName())
+    if (fs.existsSync(p)) return (ffmpegCache = p)
+  }
   return (ffmpegCache = '')
 }
 
@@ -101,6 +107,7 @@ function run (bin, args, onLine) {
 // A link the downloader can read, with the facts a person needs before
 // committing to a file: what it is, how long, who made it, how big.
 async function probe (app, url) {
+  if (!/^https?:\/\//i.test(String(url||''))) throw new Error('only http(s) links can be downloaded')
   const bin = binPath(app)
   if (!bin) throw new Error('the downloader is not installed yet')
   const r = await run(bin, ['-J', '--no-playlist', '--no-warnings', '--no-call-home', '--', url])
@@ -125,11 +132,18 @@ async function probe (app, url) {
   }
 }
 
+// MP4 first, never MP4 only: prefer an MP4 video track + M4A audio (merged
+// into an .mp4 by --merge-output-format in start()), then a single-file MP4,
+// then any merged pair / any single file. The any-codec fallback matters
+// because 2K/4K is often only offered as WebM/VP9/AV1; caging the selector
+// to MP4 would silently cap those downloads at 1080p. Height variants keep
+// the same preference order inside the height cap. Without ffmpeg there is
+// nothing to merge with, so those stay single-file (MP4 preferred).
 function selector (quality, merged) {
   const h = Number(quality)
   if (quality === 'audio') return 'ba[ext=m4a]/ba'
-  if (h && merged) return `bv*[height<=${h}][ext=mp4]+ba[ext=m4a]/b[height<=${h}][ext=mp4]/b[height<=${h}]/b`
-  if (h) return `b[height<=${h}][ext=mp4]/b[height<=${h}]/b`
+  if (h && merged) return `bv*[ext=mp4][height<=${h}]+ba[ext=m4a]/b[ext=mp4][height<=${h}]/bv*[height<=${h}]+ba/b[height<=${h}]/b`
+  if (h) return `b[ext=mp4][height<=${h}]/b[height<=${h}]/b`
   if (merged) return 'bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b'
   return 'b[ext=mp4]/b'
 }
@@ -137,8 +151,9 @@ function selector (quality, merged) {
 const PROGRESS = /^\[download\]\s+([\d.]+)%\s+of\s+~?\s*(\S+)(?:\s+at\s+(\S+))?(?:\s+ETA\s+(\S+))?/
 
 function start (app, job, onEvent) {
+  if (!/^https?:\/\//i.test(String(job.url||''))) return onEvent({ type: 'error', id: job.id, message: 'only http(s) links can be downloaded' })
   const bin = binPath(app)
-  if (!bin) return onEvent({ type: 'error', message: 'the downloader is not installed yet' })
+  if (!bin) return onEvent({ type: 'error', id: job.id, message: 'the downloader is not installed yet' })
   const merged = !!ffmpegPath(app)
   const dir = job.dir
   fs.mkdirSync(dir, { recursive: true })
@@ -147,6 +162,7 @@ function start (app, job, onEvent) {
     '--restrict-filenames',
     '-f', selector(job.quality, merged)
   ]
+  if (merged) args.push('--ffmpeg-location', ffmpegPath(app))
   if (merged && job.quality !== 'audio') args.push('--merge-output-format', 'mp4')
   args.push('-o', path.join(dir, '%(title).120B [%(id)s].%(ext)s'), '--', job.url)
   onEvent({ type: 'start', id: job.id })
@@ -182,4 +198,4 @@ function start (app, job, onEvent) {
   return child
 }
 
-module.exports = { binPath, ffmpegPath, install, probe, start, binName }
+module.exports = { binPath, ffmpegPath, install, probe, start, binName, selector }

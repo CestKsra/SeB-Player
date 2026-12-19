@@ -1,0 +1,107 @@
+/* SeB modes 0.9.41 — per-mode identity restored + finished.
+   Every mode enters differently (transform/opacity/clip/filter only),
+   the phone tab bar scrolls with readable labels instead of truncating
+   11 tabs, kids gating hides the grown-up doors, and the update popup
+   lives here. Loaded last so it can finish what earlier layers started.
+   Motion off (body.no-motion / data-motion=off) and reduced-motion kill
+   every entrance below. */
+:root{--mode-accent:#e8a33d}
+body[data-sec="home"]{--mode-accent:#e8a33d}
+body[data-sec="video"]{--mode-accent:#d98a6a}
+body[data-sec="music"]{--mode-accent:#9b7be0}
+body[data-sec="books"]{--mode-accent:#63b27a}
+body[data-sec="documents"]{--mode-accent:#8fa3b8}
+body[data-sec="downloads"]{--mode-accent:#b9d38a}
+body[data-sec="podcasts"]{--mode-accent:#5fb8a6}
+body[data-sec="discovery"]{--mode-accent:#e8c15a}
+body[data-sec="photos"]{--mode-accent:#e08aa8}
+body[data-sec="settings"]{--mode-accent:#c9c2b4}
+
+/* ---------- distinct entrances, one per mode ----------
+   Targets are the screen's inner stage so they compose with (never fight)
+   the 0.9.38 card-flip on the screen element itself. */
+body.mode-enter #home .grid,body.mode-enter #home .stats{animation:modeRise var(--slide) cubic-bezier(.22,1,.36,1) both}
+body.mode-enter #home .stats{animation-delay:45ms}
+body[data-sec="video"].mode-enter #liblist{animation:modeCinematic var(--t3) cubic-bezier(.22,1,.36,1) both}
+body[data-sec="music"].mode-enter #liblist{animation:modeSlideDisc var(--slide) cubic-bezier(.22,1,.36,1) both}
+body[data-sec="music"].mode-enter #liblist .thumb{animation:modeDisc var(--t3) cubic-bezier(.22,1,.36,1) both}
+body[data-sec="books"].mode-enter #liblist{animation:modePage var(--t3) cubic-bezier(.22,1,.36,1) both;transform-origin:left center}
+html[dir="rtl"] body[data-sec="books"].mode-enter #liblist{transform-origin:right center}
+body[data-sec="documents"].mode-enter #liblist{animation:modeFade var(--slide) ease both}
+body[data-sec="downloads"].mode-enter #downloads .dlcard,body[data-sec="downloads"].mode-enter #dlList{animation:modeSweep var(--slide) cubic-bezier(.22,1,.36,1) both}
+body[data-sec="podcasts"].mode-enter #podList{animation:modeWave var(--t3) cubic-bezier(.22,1,.36,1) both}
+body[data-sec="settings"].mode-enter #settings .setrow{animation:modeSideSweep var(--slide) cubic-bezier(.22,1,.36,1) both}
+body[data-sec="settings"].mode-enter #settings .setrow:nth-child(3){animation-delay:20ms}
+body[data-sec="settings"].mode-enter #settings .setrow:nth-child(4){animation-delay:40ms}
+body[data-sec="settings"].mode-enter #settings .setrow:nth-child(5){animation-delay:60ms}
+body[data-sec="settings"].mode-enter #settings .setrow:nth-child(n+6){animation-delay:80ms}
+/* Discovery / Photos are overlay screens: sparkle stagger + zoom. */
+#proDiscover:not([hidden]) .pro-card{animation:modeSparkle var(--t3) cubic-bezier(.22,1.08,.36,1) both}
+#proDiscover:not([hidden]) .pro-shelf h3{animation:modeRise var(--slide) cubic-bezier(.22,1,.36,1) both}
+#proPhotos:not([hidden]) .pro-photos figure{animation:modeZoom var(--t3) cubic-bezier(.22,1,.36,1) both}
+@keyframes modeRise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes modeCinematic{from{opacity:0;transform:scale(1.015);clip-path:inset(3% 0 3% 0)}to{opacity:1;transform:none;clip-path:inset(0)}}
+@keyframes modeSlideDisc{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+html[dir="rtl"] body[data-sec="music"].mode-enter #liblist{animation-name:modeSlideDiscRtl}
+@keyframes modeSlideDiscRtl{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+@keyframes modeDisc{from{transform:rotate(-12deg) scale(.96)}to{transform:none}}
+@keyframes modePage{from{opacity:0;transform:perspective(1000px) rotateY(-4deg) translateX(10px)}to{opacity:1;transform:none}}
+@keyframes modeFade{from{opacity:0;filter:blur(2px)}to{opacity:1;filter:none}}
+@keyframes modeSweep{from{opacity:0;clip-path:inset(0 0 100% 0);transform:translateY(-8px)}to{opacity:1;clip-path:inset(0);transform:none}}
+@keyframes modeWave{0%{opacity:0;transform:translateY(12px)}55%{opacity:1;transform:translateY(-2px)}78%{transform:translateY(1px)}100%{opacity:1;transform:none}}
+@keyframes modeSideSweep{from{opacity:0;clip-path:inset(0 100% 0 0);transform:translateX(-8px)}to{opacity:1;clip-path:inset(0);transform:none}}
+html[dir="rtl"] body[data-sec="settings"].mode-enter #settings .setrow{animation-name:modeSideSweepRtl}
+@keyframes modeSideSweepRtl{from{opacity:0;clip-path:inset(0 0 0 100%);transform:translateX(8px)}to{opacity:1;clip-path:inset(0);transform:none}}
+@keyframes modeSparkle{0%{opacity:0;transform:translateY(10px) scale(.98);filter:brightness(1.15)}60%{opacity:1;filter:brightness(1.05)}100%{opacity:1;transform:none;filter:none}}
+@keyframes modeZoom{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+/* mode shape language (kept from 0.9.37) */
+body[data-sec="music"] .row-item .thumb{border-radius:50%}
+body[data-sec="books"] .row-item .thumb{border-radius:4px 10px 10px 4px}
+body[data-sec="documents"] .row-item{border-radius:4px}
+body[data-sec="downloads"] .row-item{border-inline-start:3px solid var(--mode-accent)}
+body[data-sec="video"] .row-item .thumb{border-radius:14px}
+body[data-sec="photos"] .row-item .thumb{border-radius:18px}
+
+/* ---------- phone tab bar: 10 tabs scroll, labels stay readable ---------- */
+@media (max-width:1023px){
+  #app #tabbar{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+    scroll-snap-type:x proximity;padding-inline:8px;
+    -webkit-mask-image:linear-gradient(90deg,transparent,#000 18px,#000 calc(100% - 18px),transparent);
+    mask-image:linear-gradient(90deg,transparent,#000 18px,#000 calc(100% - 18px),transparent)}
+  #app #tabbar::-webkit-scrollbar{display:none}
+  #app #tabbar .tab{flex:0 0 auto;min-width:74px;padding:6px 8px;scroll-snap-align:center}
+  #app #tabbar .tab .tl{font-size:10.5px;white-space:nowrap;overflow:visible;text-overflow:clip;max-width:none}
+  #app #tabbar .tab .ti{font-size:17px}
+}
+@media (max-width:420px){
+  #app #tabbar .tab{min-width:70px}
+  #app #tabbar .tab .tl{font-size:10.5px}
+  #app #tabbar .tab .ti{font-size:16px}
+}
+
+/* ---------- kids mode: grown-up doors are gone, not just dimmed ---------- */
+body.pro-kids #rail [data-rail="discovery"],body.pro-kids #tabbar [data-rail="discovery"],
+body.pro-kids #rail [data-rail="downloads"],body.pro-kids #tabbar [data-rail="downloads"],
+body.pro-kids #rail [data-rail="settings"],body.pro-kids #tabbar [data-rail="settings"],
+body.pro-kids #setbtn,body.pro-kids #modes .mode:has(.dot-downloads){display:none!important}
+
+/* ---------- update popup ---------- */
+#sebUpdatePop{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;
+  background:rgba(5,5,8,.62);backdrop-filter:blur(4px);animation:modeFade var(--slide) ease both;padding:18px}
+#sebUpdatePop .card{width:min(420px,calc(100vw - 36px));background:#17171c;color:#f4f1ea;
+  border:1px solid color-mix(in srgb,var(--mode-accent) 55%,transparent);border-radius:24px;
+  padding:26px;box-shadow:0 30px 80px rgba(0,0,0,.55);animation:modeZoom var(--t3) cubic-bezier(.22,1.08,.36,1) both}
+#sebUpdatePop .logo{font-weight:800;font-size:15px;letter-spacing:.04em;color:var(--mode-accent);text-align:start}
+#sebUpdatePop h2{margin:6px 0 8px;font-size:24px}
+#sebUpdatePop p{margin:0 0 20px;color:#b9b3a8;line-height:1.65}
+#sebUpdatePop .row{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+#sebUpdatePop button{border:0;border-radius:999px;padding:11px 18px;font:inherit;cursor:pointer;background:#26262e;color:#f4f1ea}
+#sebUpdatePop button.primary{background:var(--mode-accent);color:#171207;font-weight:700}
+#sebUpdatePop button:focus-visible{outline:2px solid var(--mode-accent);outline-offset:2px}
+
+@media (prefers-reduced-motion:reduce){
+  body.mode-enter *,#proDiscover:not([hidden]) .pro-card,#proPhotos:not([hidden]) .pro-photos figure,
+  #sebUpdatePop,#sebUpdatePop .card{animation:none!important}
+}
+body.no-motion.mode-enter *,body[data-motion="off"].mode-enter *,
+body.no-motion #proDiscover .pro-card,body.no-motion #proPhotos .pro-photos figure{animation:none!important}

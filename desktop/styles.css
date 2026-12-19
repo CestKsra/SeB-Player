@@ -1253,3 +1253,184 @@ body[data-sec="music"] #liblist .row-item:first-child .thumb::after{
   box-shadow:inset 0 0 40px -12px rgba(155,123,224,.55)
 }
 body[data-sec="music"] #liblist .row-item:first-child .thumb{position:relative}
+
+
+/* ---------- 0.9.36 welcome gate + hero (base; themes restyle) ----------
+   Motion exception: gateIn/logoZoom + intro film/orbs below are the
+   intro/logo cinematic and hero ambient, intentionally >300ms.
+   All screen/mode UI motion uses --slide (240ms); cards/panels <=--t3. */
+#intro{cursor:default}
+.intro-body.gate{width:min(980px,94vw);padding:24px 12px 54px;animation:gateIn .55s var(--spring) both}
+@keyframes gateIn{from{opacity:0;transform:scale(.96) translateY(14px)}to{opacity:1;transform:none}}
+.gate-logo{font-size:clamp(40px,7vw,72px);font-weight:900;letter-spacing:-3px;color:var(--amber);text-shadow:0 18px 50px rgba(217,164,65,.35);animation:logoZoom 1s var(--spring) both}
+@keyframes logoZoom{from{opacity:0;transform:scale(1.6);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+.gate-title{font-size:clamp(30px,5vw,52px);font-weight:650;margin:10px 0 6px;letter-spacing:-.5px}
+.gate-sub{color:var(--muted);font-size:15px;margin-bottom:30px}
+.gate-profiles{display:flex;flex-wrap:wrap;gap:clamp(14px,3vw,30px);justify-content:center}
+.gate-profile{background:none;border:0;cursor:pointer;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:10px;padding:4px;transition:transform .25s var(--spring),color .2s;animation:gateIn .5s var(--spring) both}
+.gate-profile:nth-child(2){animation-delay:.06s}.gate-profile:nth-child(3){animation-delay:.12s}.gate-profile:nth-child(4){animation-delay:.18s}.gate-profile:nth-child(5){animation-delay:.24s}.gate-profile:nth-child(6){animation-delay:.3s}
+.gate-avatar{position:relative;width:clamp(92px,14vw,148px);aspect-ratio:1;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:clamp(42px,6vw,66px);font-weight:850;color:#fff;box-shadow:0 24px 50px -18px #000;transition:box-shadow .2s}
+.gate-profile:hover,.gate-profile:focus-visible{transform:translateY(-6px) scale(1.04);color:#fff;outline:none}
+.gate-profile:hover .gate-avatar,.gate-profile:focus-visible .gate-avatar{box-shadow:0 0 0 3px #fff,0 30px 60px -18px #000}
+.gate-name{font-size:15px;font-weight:600;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gate-lock{position:absolute;inset-inline-end:8px;bottom:8px;font-size:15px;font-style:normal;background:rgba(0,0,0,.45);border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center}
+.gate-plus{background:rgba(255,255,255,.06)!important;color:var(--muted);font-weight:300}
+.gate-addform{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:26px}
+.gate-addform .field{min-width:min(280px,80vw);font-size:15px;padding:12px 14px;border-radius:12px}
+.gate-actions{display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:34px}
+.gate-manage{letter-spacing:2px;text-transform:uppercase;padding:11px 22px}
+.gate-lang{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;color:var(--muted)}
+.gate-lang select{background:transparent;border:0;color:var(--text);font:inherit;outline:none}
+.gate-lang option{color:#111}
+.gate-foot{margin-top:18px;font-size:12px;color:var(--muted);opacity:.75}
+#pinDlg{z-index:95}
+#hero{position:relative;overflow:hidden;border-radius:22px;min-height:320px;margin:8px 0 22px;background:#14100b;isolation:isolate}
+#heroVid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.72}
+.hero-shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,4,3,.88),rgba(5,4,3,.35) 55%,transparent),linear-gradient(0deg,rgba(5,4,3,.75),transparent 55%)}
+html[dir="rtl"] .hero-shade{background:linear-gradient(-90deg,rgba(5,4,3,.88),rgba(5,4,3,.35) 55%,transparent),linear-gradient(0deg,rgba(5,4,3,.75),transparent 55%)}
+.hero-copy{position:relative;z-index:1;padding:clamp(24px,4vw,52px);max-width:680px;display:flex;flex-direction:column;justify-content:flex-end;min-height:320px}
+.hero-kicker{color:var(--amber);font-weight:800;letter-spacing:2.4px;text-transform:uppercase;font-size:12px}
+.hero-title{font-size:clamp(34px,5.4vw,64px);font-weight:850;line-height:1.02;letter-spacing:-1.5px;margin:10px 0;color:#fff;text-wrap:balance}
+.hero-sub{color:rgba(255,255,255,.82);font-size:15px;line-height:1.55;max-width:520px}
+.hero-actions{display:flex;gap:12px;margin-top:22px;flex-wrap:wrap}
+.hero-play{font-size:16px;padding:13px 28px;border-radius:10px}
+.hero-more{font-size:15px;padding:13px 22px;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;border:0;backdrop-filter:blur(8px)}
+@media(max-width:640px){#hero{min-height:300px}.hero-copy{min-height:300px}.gate-avatar{width:104px}}
+@media(prefers-reduced-motion:reduce){.gate-logo,.gate-profile,.intro-body.gate{animation:none}}
+body.no-motion .gate-logo,body.no-motion .gate-profile{animation:none}
+
+/* ---------- 0.9.36 full width + background lag ----------
+   No centred max-width column anywhere: every screen uses the whole
+   window (gutter padding only), so nothing is cut at the sides on
+   phone, PC, 2K or 4K. The fixed glow layer is promoted/contained so
+   scrolling does not repaint it, animated blur orbs are gone, and
+   backdrop blurs are capped — they were repainting over the moving
+   hero film every frame. */
+html,body,#app{width:100%;max-width:none}
+.screen,#home,#settings,#library,#downloads,#podcasts,#docs,#player{
+  width:100%;max-width:none;margin-inline:0}
+#settings .section,#settings .setrow,#settings>*{max-width:none}
+#hero{width:100%;max-width:none;margin-inline:0}
+#stage,#picture,#webvideo{width:100%;max-width:none}
+#webvideo{object-fit:contain}
+body::before{transform:translateZ(0);contain:strict}
+.intro-orb{display:none!important;animation:none!important}
+#heroVid,.intro-bg{transform:translateZ(0);will-change:auto}
+#tabbar,.intro-dock{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+
+/* 0.9.36: the SeB wordmark is a Latin logo — never mirror it in RTL.
+   Without this the trailing "." from ::after jumps to the left (.SeB). */
+#brand,.rail-logo,.gate-logo,.rail-brand,.rail-ver{direction:ltr;unicode-bidi:isolate}
+
+/* ---------- 0.9.40 profiles: avatars, cards, editor, manage gate ----------
+   Balanced motion only: one short lift on hover/focus, a gentle manage
+   wiggle, editor fade/slide <=280ms. body.no-motion and reduced-motion
+   turn all of it off. */
+#profList{direction:inherit}
+.prof-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:12px;margin-bottom:8px}
+.prof-card{display:flex;flex-direction:column;gap:12px;align-items:stretch;text-align:start;direction:inherit;
+  padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--card);margin:0;
+  transition:border-color var(--t2) var(--ease),transform var(--t2) var(--ease),box-shadow var(--t2) var(--ease)}
+.prof-card:hover{border-color:color-mix(in srgb,var(--amber) 45%,var(--line));transform:translateY(-2px)}
+.prof-card.on{border-color:var(--amber);box-shadow:0 14px 34px -22px rgba(0,0,0,.7)}
+.prof-card.dragging{opacity:.45}
+.prof-card.drop-hint{border-color:var(--amber);border-style:dashed}
+body[data-sec="settings"] #settings .prof-card{background:var(--card);border:1px solid var(--line);border-radius:18px}
+.prof-card-top{display:flex;gap:14px;align-items:center;min-width:0}
+.prof-card-mid{min-width:0;flex:1}
+.prof-card .prof-name{font-size:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.prof-inuse{font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#1d1503;
+  background:var(--amber);border-radius:999px;padding:2px 8px}
+.prof-badges{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.prof-badges span{font-size:10.5px;font-weight:650;color:var(--muted);border:1px solid var(--line);
+  border-radius:999px;padding:2px 8px;background:var(--card2);unicode-bidi:plaintext}
+.prof-card .prof-meta{font-size:11.5px;line-height:1.55;white-space:normal}
+.prof-last{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prof-card .prof-acts{display:flex;gap:6px;flex-wrap:wrap}
+.prof-act{padding:6px 10px;font-size:12px;border-radius:9px}
+.prof-act:disabled{opacity:.35;cursor:default}
+.prof-act.danger,.prof-ed-del.danger{color:#fff;background:#b3352b;border-color:#b3352b}
+
+/* Avatar: letter / emoji / photo, 10 colours, 4 shapes. The same element
+   renders on the gate, in Settings cards and in the editor preview. */
+.prof-avatar{position:relative;width:58px;height:58px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+  overflow:hidden;color:#fff;font-weight:850;font-size:24px;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 12px 24px -14px rgba(0,0,0,.8)}
+.prof-avatar-lg{width:84px;height:84px;font-size:36px}
+.prof-avatar img,.gate-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.av-rounded{border-radius:22%}
+.av-circle{border-radius:50%}
+.av-squircle{border-radius:36%}
+.av-ring{border-radius:50%;box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--amber),0 12px 24px -14px rgba(0,0,0,.8)}
+.gate-avatar.av-ring{box-shadow:0 0 0 3px rgba(0,0,0,.55),0 0 0 7px var(--amber),0 24px 50px -18px #000}
+.av-emoji{line-height:1;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
+.gate-avatar .av-emoji{font-size:.82em}
+.prof-avatar .gate-lock{width:20px;height:20px;font-size:10px;inset-inline-end:3px;bottom:3px}
+
+/* Gate: meta + last-active lines, manage mode */
+.gate-meta{font-size:11.5px;font-weight:600;color:inherit;opacity:.72;max-width:min(170px,100%);width:100%;text-align:center;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
+.gate-last{font-size:11px;color:inherit;opacity:.55;min-height:14px;unicode-bidi:plaintext;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gate-profile{gap:7px}
+.gate-edit-badge{position:absolute;inset-inline-end:8px;top:8px;font-style:normal;font-size:15px;
+  width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.55);color:#fff;border:1.5px solid rgba(255,255,255,.75)}
+#intro.gate-manage-on .gate-profile.managing .gate-avatar{animation:gateWiggle .55s ease-in-out infinite alternate}
+@keyframes gateWiggle{from{transform:rotate(-.7deg)}to{transform:rotate(.7deg)}}
+#intro.gate-manage-on .gate-manage{border-color:var(--amber);color:var(--amber)}
+body.no-motion #intro.gate-manage-on .gate-profile.managing .gate-avatar{animation:none}
+@media(prefers-reduced-motion:reduce){#intro.gate-manage-on .gate-profile.managing .gate-avatar{animation:none}}
+
+/* Editor overlay */
+#profEditor{position:fixed;inset:0;z-index:94;display:flex;align-items:center;justify-content:center;
+  background:rgba(6,6,8,.66);backdrop-filter:blur(4px);padding:14px}
+#profEditor[hidden]{display:none}
+.prof-ed-card{width:min(560px,96vw);max-height:min(92vh,92dvh);overflow:auto;background:var(--card);
+  border:1px solid var(--line);border-radius:22px;padding:20px 22px;color:var(--text);
+  box-shadow:0 34px 80px -30px rgba(0,0,0,.85);animation:profEdIn var(--t3) var(--ease) both}
+@keyframes profEdIn{from{opacity:.4;transform:translateY(10px) scale(.99)}to{opacity:1;transform:none}}
+body.no-motion .prof-ed-card{animation:none}
+@media(prefers-reduced-motion:reduce){.prof-ed-card{animation:none}}
+.prof-ed-head{display:flex;gap:16px;align-items:center;margin-bottom:6px}
+.prof-ed-title{flex:1;min-width:0}
+.prof-ed-title h2{margin:0;font-size:21px;letter-spacing:-.2px}
+.prof-ed-x{flex:0 0 auto}
+.prof-ed-label{font-size:11px;font-weight:800;letter-spacing:1.3px;text-transform:uppercase;color:var(--muted);margin:16px 0 8px}
+.prof-ed-label small{text-transform:none;letter-spacing:0}
+.prof-ed-name{width:100%;font-size:16px;padding:12px 14px;border-radius:12px}
+.prof-ed-pin{width:170px;font-size:16px;padding:10px 12px;border-radius:12px;letter-spacing:.35em;text-align:center}
+.prof-ed-select{width:100%;padding:10px 12px;border-radius:12px}
+.prof-ed-kinds{flex-wrap:wrap}
+.prof-emoji-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px;margin-top:10px}
+.prof-emoji{font-size:22px;padding:8px 0;border-radius:12px;border:1px solid var(--line);background:var(--card2);
+  cursor:pointer;transition:transform var(--t1) var(--ease),border-color var(--t1) var(--ease)}
+.prof-emoji:hover{transform:translateY(-2px)}
+.prof-emoji.on{border-color:var(--amber);box-shadow:0 0 0 2px color-mix(in srgb,var(--amber) 45%,transparent)}
+.prof-swatches{display:flex;flex-wrap:wrap;gap:9px}
+.prof-swatch{width:38px;height:38px;border-radius:12px;border:2px solid transparent;cursor:pointer;padding:0;
+  transition:transform var(--t1) var(--ease)}
+.prof-swatch:hover{transform:scale(1.1)}
+.prof-swatch.on{border-color:var(--text);box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--amber)}
+.prof-ed-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 16px}
+.prof-ed-grid .chips{flex-wrap:wrap}
+.prof-ed-toggles{display:flex;flex-direction:column;gap:8px;margin-top:18px}
+.prof-toggle{display:flex;align-items:center;gap:12px;width:100%;text-align:start;cursor:pointer;font:inherit;
+  color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:11px 14px;
+  transition:border-color var(--t2) var(--ease)}
+.prof-toggle.on{border-color:color-mix(in srgb,var(--amber) 60%,var(--line))}
+.prof-toggle-txt{flex:1;display:flex;flex-direction:column;gap:2px}
+.prof-toggle-txt b{font-size:13.5px}
+.prof-toggle-txt small{font-size:11.5px;color:var(--muted);line-height:1.45}
+.prof-switch{position:relative;width:44px;height:25px;flex:0 0 auto;border-radius:999px;background:var(--line);
+  transition:background var(--t2) var(--ease)}
+.prof-switch::after{content:'';position:absolute;top:3px;inset-inline-start:3px;width:19px;height:19px;border-radius:50%;
+  background:#fff;transition:transform var(--t2) var(--ease)}
+.prof-toggle.on .prof-switch{background:var(--amber)}
+.prof-toggle.on .prof-switch::after{transform:translateX(19px)}
+html[dir="rtl"] .prof-toggle.on .prof-switch::after{transform:translateX(-19px)}
+.prof-ed-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:22px}
+.prof-ed-actions .primary{padding:11px 20px}
+@media(max-width:560px){
+  .prof-ed-card{padding:16px}
+  .prof-avatar-lg{width:64px;height:64px;font-size:28px}
+  .gate-meta{max-width:104px;font-size:10.5px}
+}

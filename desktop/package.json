@@ -1,6 +1,6 @@
 {
   "name": "seb-desktop",
-  "version": "0.9.30",
+  "version": "0.9.41",
   "private": true,
   "main": "main.js",
   "scripts": {
@@ -23,6 +23,10 @@
       "*.html",
       "*.css",
       "package.json",
+      "version.txt",
+      "manifest.webmanifest",
+      "sw.js",
+      "*.png",
       "assets/**"
     ],
     "extraResources": [
@@ -33,17 +37,27 @@
       {
         "from": "resources/fonts",
         "to": "fonts"
+      },
+      {
+        "from": "resources/bin",
+        "to": "bin"
       }
     ],
     "win": {
       "target": [
         "zip"
       ],
-      "artifactName": "SeB-${version}-win64.${ext}"
+      "artifactName": "SeB-${version}-win64.${ext}",
+      "icon": "icon-512.png"
     },
     "linux": {
       "target": [
         "dir"
+      ],
+      "icon": "icon-512.png",
+      "depends": [
+        "mpv",
+        "ffmpeg"
       ]
     }
   }

@@ -4,6 +4,7 @@ const path = require('path')
 const fs = require('fs')
 const Mpv = require('./mpv')
 const Dl = require('./downloads')
+const { registerPartyIpc, isPathInside } = require('./party-ipc')
 
 const VIDEO_EXT = ['.mp4', '.mkv', '.webm', '.avi', '.mov', '.m4v', '.ts', '.m2ts', '.flv']
 const SUB_EXT = ['.srt', '.ass', '.ssa', '.vtt', '.sub']
@@ -73,7 +74,7 @@ function readResume () {
 function writeResume (data) {
   try {
     fs.mkdirSync(path.dirname(resumeFile()), { recursive: true })
-    fs.writeFileSync(resumeFile(), JSON.stringify(data))
+    const tmp = resumeFile() + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data)); fs.renameSync(tmp, resumeFile())
   } catch (e) { console.log('[seb] resume write failed: ' + e.message) }
 }
 
@@ -90,7 +91,6 @@ function ensureVideoWindow () {
   })
   videoWin.setMenuBarVisibility(false)
   videoWin.setTitle('')
-  videoWin.loadURL('data:text/html,<body style="margin:0;background:%23000"></body>')
   videoWin.setIgnoreMouseEvents(true)
   return videoWin
 }
@@ -104,10 +104,12 @@ function placeVideo (rect) {
     width: Math.max(1, Math.round(rect.width)),
     height: Math.max(1, Math.round(rect.height))
   })
+  if (videoVisible && videoWin.isVisible()) videoWin.moveTop()
 }
 
 function startMpv () {
-  if (mpv) return mpv
+  if (mpv && mpv.proc) return mpv
+  mpv = null
   ensureVideoWindow()
   // A window that was hidden needs a beat to be mapped again before mpv
   // attaches its video output to it, or the first frames draw nowhere.
@@ -117,11 +119,14 @@ function startMpv () {
   mpv = new Mpv({
     bin: mpvBin(),
     wid: handleOf(videoWin),
+    logFile: path.join(app.getPath('userData'), 'mpv.log'),
     onEvent: (ev) => {
       if (ev.type === 'stderr' || ev.type === 'exit' || ev.type === 'ready') {
         console.log('[mpv] ' + JSON.stringify(ev).slice(0, 300))
       }
       if (process.env.SEB_EVT_DEBUG) console.log('[evt] ' + ev.type + ' ' + (ev.name || ev.event || '') + ' ' + JSON.stringify(ev.value === undefined ? '' : ev.value).slice(0, 40))
+      if (ev.type === 'exit') mpv = null
+      if (ev.type === 'mpv' && ev.event === 'file-loaded') { clearTimeout(global.__sebVoWatchdog); placeVideo(lastRect) }
       if (uiWin && !uiWin.isDestroyed()) uiWin.webContents.send('mpv:event', ev)
     }
   })
@@ -184,17 +189,22 @@ function createUi () {
   uiWin.on('maximize', () => { if (videoVisible) setTimeout(() => placeVideo(lastRect), 60) })
   uiWin.on('unmaximize', () => { if (videoVisible) setTimeout(() => placeVideo(lastRect), 60) })
   uiWin.on('enter-full-screen', () => { if (videoVisible) setTimeout(() => placeVideo(lastRect), 60) })
+  uiWin.on('leave-full-screen', () => { if (videoVisible) setTimeout(() => placeVideo(lastRect), 60) })
+  uiWin.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) e.preventDefault() })
+  uiWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); return { action: 'deny' } })
   uiWin.on('closed', () => { if (mpv) mpv.stop(); uiWin = null })
 }
 
+let partyIpc = null
+try { partyIpc = registerPartyIpc({ ipcMain, userDataDir: app.getPath('userData'), allowedRoots: [libraryRoot()], isPathAllowed: (f) => isPathInside(libraryRoot(), f) }) } catch (e) { console.log('[party] ' + e.message) }
 ipcMain.handle('app:version', () => app.getVersion())
-ipcMain.handle('app:open-external', (_e, url) => shell.openExternal(String(url)))
+ipcMain.handle('app:open-external', (_e, url) => { const u=String(url); if (/^https?:\/\//i.test(u)) return shell.openExternal(u); return false })
 
 ipcMain.handle('ui:list-library', () => {
   const root = libraryRoot()
   const items = scan(root, 2)
     .sort((a, b) => b.mtime - a.mtime)
-    .slice(0, 60)
+    .slice(0, 500)
   return { root, items }
 })
 
@@ -203,7 +213,11 @@ ipcMain.handle('ui:list-library', () => {
 // gets the plain treatment rather than an empty box.
 const crypto = require('crypto')
 const { pathToFileURL } = require('url')
+const thumbJobs = new Map(); let thumbActive = 0
 ipcMain.handle('ui:thumb', async (_e, file) => {
+  if (!VIDEO_EXT.includes(path.extname(String(file||'')).toLowerCase())) return ''
+  if (thumbJobs.has(file)) return thumbJobs.get(file)
+  const job = (async () => {
   const ff = Dl.ffmpegPath(app)
   if (!ff) return ''
   let st
@@ -217,12 +231,20 @@ ipcMain.handle('ui:thumb', async (_e, file) => {
   const grab = (ss) => new Promise((resolve) => {
     const p = require('child_process').spawn(ff, ['-v', 'error', '-ss', String(ss), '-i', file,
       '-frames:v', '1', '-vf', 'scale=560:-2', '-y', out])
-    p.on('exit', (code) => resolve(code === 0 && good()))
+    const to = setTimeout(() => { try{p.kill()}catch(_){} resolve(false) }, 8000)
+    p.on('exit', (code) => { clearTimeout(to); resolve(code === 0 && good()) })
     p.on('error', () => resolve(false))
   })
-  if (await grab(6)) return pathToFileURL(out).href
-  if (await grab(0)) return pathToFileURL(out).href
-  return ''
+  while (thumbActive >= 3) await new Promise(r => setTimeout(r, 120))
+  thumbActive++
+  try {
+    if (await grab(6)) return pathToFileURL(out).href
+    if (await grab(0)) return pathToFileURL(out).href
+    return ''
+  } finally { thumbActive-- }
+  })()
+  thumbJobs.set(file, job); job.finally(() => setTimeout(() => thumbJobs.delete(file), 30000))
+  return job
 })
 
 ipcMain.handle('ui:save-backup', async (_e, text) => {
@@ -239,6 +261,9 @@ ipcMain.handle('net:fetch-text', (_e, url) => new Promise((resolve) => {
   let done = false
   const finish = (v) => { if (!done) { done = true; resolve(v) } }
   try {
+    if (!/^https?:\/\//i.test(String(url))) return finish({ error: 'only http(s) addresses' })
+    const host = new URL(url).hostname
+    if (/^(localhost|127\.|10\.|192\.168\.|169\.254\.|\[?::1)/.test(host)) return finish({ error: 'local addresses are not fetched' })
     const lib = url.startsWith('https:') ? require('https') : require('http')
     const req = lib.get(url, { timeout: 12000, headers: { 'user-agent': 'SeB Player/desktop' } }, (res) => {
       if (res.statusCode && res.statusCode >= 400) { res.resume(); return finish({ error: 'HTTP ' + res.statusCode }) }
@@ -253,7 +278,7 @@ ipcMain.handle('net:fetch-text', (_e, url) => new Promise((resolve) => {
 }))
 
 ipcMain.handle('ui:read-text', (_e, file) => {
-  try { return fs.readFileSync(file, 'utf8') } catch (_) { return '' }
+  try { if (fs.statSync(file).size > 32*1024*1024) return ''; return fs.readFileSync(file, 'utf8') } catch (_) { return '' }
 })
 
 ipcMain.handle('ui:pick-any', async () => {
@@ -271,13 +296,20 @@ ipcMain.handle('ui:pick-folder', async () => {
   return { ok: true, root, items }
 })
 
-ipcMain.handle('ui:pick-video', async () => {
-  const r = await dialog.showOpenDialog(uiWin, {
-    properties: ['openFile'],
-    filters: [{ name: 'Video', extensions: VIDEO_EXT.map((e) => e.slice(1)) }]
-  })
-  return r.canceled ? null : r.filePaths[0]
-})
+const PICK_FILTERS = {
+  video: [{ name: 'Video', extensions: VIDEO_EXT.map((e) => e.slice(1)) }, { name: 'All files', extensions: ['*'] }],
+  audio: [{ name: 'Music', extensions: AUDIO_EXT.map((e) => e.slice(1)) }, { name: 'All files', extensions: ['*'] }],
+  doc: [{ name: 'Documents', extensions: DOC_EXT.map((e) => e.slice(1)) }, { name: 'All files', extensions: ['*'] }],
+  book: [{ name: 'Books', extensions: ['epub','pdf'] }, { name: 'All files', extensions: ['*'] }]
+}
+async function pickKind (kind) {
+  const r = await dialog.showOpenDialog(uiWin, { properties: ['openFile'], filters: PICK_FILTERS[kind] || PICK_FILTERS.video })
+  if (r.canceled || !r.filePaths[0]) return null
+  if (partyIpc && partyIpc.allowPath) partyIpc.allowPath(r.filePaths[0])
+  return r.filePaths[0]
+}
+ipcMain.handle('ui:pick-video', () => pickKind('video'))
+ipcMain.handle('ui:pick-file', (_e, kind) => pickKind(kind))
 
 ipcMain.handle('ui:pick-subtitle', async () => {
   const r = await dialog.showOpenDialog(uiWin, {
@@ -300,10 +332,18 @@ ipcMain.handle('video:rect', (_e, rect) => {
 })
 
 ipcMain.handle('video:open', (_e, file) => {
+  if (partyIpc && partyIpc.allowPath && typeof file === 'string' && !/^https?:/i.test(file)) partyIpc.allowPath(file)
   const m = startMpv()
+  if (videoWin) { videoWin.showInactive(); videoWin.moveTop() }
   placeVideo(lastRect)
   setTimeout(() => placeVideo(lastRect), 120)
-  m.load(file) // queued inside Mpv until the IPC is up
+  setTimeout(() => placeVideo(lastRect), 600)
+  m.load(file)
+  clearTimeout(global.__sebVoWatchdog)
+  global.__sebVoWatchdog = setTimeout(() => {
+    if (uiWin && !uiWin.isDestroyed()) uiWin.webContents.send('mpv:event', { type:'stderr', text:'no picture yet — check mpv.log in the app data folder; try SEB_MPV_VO=gpu-next' })
+    placeVideo(lastRect)
+  }, 5000)
   return true
 })
 
@@ -312,13 +352,13 @@ ipcMain.handle('video:open', (_e, file) => {
 // Documents: hand the bytes to the renderer so the same Blob + iframe path
 // works in both shells (the browser's own PDF viewer draws it).
 ipcMain.handle('doc:bytes', (_e, file) => {
-  try { return { ok: true, base64: fs.readFileSync(file).toString('base64') } }
+  try { if (fs.statSync(file).size > 256*1024*1024) return { ok:false, error:'file too large to open here' }; return { ok: true, base64: fs.readFileSync(file).toString('base64') } }
   catch (e) { return { ok: false, error: e.message } }
 })
 
 ipcMain.handle('video:visible', (_e, on) => {
   if (!videoWin) return false
-  if (on) { videoWin.showInactive(); videoVisible = true } else { videoWin.hide(); videoVisible = false }
+  if (on) { videoWin.showInactive(); videoWin.moveTop(); videoVisible = true; placeVideo(lastRect) } else { videoWin.hide(); videoVisible = false }
   return !!on
 })
 
@@ -349,12 +389,15 @@ ipcMain.handle('ui:list-dir', (_e, dir) => {
   } catch (e) { return { root: String(dir), items: [], error: e.message } }
 })
 
+const MPV_CMDS = new Set(['cycle','seek','set_property','frame-back-step','frame-step','sub-add','loadfile','stop','quit','screenshot-to-file','observe_property'])
 ipcMain.handle('video:cmd', (_e, args) => {
+  if (!Array.isArray(args) || !MPV_CMDS.has(String(args[0]))) return false
   if (mpv && mpv.ready) mpv.cmd(...args)
   return true
 })
 
 ipcMain.handle('video:request', (_e, args) => {
+  if (!Array.isArray(args) || !MPV_CMDS.has(String(args[0]))) return Promise.resolve({ error: 'command not allowed' })
   if (!mpv || !mpv.ready) return Promise.resolve({ error: 'mpv not ready' })
   return mpv.request(...args)
 })

@@ -31,6 +31,7 @@ const PROPS = [
 class Mpv {
   constructor (opts) {
     this.bin = opts.bin
+    this.logFile = opts.logFile || ''
     this.wid = opts.wid
     this.onEvent = opts.onEvent || (() => {})
     this.proc = null
@@ -59,8 +60,8 @@ class Mpv {
       '--no-terminal',
       '--msg-level=all=warn',
       '--input-ipc-server=' + this.socketPath,
-      '--vo=' + (process.env.SEB_MPV_VO || 'gpu'),
-      '--hwdec=no',
+      '--vo=' + (process.env.SEB_MPV_VO || (process.platform==='win32' ? 'gpu-next,gpu' : 'gpu')),
+      '--hwdec=' + (process.env.SEB_MPV_HWDEC || 'auto-safe'),
       '--keep-open=no',
       '--no-osc',
       '--title=SeB',
@@ -108,8 +109,11 @@ class Mpv {
     }
     if (this.wid) args.push('--wid=' + this.wid)
     if (process.env.SEB_MPV_CTX) args.push('--gpu-context=' + process.env.SEB_MPV_CTX)
+    else if (process.platform === 'win32') args.push('--gpu-api=d3d11', '--gpu-context=d3d11')
+    if (this.logFile) args.push('--log-file=' + this.logFile)
     this.proc = spawn(this.bin, args, { stdio: ['ignore', 'ignore', 'pipe'] })
     this.proc.stderr.on('data', (d) => this.onEvent({ type: 'stderr', text: String(d).slice(0, 400) }))
+    this.proc.on('error', (e) => { this.proc = null; this.ready = false; this.onEvent({ type: 'exit', code: 'spawn failed: ' + (e.code || e.message) }) })
     this.proc.on('exit', (code) => {
       this.proc = null; this.ready = false
       this.onEvent({ type: 'exit', code })
@@ -127,12 +131,15 @@ class Mpv {
     })
     s.on('data', (buf) => this._onData(buf))
     s.on('error', () => {
-      if (attempt < 40) setTimeout(() => this._connect(attempt + 1), 100)
+      if (attempt < 60) setTimeout(() => this._connect(attempt + 1), 100)
+      else if (!this.ready) this.onEvent({ type: 'exit', code: 'mpv did not answer on its control pipe' })
     })
   }
 
   _onData (buf) {
-    for (const line of String(buf).split('\n')) {
+    this._buf = (this._buf || '') + String(buf)
+    const lines = this._buf.split('\n'); this._buf = lines.pop()
+    for (const line of lines) {
       if (!line.trim()) continue
       let msg
       try { msg = JSON.parse(line) } catch (_) { continue }

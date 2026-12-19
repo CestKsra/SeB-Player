@@ -146,23 +146,40 @@
     return list
   }
 
-  function toVtt (text) {
-    // SRT -> WebVTT: a header line, then commas to dots in the timecodes.
-    const body = text.replace(/\r+/g, '').replace(/^\uFEFF/, '')
-    const converted = body.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')
+  function toVtt (text, name) {
+    const body = text.replace(/\r/g, '').replace(/^\uFEFF/, '')
+    if (/^WEBVTT/.test(body)) return body
+    if (/\.(ass|ssa)$/i.test(name || '') || /^\[Script Info\]/m.test(body)) {
+      const tc = (t) => { const m=/^(\d+):(\d\d):(\d\d)[.,](\d\d)$/.exec(t.trim()); return m ? m[1].padStart(2,'0')+':'+m[2]+':'+m[3]+'.'+m[4]+'0' : t }
+      const out = ['WEBVTT','']
+      for (const line of body.split('\n')) {
+        if (!/^Dialogue:/i.test(line)) continue
+        const parts = line.slice(9).split(',')
+        if (parts.length < 10) continue
+        const txt = parts.slice(9).join(',').replace(/\{[^}]*\}/g,'').replace(/\\N/g,'\n').replace(/\\h/g,' ').trim()
+        if (txt) out.push(tc(parts[1])+' --> '+tc(parts[2]), txt, '')
+      }
+      return out.join('\n')
+    }
+    const converted = body.replace(/(\d{1,2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2').replace(/^\d+\s*\n/gm,'')
     return 'WEBVTT\n\n' + converted
   }
 
   function addSubtitle (name, text) {
     const id = current.subs.length + 1
-    const blob = new Blob([toVtt(text)], { type: 'text/vtt' })
+    const blob = new Blob([toVtt(text, name)], { type: 'text/vtt' })
     const url = URL.createObjectURL(blob)
     const track = document.createElement('track')
     track.kind = 'subtitles'
     track.label = name
     track.src = url
     track.default = true
+    track.srclang = /\bar\b|arabic|\.ar\./i.test(name) ? 'ar' : 'en'
     video.appendChild(track)
+    // A track appended after playback starts stays hidden until its mode is
+    // set explicitly — this was the web subtitles-never-show bug.
+    const show = () => { try { track.track.mode = 'showing' } catch (_) {} }
+    track.addEventListener('load', show); show(); setTimeout(show, 60)
     current.subs.push({ id, label: name, url, el: track })
     prop('track-list', trackList())
     prop('sid', id)
@@ -183,8 +200,8 @@
   const VIDEO_RE = /\.(mp4|m4v|webm|mkv|mov|ogv|avi|ts|m2ts)$/i
 
   const api = {
-    demo: new URLSearchParams(location.search).get('demo') || '',
-    demoUrl: new URLSearchParams(location.search).get('url') || '',
+    demo: (/^(localhost|127\.|\[::1\])/.test(location.hostname) || location.protocol==='file:') ? (new URLSearchParams(location.search).get('demo') || '') : '',
+    demoUrl: (/^(localhost|127\.|\[::1\])/.test(location.hostname) || location.protocol==='file:') ? (new URLSearchParams(location.search).get('url') || '') : '',
     platform: 'web',
     capabilities: supported,
 
@@ -193,11 +210,21 @@
       // handle can be reused for the session.
       if (!api._dir) return { root: 'No folder chosen yet — press “Choose folder”', items: [] }
       const items = []
-      for await (const entry of api._dir.values()) {
-        if (entry.kind !== 'file' || !VIDEO_RE.test(entry.name)) continue
-        const file = await entry.getFile()
-        items.push({ file, name: entry.name, size: file.size, mtime: file.lastModified })
+      const kindOf = (n) => /\.(mp3|m4a|aac|flac|wav|ogg|opus|wma|aiff)$/i.test(n) ? 'audio'
+        : /\.epub$/i.test(n) ? 'book' : /\.(pdf|txt|md|markdown|rtf)$/i.test(n) ? 'doc'
+        : /\.(srt|vtt|ass|ssa|lrc)$/i.test(n) ? 'sub' : VIDEO_RE.test(n) ? 'video' : ''
+      const walk = async (dir, depth) => {
+        for await (const entry of dir.values()) {
+          if (entry.name.startsWith('.')) continue
+          if (entry.kind === 'directory' && depth > 0) { await walk(entry, depth-1); continue }
+          if (entry.kind !== 'file') continue
+          const kind = kindOf(entry.name); if (!kind) continue
+          const file = await entry.getFile()
+          items.push({ file, name: entry.name, size: file.size, mtime: file.lastModified, kind })
+          if (items.length >= 500) return
+        }
       }
+      await walk(api._dir, 2)
       items.sort((a, b) => b.mtime - a.mtime)
       return { root: api._dir.name, items }
     },
@@ -210,13 +237,16 @@
       } catch (e) { return { ok: false, reason: 'Folder not chosen' } }
     },
 
-    async pickVideo () {
-      const files = await pickFiles('video/*', false)
+    async pickVideo () { return api.pickFile('video') },
+    async pickFile (kind) {
+      const accept = { video:'video/*,.mkv,.ts,.m2ts,.avi,.mov', audio:'audio/*,.mp3,.m4a,.flac,.wav,.ogg,.opus,.aac,.wma,.aiff',
+        doc:'.pdf,.txt,.md,.markdown,.rtf', book:'.epub' }[kind] || ''
+      const files = await pickFiles(accept, false)
       return files.length ? files[0] : null
     },
 
     async pickSubtitle () {
-      const files = await pickFiles('.srt,.vtt', false)
+      const files = await pickFiles('.srt,.vtt,.ass,.ssa', false)
       return files.length ? files[0] : null
     },
 
@@ -266,7 +296,7 @@
       if (verb === 'cycle') {
         if (a === 'pause') video.paused ? video.play() : video.pause()
         else if (a === 'mute') video.muted = !video.muted
-        else if (a === 'sid') { /* single external track: nothing to cycle */ }
+        else if (a === 'sid') { const trs=[...video.querySelectorAll('track')]; const cur=trs.findIndex(t=>t.track.mode==='showing'); trs.forEach((t,i)=>{ t.track.mode = i===((cur+1)%(trs.length+1)) ? 'showing' : 'disabled' }) }
         else if (a === 'aid') emit({ type: 'notice', text: 'Audio track switching needs the desktop app' })
         return true
       }
@@ -280,7 +310,7 @@
         else if (a === 'volume') video.volume = Math.max(0, Math.min(1, Number(b) / 100))
         else if (a === 'mute') video.muted = !!b
         else if (a === 'speed') video.playbackRate = Number(b)
-        else if (a === 'sid') { /* single external track */ }
+        else if (a === 'sid') { [...video.querySelectorAll('track')].forEach((t,i)=>{ t.track.mode = (b==='no'||b==null) ? 'disabled' : (current.subs[i] && current.subs[i].id===b ? 'showing' : 'disabled') }) }
         else if (a === 'aid') emit({ type: 'notice', text: 'Audio track switching needs the desktop app' })
         return true
       }
@@ -291,9 +321,7 @@
       if (args[0] === 'sub-add') {
         const file = args[1]
         if (!file) return { error: 'no file' }
-        if (/\.(ass|ssa)$/i.test(file.name || '')) {
-          return { error: 'this browser renders WebVTT only, so .ass subtitles cannot be shown here' }
-        }
+
         const text = await file.text()
         const added = addSubtitle(file.name, text)
         return { data: added }

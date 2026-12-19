@@ -1,0 +1,293 @@
+/* ==========================================================================
+   SeB transitions 0.9.41 — shared by web + desktop (themes stay distinct).
+   Transform / opacity / clip-path only; nothing animates layout or
+   backdrop-filter. body.no-motion (profile motion off) and
+   prefers-reduced-motion already kill every CSS animation app-wide in
+   styles.css; the rules at the end repeat that for this layer so it also
+   holds if load order ever changes. JS-driven wave/flip/ripple check the
+   same switches in seb-transitions.js.
+   ========================================================================== */
+
+:root{
+  --seb-ease:cubic-bezier(.22,.9,.26,1);
+  --seb-spring:cubic-bezier(.22,1.08,.36,1);
+  --seb-flip:300ms;
+}
+
+/* ---------- 1. colour wave: new colour feeds in right -> left ---------- */
+.seb-wave{
+  position:fixed;top:0;bottom:0;left:0;width:42vw;z-index:2000;
+  pointer-events:none;will-change:transform;
+  background:linear-gradient(90deg,
+    transparent 0%,
+    color-mix(in srgb,var(--seb-wave-color,#D9A441) 52%,transparent) 16%,
+    color-mix(in srgb,var(--seb-wave-color,#D9A441) 18%,transparent) 42%,
+    color-mix(in srgb,var(--seb-wave-color,#D9A441) 10%,transparent) 72%,
+    transparent 100%);
+}
+/* the bright leading edge of the feed, with its glow */
+.seb-wave::before{
+  content:"";position:absolute;top:0;bottom:0;left:13%;width:3px;
+  background:var(--seb-wave-color,#D9A441);
+  box-shadow:0 0 14px 3px color-mix(in srgb,var(--seb-wave-color,#D9A441) 45%,transparent),
+             0 0 42px 10px color-mix(in srgb,var(--seb-wave-color,#D9A441) 18%,transparent);
+}
+.seb-wave::after{ /* a soft second ripple trailing the edge */
+  content:"";position:absolute;top:0;bottom:0;left:26%;width:2px;opacity:.45;
+  background:var(--seb-wave-color,#D9A441);
+  box-shadow:0 0 18px 5px color-mix(in srgb,var(--seb-wave-color,#D9A441) 24%,transparent);
+}
+
+/* ---------- 2. mode card flip ---------- */
+.seb-ghost{
+  background:color-mix(in srgb,var(--bg) 90%,transparent);border-radius:20px;transform-origin:50% 50%;
+  box-shadow:0 34px 80px -30px rgba(0,0,0,.75);will-change:transform,opacity;
+}
+@keyframes sebCardIn{
+  from{opacity:0;transform:perspective(1500px) rotateY(calc(18deg * var(--seb-sign,1)))
+       translateX(calc(16px * var(--seb-sign,1))) scale(.985)}
+  to{opacity:1;transform:none}
+}
+#app .screen.seb-card-in:not([hidden]){
+  animation:sebCardIn var(--seb-flip) var(--seb-ease) both;transform-origin:50% 50%;
+}
+/* the player never transforms: its picture rect is mirrored to a native
+   window on desktop. It fades/zooms by light only, controls rise. */
+@keyframes sebPlayerIn{from{opacity:0}to{opacity:1}}
+@keyframes sebControlsUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+#app #player.seb-card-in:not([hidden]){animation:sebPlayerIn 240ms var(--seb-ease) both}
+#player.seb-card-in #controls{animation:sebControlsUp 280ms var(--seb-ease) both}
+#player.seb-card-in #stage{animation:sebPlayerIn 280ms var(--seb-ease) both}
+/* staggered children of the arriving card (capped, cheap) */
+@keyframes sebChildIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.screen.seb-card-in > *{animation:sebChildIn 280ms var(--seb-ease) both}
+.screen.seb-card-in > *:nth-child(1){animation-delay:15ms}
+.screen.seb-card-in > *:nth-child(2){animation-delay:30ms}
+.screen.seb-card-in > *:nth-child(3){animation-delay:30ms}
+.screen.seb-card-in > *:nth-child(4){animation-delay:30ms}
+.screen.seb-card-in > *:nth-child(5){animation-delay:30ms}
+.screen.seb-card-in > *:nth-child(6){animation-delay:90ms}
+.screen.seb-card-in > *:nth-child(7){animation-delay:90ms}
+.screen.seb-card-in > *:nth-child(n+8){animation-delay:90ms}
+#player.seb-card-in > *{animation:none} /* player children keep their own beats */
+
+/* header title/brand arrive with the card */
+@keyframes sebTitleIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#title.seb-title-in,#brand.seb-title-in{animation:sebTitleIn 220ms var(--seb-ease) both}
+
+/* ---------- press ripple + press feel ---------- */
+.chip,.ghost,.primary,.rail-item,#tabbar .tab,.mode,.pro-btn,.pro-chip{
+  position:relative;overflow:hidden;
+}
+.seb-ripple{
+  position:absolute;border-radius:50%;pointer-events:none;z-index:1;
+  background:radial-gradient(circle,color-mix(in srgb,var(--amber) 42%,transparent) 0%,
+             color-mix(in srgb,var(--amber) 16%,transparent) 55%,transparent 72%);
+  animation:sebRipple 360ms var(--seb-ease) both;
+}
+@keyframes sebRipple{from{transform:scale(.22);opacity:.5}to{transform:scale(1);opacity:0}}
+.primary{transition:transform 160ms var(--seb-spring),filter 160ms var(--seb-ease),background 200ms var(--seb-ease)}
+.primary:active{transform:scale(.98)}
+.icon{transition:transform 140ms var(--seb-spring),background 160ms var(--seb-ease),color 160ms var(--seb-ease)}
+.icon:active{transform:scale(.96)}
+.linkbtn{transition:transform 140ms var(--seb-spring),color 160ms var(--seb-ease)}
+.linkbtn:active{transform:scale(.97)}
+
+/* ---------- chips / toggles: the value change is visible ---------- */
+.chip{transition:background 220ms var(--seb-ease),color 220ms var(--seb-ease),
+  border-color 220ms var(--seb-ease),transform 180ms var(--seb-spring),box-shadow 220ms var(--seb-ease)}
+.chip[aria-pressed="true"],.chip.on{box-shadow:0 6px 18px -8px color-mix(in srgb,var(--amber) 80%,transparent)}
+.speed-preset{transition:transform 180ms var(--seb-spring),background 200ms var(--seb-ease),
+  border-color 200ms var(--seb-ease),color 200ms var(--seb-ease)}
+.speed-preset:active{transform:scale(.97)}
+.pro-chip:active{transform:scale(.97)}
+/* accent swatches carry their own colour dot that grows when chosen */
+#setAccent .chip::before{
+  content:"";display:inline-block;width:9px;height:9px;border-radius:50%;
+  margin-inline-end:7px;vertical-align:-1px;background:var(--amber);
+  transition:transform 240ms var(--seb-spring);
+}
+#setAccent .chip[data-v="amber"]::before{background:#D9A441}
+#setAccent .chip[data-v="blue"]::before{background:#5B84D6}
+#setAccent .chip[data-v="green"]::before{background:#63B27A}
+#setAccent .chip[data-v="rose"]::before{background:#D97A9B}
+#setAccent .chip[aria-pressed="true"]::before{transform:scale(1.2)}
+
+/* ---------- settings rows breathe on hover, settle on change ---------- */
+.setrow{transition:transform 220ms var(--seb-ease),border-color 220ms var(--seb-ease),background 220ms var(--seb-ease)}
+@media (hover:hover){ .setrow:hover{transform:translateX(calc(3px * var(--seb-nudge,1)))} }
+html[dir="rtl"]{--seb-nudge:-1}
+
+/* ---------- dialogs, sheets, menus slide + fade ---------- */
+@keyframes sebSheetIn{
+  from{opacity:0;transform:perspective(1100px) rotateX(-3deg) translateY(10px) scale(.985)}
+  to{opacity:1;transform:none}
+}
+@keyframes sebFadeIn{from{opacity:0}to{opacity:1}}
+#pinDlg:not([hidden]),#tutorial:not([hidden]){animation:sebFadeIn 220ms var(--seb-ease) both}
+#pinDlg .pin-card,#tutorial .tut-card{animation:sebSheetIn 260ms var(--seb-spring) both;transform-origin:50% 0}
+@keyframes sebMenuIn{
+  from{opacity:0;transform:perspective(900px) rotateX(-2deg) translateY(6px) scale(.99)}
+  to{opacity:1;transform:none}
+}
+.menu:not([hidden]),#shortcuts:not([hidden]){
+  animation:sebMenuIn 220ms var(--seb-spring) both;transform-origin:50% 0;
+}
+.menu .menu-item{animation:sebChildIn 240ms var(--seb-ease) both}
+.menu .menu-item:nth-child(2){animation-delay:15ms}
+.menu .menu-item:nth-child(3){animation-delay:30ms}
+.menu .menu-item:nth-child(4){animation-delay:30ms}
+.menu .menu-item:nth-child(5){animation-delay:30ms}
+.menu .menu-item:nth-child(6){animation-delay:75ms}
+.menu .menu-item:nth-child(n+7){animation-delay:75ms}
+.menu-item{transition:background 160ms var(--seb-ease),transform 160ms var(--seb-ease)}
+@media (hover:hover){ .menu-item:hover{transform:translateX(calc(3px * var(--seb-nudge,1)))} }
+#menuHost:not([hidden]){animation:sebFadeIn 200ms var(--seb-ease) both}
+#card:not([hidden]){animation:sebSheetIn 280ms var(--seb-spring) both}
+.dlcard:not([hidden]),#dlNeed:not([hidden]),.gate-addform:not([hidden]){
+  animation:sebSheetIn 260ms var(--seb-spring) both;transform-origin:50% 0;
+}
+#seekhint:not([hidden]){animation:sebTitleIn 180ms var(--seb-spring) both}
+
+/* ---------- toast slides in, slides out ---------- */
+@keyframes sebToastIn{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes sebToastOut{to{opacity:0;transform:translateY(8px) scale(.99)}}
+#toast:not([hidden]){animation:sebToastIn 260ms var(--seb-spring) both}
+#toast.seb-leaving{animation:sebToastOut 200ms var(--seb-ease) both}
+
+/* ---------- search + fields: focus lifts, results stagger ---------- */
+.field{transition:transform 200ms var(--seb-ease),border-color 200ms var(--seb-ease),
+  box-shadow 220ms var(--seb-ease),background 200ms var(--seb-ease)}
+.field:focus{
+  transform:scale(1.005);border-color:color-mix(in srgb,var(--amber) 65%,transparent);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--amber) 22%,transparent),0 10px 24px -14px rgba(0,0,0,.6);
+}
+#search:focus,.pro-search:focus{transform:scale(1.01)}
+.pro-search{transition:transform 220ms var(--seb-ease),border-color 200ms var(--seb-ease),box-shadow 220ms var(--seb-ease)}
+.pro-search:focus{border-color:color-mix(in srgb,var(--amber) 65%,transparent);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--amber) 22%,transparent)}
+
+/* ---------- rail / tab bar: the active section pops ---------- */
+.rail-item .ri,#tabbar .tab .ti{display:inline-block;transition:transform 260ms var(--seb-spring),color 200ms var(--seb-ease)}
+.rail-item[aria-current="page"] .ri{transform:scale(1.1)}
+#tabbar .tab{transition:color 200ms var(--seb-ease),background 220ms var(--seb-ease),transform 220ms var(--seb-spring)}
+#tabbar .tab[aria-current="page"]{transform:translateY(-2px)}
+#tabbar .tab[aria-current="page"] .ti{transform:scale(1.1) translateY(-1px)}
+#tabbar .tab:active{transform:scale(.97)}
+
+/* ---------- home: mode cards + stats stagger, hero copy rises ---------- */
+#modes .mode{animation:sebChildIn 300ms var(--seb-ease) both}
+#modes .mode:nth-child(2){animation-delay:30ms}
+#modes .mode:nth-child(3){animation-delay:30ms}
+#modes .mode:nth-child(4){animation-delay:90ms}
+#modes .mode:nth-child(5){animation-delay:90ms}
+#modes .mode .dot{transition:transform 280ms var(--seb-spring)}
+@media (hover:hover){ #modes .mode:hover .dot{transform:scale(1.08) rotate(-2deg)} }
+.stats .stat{animation:sebChildIn 300ms var(--seb-ease) both}
+.stats .stat:nth-child(2){animation-delay:30ms}
+.stats .stat:nth-child(3){animation-delay:60ms}
+.stats .stat:nth-child(4){animation-delay:90ms}
+.hero-kicker,.hero-title,.hero-sub,.hero-actions{animation:sebChildIn 360ms var(--seb-ease) both}
+.hero-title{animation-delay:40ms}.hero-sub{animation-delay:80ms}.hero-actions{animation-delay:120ms}
+.hello{animation:sebChildIn 320ms var(--seb-ease) both}
+
+/* ---------- library rows: capped stagger is set inline by SebTrans ---------- */
+.list .row-item{animation-duration:260ms}
+.row-item .thumb{transition:transform 260ms var(--seb-spring)}
+@media (hover:hover){ .row-item:hover .thumb{transform:scale(1.03)} }
+
+/* ---------- progress / seek: GPU scaleX, never width ---------- */
+.track .fill{
+  width:100%!important;transform:scaleX(0);transform-origin:left center;
+  transition:transform 180ms linear;
+}
+.track .knob{transition:opacity 160ms var(--seb-ease),transform 180ms var(--seb-spring)}
+#controls:hover .knob{transform:translate(-50%,-50%) scale(1.08)}
+.track:active .knob{transform:translate(-50%,-50%) scale(1.2)}
+.mini-bar i{width:100%!important;transform:scaleX(0);transform-origin:left center;
+  transition:transform 260ms linear}
+.rowbar i{width:100%;transform:scaleX(0);transform-origin:left center;
+  transition:transform 320ms var(--seb-ease)}
+.slider::-webkit-slider-thumb{transition:transform 180ms var(--seb-spring)}
+.slider:hover::-webkit-slider-thumb,.slider:active::-webkit-slider-thumb{transform:scale(1.15)}
+.slider::-moz-range-thumb{transition:transform 180ms var(--seb-spring)}
+.slider:hover::-moz-range-thumb{transform:scale(1.15)}
+#playpause{transition:transform 200ms var(--seb-spring),background 200ms var(--seb-ease)}
+#playpause:active{transform:scale(.94)}
+
+/* ---------- now playing / error / drop ---------- */
+@keyframes sebNpIn{from{opacity:0;transform:scale(.96) rotate(-1deg)}to{opacity:1;transform:none}}
+#nowplaying:not([hidden]) .np-icon{animation:sebNpIn 300ms var(--seb-spring) both}
+#nowplaying:not([hidden]) .np-title{animation:sebChildIn 300ms 35ms var(--seb-ease) both}
+#nowplaying:not([hidden]) .np-meta{animation:sebChildIn 300ms 70ms var(--seb-ease) both}
+@keyframes sebDropIn{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
+body.dropping::after{animation:sebDropIn 200ms var(--seb-spring) both}
+
+/* ---------- reader page turn ---------- */
+@keyframes sebPageTurn{
+  from{opacity:.25;transform:perspective(1400px) rotateY(-4deg) translateX(8px)}
+  to{opacity:1;transform:none}
+}
+#docFrame.turn,#docText.turn{animation:sebPageTurn 260ms var(--seb-ease) both;transform-origin:0 50%}
+.bookbar:not([hidden]){animation:sebChildIn 260ms var(--seb-ease) both}
+
+/* ---------- profile gate: logo sheen, tile pick zoom/flip ---------- */
+.gate-logo{position:relative;overflow:hidden}
+.gate-logo::after{
+  content:"";position:absolute;top:0;bottom:0;left:-45%;width:38%;pointer-events:none;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.2),transparent);
+  transform:skewX(-18deg);animation:sebSheen 600ms 250ms var(--seb-ease) both;
+}
+@keyframes sebSheen{from{transform:skewX(-18deg) translateX(0)}to{transform:skewX(-18deg) translateX(420%)}}
+.gate-profile{transition:transform 300ms var(--seb-spring),color 200ms var(--seb-ease),opacity 260ms var(--seb-ease)}
+.gate-profile:active{transform:scale(.98)}
+#intro.seb-picking .gate-profile:not(.seb-picked){opacity:.45;transform:scale(.97)}
+#intro.seb-picking .gate-profile.seb-picked{
+  transform:scale(1.05) perspective(900px) rotateY(-3deg);color:#fff;z-index:2;
+}
+.gate-actions,.gate-foot{animation:sebChildIn 340ms 160ms var(--seb-ease) both}
+.gate-foot{animation-delay:220ms}
+#brand,.rail-logo{transition:transform 260ms var(--seb-spring),color 240ms var(--seb-ease)}
+@media (hover:hover){ #brand:hover,.rail-logo:hover{transform:scale(1.03)} }
+
+/* ---------- right menu (pro drawer) items stagger in ---------- */
+#proDrawer.on .pro-btn,#proDrawer.on .pro-item{animation:sebDrawerItem 280ms var(--seb-ease) both}
+@keyframes sebDrawerItem{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+#proDrawer.on .pro-grid .pro-btn:nth-child(2){animation-delay:30ms}
+#proDrawer.on .pro-grid .pro-btn:nth-child(3){animation-delay:90ms}
+#proDrawer.on .pro-grid .pro-btn:nth-child(4){animation-delay:90ms}
+#proDrawer.on .pro-grid .pro-btn:nth-child(5){animation-delay:90ms}
+#proDrawer.on .pro-grid .pro-btn:nth-child(6){animation-delay:105ms}
+#proDrawer.on .pro-grid .pro-btn:nth-child(n+7){animation-delay:105ms}
+.pro-card:nth-child(2){animation-delay:30ms}.pro-card:nth-child(3){animation-delay:90ms}
+.pro-card:nth-child(4){animation-delay:90ms}.pro-card:nth-child(5){animation-delay:90ms}
+.pro-card:nth-child(6){animation-delay:105ms}.pro-card:nth-child(n+7){animation-delay:105ms}
+.pro-item:nth-child(2){animation-delay:25ms}.pro-item:nth-child(3){animation-delay:30ms}
+.pro-item:nth-child(4){animation-delay:60ms}.pro-item:nth-child(n+5){animation-delay:75ms}
+.pro-screen .pro-top{animation:sebChildIn 300ms var(--seb-ease) both}
+
+/* ---------- Watch Party: already animated (panel/chat/reactions/countdown);
+   only add press feel + origin so nothing regresses ---------- */
+.wp-panel{transform-origin:50% 100%}
+.wp-react,.wp-btn,.wp-chip{transition:transform 180ms var(--seb-spring),background 200ms var(--seb-ease),border-color 200ms var(--seb-ease)}
+.wp-react:active,.wp-btn:active{transform:scale(.96)}
+
+/* ---------- mini player ---------- */
+#mini{transform-origin:100% 100%}
+#mini .icon:active{transform:scale(.94)}
+
+/* ---------- motion off / reduced motion: instant, everywhere ---------- */
+body.no-motion .seb-wave,body.no-motion .seb-ghost,body.no-motion .seb-ripple{display:none!important}
+@media (prefers-reduced-motion:reduce){
+  .seb-wave,.seb-ghost,.seb-ripple{display:none!important}
+  #app .screen.seb-card-in:not([hidden]),.screen.seb-card-in > *,
+  #modes .mode,.stats .stat,.hero-kicker,.hero-title,.hero-sub,.hero-actions,
+  .menu:not([hidden]),#toast:not([hidden]),#pinDlg .pin-card,#tutorial .tut-card,
+  .gate-logo::after,.gate-actions,.gate-foot{animation:none!important}
+  .track .fill,.mini-bar i,.rowbar i{transition:none!important}
+}
+
+/* Balanced pass: one primary + one secondary motion at a time.
+   Mode identity (seb-modes.css) + card turn is enough; children do
+   not stagger on top of both. */
+body.mode-enter .screen.seb-card-in > *{animation:none}
