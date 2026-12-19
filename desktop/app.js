@@ -447,6 +447,14 @@ function attrs (tag) {
   return out
 }
 
+function readerPrefs () {
+  try { return JSON.parse(localStorage.getItem('seb.reader') || '{}') || {} } catch (_) { return {} }
+}
+function saveReaderPrefs () {
+  try { localStorage.setItem('seb.reader', JSON.stringify(state.reader)) } catch (_) {}
+}
+function bookPosKey (name) { return 'seb.bookpos.' + name }
+
 async function openBook (it) {
   $('docTitle').textContent = it.name
   $('docMeta').textContent = 'EPUB · ' + bytes(it.size)
@@ -473,8 +481,10 @@ async function openBook (it) {
     const spine = [...opf.matchAll(/<itemref\b[^>]*>/g)].map((m) => attrs(m[0]).idref).filter(Boolean)
     const chapters = spine.map((id) => manifest[id]).filter((c) => c && /xhtml|html/.test(c.type || 'xhtml'))
     if (!chapters.length) throw new Error('this EPUB has no readable chapters')
+    const savedAt = Number(localStorage.getItem(bookPosKey(it.name)) || 0)
+    const startAt = Number.isFinite(savedAt) ? Math.min(Math.max(savedAt, 0), chapters.length - 1) : 0
     const title = (opf.match(/<dc:title[^>]*>([^<]*)</) || [])[1] || it.name
-    state.book = { files, base, chapters, i: 0, title }
+    state.book = { files, base, chapters, i: startAt, title, key: bookPosKey(it.name) }
     $('docText').hidden = true
     $('docFrame').hidden = false
     await renderChapter()
@@ -510,15 +520,21 @@ async function renderChapter () {
   $('docFrame').classList.remove('turn')
   void $('docFrame').offsetWidth
   $('docFrame').classList.add('turn')
+  const r = state.reader
+  const th = r.theme === 'sepia' ? { bg: '#F1E7D0', fg: '#2A2117', link: '#8A5A1B' }
+    : r.theme === 'light' ? { bg: '#FFFFFF', fg: '#1A1A1A', link: '#8A5A1B' }
+      : { bg: '#12110F', fg: '#F4F1EA', link: '#D9A441' }
   $('docFrame').srcdoc = '<!doctype html><meta charset="utf-8"><style>' +
-    'html,body{margin:0;background:#12110F;color:#F4F1EA;font:16px/1.75 Georgia,serif}' +
+    'html,body{margin:0;background:' + th.bg + ';color:' + th.fg + ';font:' + r.size + 'px/1.75 Georgia,serif}' +
     'body{padding:28px 34px;max-width:46em;margin:0 auto}' +
     'h1,h2,h3{font-family:Inter,system-ui,sans-serif;line-height:1.25}' +
-    'img{max-width:100%;height:auto}a{color:#D9A441}' +
+    'img{max-width:100%;height:auto}a{color:' + th.link + '}' +
     '</style>' + body
   $('bookPos').textContent = (b.i + 1) + ' / ' + b.chapters.length + ' · ' + b.title
   $('bookPrev').disabled = b.i === 0
   $('bookNext').disabled = b.i >= b.chapters.length - 1
+  $('bookTheme').textContent = r.theme === 'sepia' ? 'Sepia' : r.theme === 'light' ? 'Light' : 'Dark'
+  if (b.key) { try { localStorage.setItem(b.key, String(b.i)) } catch (_) {} }
 }
 
 // ---------------- documents ----------------
@@ -991,6 +1007,17 @@ $('bookPrev').onclick = () => { if (state.book && state.book.i > 0) { state.book
 $('bookNext').onclick = () => {
   if (state.book && state.book.i < state.book.chapters.length - 1) { state.book.i++; renderChapter() }
 }
+$('bookFontUp').onclick = () => {
+  state.reader.size = Math.min(28, state.reader.size + 1); saveReaderPrefs(); renderChapter()
+}
+$('bookFontDown').onclick = () => {
+  state.reader.size = Math.max(13, state.reader.size - 1); saveReaderPrefs(); renderChapter()
+}
+$('bookTheme').onclick = () => {
+  const order = ['dark', 'sepia', 'light']
+  state.reader.theme = order[(order.indexOf(state.reader.theme) + 1) % order.length]
+  saveReaderPrefs(); renderChapter()
+}
 $('errRetry').onclick = () => { if (state.current) play(state.current) }
 $('errBack').onclick = () => { show('library'); $('title').textContent = 'Video' }
 
@@ -1172,6 +1199,14 @@ async function verifyRun (kind) {
     click('bookPrev'); await sleep(900)
     chk('books: previous chapter', $('bookPos').textContent !== second, second + ' -> ' + $('bookPos').textContent)
     chk('books: prev disabled on first chapter', $('bookPrev').disabled === true)
+    const srcHas = (needle) => String($('docFrame').srcdoc).includes(needle)
+    const s0 = state.reader.size
+    click('bookFontUp'); await sleep(800)
+    chk('books: bigger text', state.reader.size === s0 + 1 && srcHas('font:' + state.reader.size + 'px'), s0 + ' -> ' + state.reader.size + ' src=' + srcHas('font:' + state.reader.size + 'px'))
+    click('bookTheme'); await sleep(800)
+    const paper = state.reader.theme === 'sepia' ? '#F1E7D0' : state.reader.theme === 'light' ? '#FFFFFF' : '#12110F'
+    chk('books: theme changes paper', srcHas('background:' + paper), 'theme=' + state.reader.theme + ' paper=' + paper)
+    chk('books: position saved', localStorage.getItem('seb.bookpos.' + it.name) !== null, 'key=' + it.name + ' at=' + localStorage.getItem('seb.bookpos.' + it.name))
     return
   }
   if (kind === 'docs') {
@@ -1366,6 +1401,7 @@ async function demoRun () {
 async function boot () {
   state.demo = window.seb.demo || ''
   state.demoUrl = window.seb.demoUrl || ''
+  state.reader = Object.assign({ size: 17, theme: 'dark' }, readerPrefs())
   state.web = window.seb.platform === 'web'
   try { state.resume = (await window.seb.resumeAll()) || {} } catch (_) { state.resume = {} }
   if (state.web) {
