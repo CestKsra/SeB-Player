@@ -198,6 +198,33 @@ ipcMain.handle('ui:list-library', () => {
   return { root, items }
 })
 
+// A poster frame per file, cached on disk. A poster wall is only a wall if
+// each frame is the film's own; ffmpeg is optional, so a build without it
+// gets the plain treatment rather than an empty box.
+const crypto = require('crypto')
+const { pathToFileURL } = require('url')
+ipcMain.handle('ui:thumb', async (_e, file) => {
+  const ff = Dl.ffmpegPath(app)
+  if (!ff) return ''
+  let st
+  try { st = fs.statSync(file) } catch (_) { return '' }
+  const dir = path.join(app.getPath('userData'), 'thumbs')
+  try { fs.mkdirSync(dir, { recursive: true }) } catch (_) {}
+  const key = crypto.createHash('sha1').update(file + ':' + st.mtimeMs + ':' + st.size).digest('hex')
+  const out = path.join(dir, key + '.jpg')
+  const good = () => { try { return fs.statSync(out).size > 2000 } catch (_) { return false } }
+  if (good()) return pathToFileURL(out).href
+  const grab = (ss) => new Promise((resolve) => {
+    const p = require('child_process').spawn(ff, ['-v', 'error', '-ss', String(ss), '-i', file,
+      '-frames:v', '1', '-vf', 'scale=560:-2', '-y', out])
+    p.on('exit', (code) => resolve(code === 0 && good()))
+    p.on('error', () => resolve(false))
+  })
+  if (await grab(6)) return pathToFileURL(out).href
+  if (await grab(0)) return pathToFileURL(out).href
+  return ''
+})
+
 ipcMain.handle('ui:save-backup', async (_e, text) => {
   const stamp = new Date().toISOString().slice(0, 10)
   const r = await dialog.showSaveDialog(uiWin, {

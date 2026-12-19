@@ -846,3 +846,410 @@ html,body{max-width:100%;overflow-x:hidden}
   #mini{bottom:calc(var(--tabbar-h,62px) + 10px)}
   #docs .bookbar{flex-wrap:wrap;row-gap:8px}
 }
+
+/* ==========================================================================
+   section identities
+   One design system (type scale, accent, spacing, motion), eight different
+   structures. Nothing here changes behaviour: it changes what each section
+   looks like and how its content is laid out. Every rule is scoped by
+   body[data-sec], which show() sets from the active rail key.
+   ========================================================================== */
+
+/* shared: a section title that belongs to its own room */
+body[data-sec="video"] #libtitle,
+body[data-sec="music"] #libtitle,
+body[data-sec="books"] #libtitle,
+body[data-sec="documents"] #libtitle{
+  font-size:12px;font-weight:700;letter-spacing:2.6px;text-transform:uppercase;
+}
+
+/* ---------- video: the room is dark, the posters are the content ---------- */
+body[data-sec="video"] #library{
+  background:
+    radial-gradient(900px 340px at 50% -8%, rgba(217,138,106,.10), rgba(217,138,106,0) 70%),
+    #0A0A0C;
+}
+body[data-sec="video"] #libtitle{color:#E6B39A;padding-bottom:8px;border-bottom:1px solid rgba(217,138,106,.28)}
+body[data-sec="video"] #libcount{font-size:10.5px;letter-spacing:1.4px;text-transform:uppercase;color:#7d7870}
+body[data-sec="video"] #liblist{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));
+  gap:26px 18px;padding:8px 0 26px
+}
+body[data-sec="video"] #liblist .row-item{
+  position:relative;display:flex;flex-direction:column;align-items:stretch;gap:10px;
+  padding:0;border:0;border-radius:12px;background:transparent
+}
+body[data-sec="video"] #liblist .row-item:hover{background:transparent;border-color:transparent}
+body[data-sec="video"] #liblist .row-item .thumb{
+  width:100%;height:0;padding-bottom:56.25%;border-radius:10px;position:relative;
+  display:flex;align-items:center;justify-content:center;font-size:24px;
+  color:rgba(244,241,234,.72);
+  background:
+    radial-gradient(130% 100% at 26% 18%, rgba(217,138,106,.20), rgba(0,0,0,0) 62%),
+    linear-gradient(165deg,#241b18,#0b0a0a 72%);
+  box-shadow:0 14px 30px -20px #000, inset 0 0 0 1px rgba(255,255,255,.07);
+  transition:transform var(--t2) var(--ease), box-shadow var(--t2) var(--ease)
+}
+/* a film strip down the edge: a film frame, not a gradient */
+body[data-sec="video"] #liblist .row-item .thumb::before{
+  content:"";position:absolute;top:7px;bottom:7px;inset-inline-start:7px;width:6px;border-radius:3px;
+  background:repeating-linear-gradient(rgba(0,0,0,0) 0 5px, rgba(244,241,234,.30) 5px 9px);
+  opacity:.55
+}
+body[data-sec="video"] #liblist .row-item:hover .thumb{
+  transform:translateY(-3px);
+  box-shadow:0 22px 36px -20px #000, inset 0 0 0 1px rgba(217,138,106,.55)
+}
+body[data-sec="video"] .rowbody{padding:0 2px;min-width:0}
+body[data-sec="video"] #liblist .row-item .t{font-size:13px;font-weight:600;letter-spacing:.2px}
+body[data-sec="video"] #liblist .row-item .m{
+  font-size:10px;letter-spacing:.9px;text-transform:uppercase;color:#8b857c;margin-top:4px
+}
+body[data-sec="video"] .rowbar{display:none}
+body[data-sec="video"] .rowq{
+  position:absolute;top:8px;inset-inline-end:8px;background:rgba(0,0,0,.58);
+  border-radius:8px;padding:2px 6px
+}
+
+/* ---------- music: artwork first, a record on the platter ---------- */
+body[data-sec="music"] #library{
+  background:
+    radial-gradient(760px 320px at 18% -6%, rgba(155,123,224,.16), rgba(155,123,224,0) 66%),
+    #0B0A0E;
+}
+body[data-sec="music"] #libtitle{color:#BCA6F0;padding-bottom:8px;border-bottom:1px solid rgba(155,123,224,.28)}
+body[data-sec="music"] #libcount{font-size:10.5px;letter-spacing:1.4px;text-transform:uppercase;color:#807a8c}
+body[data-sec="music"] #liblist{gap:2px;padding:6px 0 24px}
+body[data-sec="music"] #liblist .row-item{gap:16px;padding:8px 10px;border-radius:10px}
+body[data-sec="music"] #liblist .row-item:hover{background:rgba(155,123,224,.10);border-color:transparent}
+body[data-sec="music"] #liblist .row-item .thumb{
+  width:58px;height:58px;border-radius:50%;font-size:11px;color:rgba(244,241,234,.55);
+  background:
+    radial-gradient(circle at 50% 50%,
+      #0d0c11 0 30%,
+      #241d33 30% 32%,
+      #12111a 32% 55%,
+      #2a2340 55% 57%,
+      #0f0e15 57% 100%);
+  box-shadow:inset 0 0 0 1px rgba(155,123,224,.32), 0 8px 18px -14px #000
+}
+body[data-sec="music"] #liblist .row-item .t{font-size:15px;font-weight:600;letter-spacing:.1px}
+body[data-sec="music"] #liblist .row-item .m{font-size:11px;letter-spacing:.5px;color:#8f889c;margin-top:3px}
+body[data-sec="music"] .rowbar{left:auto;width:120px;bottom:10px}
+
+/* ---------- books: paper, type, and a shelf that is a shelf ---------- */
+body[data-sec="books"] #library{
+  background:
+    linear-gradient(#14110D,#14110D) padding-box,
+    #14110D;
+}
+body[data-sec="books"] #libtitle{color:#9BD2AC;padding-bottom:8px;border-bottom:1px solid rgba(99,178,122,.26)}
+body[data-sec="books"] #libcount{font-family:Georgia,"Times New Roman",serif;font-size:11.5px;color:#8b8578}
+body[data-sec="books"] #liblist{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(258px,1fr));
+  gap:16px 20px;padding:10px 0 12px;align-items:end;
+  border-bottom:2px solid rgba(244,241,234,.12);
+  box-shadow:0 10px 18px -16px #000
+}
+body[data-sec="books"] #liblist .row-item{
+  align-items:flex-end;gap:0;padding:0;border:0;border-radius:0;background:transparent
+}
+body[data-sec="books"] #liblist .row-item:hover{background:transparent;border-color:transparent}
+body[data-sec="books"] #liblist .row-item .thumb{
+  width:52px;height:78px;border-radius:3px 6px 6px 3px;font-size:15px;
+  color:rgba(244,241,234,.42);
+  background:linear-gradient(90deg,#2b2219 0 7px,#3c3124 7px 100%);
+  box-shadow:inset -1px 0 0 rgba(255,255,255,.08), 0 8px 12px -10px #000;
+  transition:transform var(--t2) var(--ease)
+}
+body[data-sec="books"] #liblist .row-item:hover .thumb{transform:translateY(-4px)}
+body[data-sec="books"] .rowbody{padding:0 0 6px 12px;min-width:0}
+body[data-sec="books"] #liblist .row-item .t{
+  font-family:Georgia,"Times New Roman",serif;font-size:15px;line-height:1.35;letter-spacing:0
+}
+body[data-sec="books"] #liblist .row-item .m{
+  font-family:Georgia,"Times New Roman",serif;font-size:11px;color:#8b8578;margin-top:4px
+}
+body[data-sec="books"] .rowbar{display:none}
+
+/* ---------- documents: a file manager. dense, quiet, no flourish ---------- */
+body[data-sec="documents"] #library{background:#0C0D0F}
+body[data-sec="documents"] #libtitle{
+  color:#8FB0EE;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1.6px;font-size:11px;
+  padding-bottom:6px;border-bottom:1px solid rgba(91,132,214,.26)
+}
+body[data-sec="documents"] #libcount{
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;color:#767f8c;padding-inline-start:2px
+}
+body[data-sec="documents"] #liblist{gap:0;padding:2px 0 20px}
+body[data-sec="documents"] #liblist .row-item{
+  gap:10px;padding:7px 6px;border-radius:0;border-bottom:1px solid rgba(244,241,234,.055)
+}
+body[data-sec="documents"] #liblist .row-item:hover{
+  background:rgba(91,132,214,.10);border-color:transparent;border-bottom-color:rgba(91,132,214,.22)
+}
+body[data-sec="documents"] #liblist .row-item .thumb{
+  width:22px;height:22px;border-radius:4px;background:#14161b;font-size:10px;color:#7f8b9c
+}
+body[data-sec="documents"] #liblist .row-item .t{
+  font-size:12.5px;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.1px
+}
+body[data-sec="documents"] #liblist .row-item .m{
+  font-size:10.5px;font-family:ui-monospace,Menlo,Consolas,monospace;color:#79818d;margin-top:1px
+}
+body[data-sec="documents"] .rowbar{left:auto;width:60px;bottom:4px}
+
+/* ---------- downloads: a queue. states, progress, terminal manners ---------- */
+body[data-sec="downloads"] #downloads{background:#0B0C0D}
+body[data-sec="downloads"] #dlHead{
+  color:#B9D38A;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1.8px;font-size:11px
+}
+body[data-sec="downloads"] .dlpath,body[data-sec="downloads"] #dlDest{
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:#7f8a76
+}
+body[data-sec="downloads"] #dlList{gap:6px;font-family:ui-monospace,Menlo,Consolas,monospace}
+body[data-sec="downloads"] #dlList .row-item{
+  padding:10px 12px 16px;border-radius:8px;border:1px solid rgba(244,241,234,.07);background:#0d0f10
+}
+body[data-sec="downloads"] #dlList .row-item:hover{background:#111314;border-color:rgba(185,211,138,.22)}
+body[data-sec="downloads"] #dlList .row-item .thumb{
+  width:26px;height:26px;border-radius:6px;background:#12150f;color:#b9d38a;font-size:12px
+}
+body[data-sec="downloads"] #dlList .row-item .t{font-size:12px;letter-spacing:.1px}
+body[data-sec="downloads"] #dlList .row-item .m{font-size:10.5px;color:#8b948a;margin-top:3px}
+body[data-sec="downloads"] .rowbar{left:12px;right:12px;bottom:8px;height:3px;background:#1b201c}
+
+/* ---------- podcasts: audio. episodes, durations, a level meter ---------- */
+body[data-sec="podcasts"] #podcasts{
+  background:
+    radial-gradient(720px 300px at 12% -8%, rgba(99,178,122,.10), rgba(99,178,122,0) 68%),
+    #0B0C0C;
+}
+body[data-sec="podcasts"] #podtitle{
+  font-size:15px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#9BD2AC;margin:6px 0 2px
+}
+body[data-sec="podcasts"] #podList{gap:4px;padding-top:6px}
+body[data-sec="podcasts"] #podList .row-item{
+  position:relative;padding:12px 14px;border-radius:10px;border:1px solid rgba(244,241,234,.06);
+  background:#0e1010
+}
+body[data-sec="podcasts"] #podList .row-item:hover{background:#121515;border-color:rgba(99,178,122,.24)}
+body[data-sec="podcasts"] #podList .row-item .thumb{
+  width:34px;height:34px;border-radius:50%;background:#101413;
+  border:1px solid rgba(99,178,122,.28);font-size:13px;color:#9BD2AC
+}
+/* a level meter, not a flat rule: it reads as sound at a glance */
+body[data-sec="podcasts"] #podList .row-item::after{
+  content:"";position:absolute;bottom:9px;inset-inline-start:14px;width:96px;height:12px;
+  background:repeating-linear-gradient(90deg,
+    rgba(155,210,172,.55) 0 2px, rgba(0,0,0,0) 2px 5px,
+    rgba(155,210,172,.28) 5px 7px, rgba(0,0,0,0) 7px 11px);
+  border-radius:2px;opacity:.75;pointer-events:none
+}
+body[data-sec="podcasts"] #podList .row-item .t{font-size:14px;font-weight:600}
+body[data-sec="podcasts"] #podList .row-item .m{font-size:11px;color:#8a928c;margin-top:3px}
+
+/* ---------- settings: calm. a form, grouped, nothing competing ---------- */
+body[data-sec="settings"] #settings{background:#0C0C0E}
+body[data-sec="settings"] #settings > .section{
+  margin:26px 0 4px;font-size:10.5px;letter-spacing:2px;color:#7d7870
+}
+body[data-sec="settings"] .setrow{
+  padding:14px 2px;border-bottom:1px solid rgba(244,241,234,.06);align-items:center
+}
+body[data-sec="settings"] .setrow:hover{background:transparent}
+body[data-sec="settings"] .setname{font-size:13.5px;font-weight:500}
+body[data-sec="settings"] .setmeta{font-size:11.5px;color:#8b857c;margin-top:3px;line-height:1.45}
+body[data-sec="settings"] .setfield{background:#111113;border:1px solid rgba(244,241,234,.09)}
+
+/* ---------- home: the launcher. the one place a card grid belongs ---------- */
+body[data-sec="home"] #home{
+  background:
+    radial-gradient(1000px 380px at 50% -12%, rgba(217,164,65,.09), rgba(217,164,65,0) 72%),
+    #0D0D0F;
+}
+body[data-sec="home"] .mode{position:relative;overflow:hidden}
+body[data-sec="home"] .mode::before{
+  content:"";position:absolute;inset:0 0 auto 0;height:2px;background:#3a352e;opacity:.8;
+  transition:opacity var(--t2) var(--ease)
+}
+body[data-sec="home"] .mode:has(.dot-video)::before{background:var(--video)}
+body[data-sec="home"] .mode:has(.dot-music)::before{background:var(--audio)}
+body[data-sec="home"] .mode:has(.dot-books)::before{background:var(--books)}
+body[data-sec="home"] .mode:has(.dot-docs)::before{background:var(--docs)}
+body[data-sec="home"] .mode:has(.dot-downloads)::before{background:var(--amber)}
+body[data-sec="home"] .mode:hover{transform:translateY(-2px)}
+body[data-sec="home"] .mode{transition:background var(--t1) var(--ease),border-color var(--t1) var(--ease),transform var(--t2) var(--ease)}
+body[data-sec="home"] .hello{letter-spacing:-.3px}
+
+/* titles wrap instead of clipping: a cut-off name is worse than a second line */
+body[data-sec="video"] #liblist .rowbody,
+body[data-sec="music"] #liblist .rowbody,
+body[data-sec="books"] #liblist .rowbody,
+body[data-sec="documents"] #liblist .rowbody{display:block}
+body[data-sec="video"] #liblist .row-item .t,
+body[data-sec="music"] #liblist .row-item .t,
+body[data-sec="books"] #liblist .row-item .t,
+body[data-sec="documents"] #liblist .row-item .t,
+body[data-sec="podcasts"] #podList .row-item .t,
+body[data-sec="downloads"] #dlList .row-item .t{
+  white-space:normal;overflow:visible;text-overflow:clip;line-height:1.32
+}
+body[data-sec="video"] #liblist .row-item .m{display:block}
+
+/* the level meter belongs to the row's edge, not on top of the date */
+body[data-sec="podcasts"] #podList .row-item::after{
+  inset:auto 0 0 0;width:auto;height:3px;border-radius:0 0 10px 10px;opacity:.35;
+  background:repeating-linear-gradient(90deg,
+    rgba(155,210,172,.85) 0 2px, rgba(0,0,0,0) 2px 6px,
+    rgba(155,210,172,.45) 6px 8px, rgba(0,0,0,0) 8px 13px)
+}
+body[data-sec="podcasts"] #podList .row-item{padding-bottom:14px}
+/* a queue row keeps its progress line clear of its own text */
+body[data-sec="downloads"] #dlList .row-item{padding-bottom:22px}
+body[data-sec="downloads"] #dlList .rowbar{left:12px;right:12px;bottom:8px}
+body[data-sec="downloads"] #dlList .row-item .m{margin-bottom:2px}
+
+/* settings is a form, not a stack of cards: flatten every row to a rule */
+body[data-sec="settings"] #settings .setrow{
+  background:transparent;border:0;border-radius:0;border-bottom:1px solid rgba(244,241,234,.07);
+  padding:14px 2px;box-shadow:none
+}
+body[data-sec="settings"] #settings .setrow:hover{background:rgba(244,241,234,.02)}
+body[data-sec="settings"] #settings > .section,
+body[data-sec="settings"] #settings > .setrow,
+body[data-sec="settings"] #settings > #milList,
+body[data-sec="settings"] #settings > #profList,
+body[data-sec="settings"] #settings > #vaultList{max-width:860px}
+body[data-sec="settings"] #settings .prof-row{
+  background:transparent;border:0;border-bottom:1px solid rgba(244,241,234,.06);border-radius:0
+}
+
+/* ==========================================================================
+   redo pass: the one-item state is the state he actually has, so each of these
+   five is designed for one or two files and grows without falling apart.
+   ========================================================================== */
+
+/* ---------- video: the poster is a real frame from the film ---------- */
+body[data-sec="video"] #liblist{grid-template-columns:repeat(auto-fill,minmax(272px,1fr));gap:30px 20px}
+body[data-sec="video"] #liblist .row-item .thumb.has-art{
+  background-size:cover;background-position:center 42%;background-repeat:no-repeat
+}
+body[data-sec="video"] #liblist .row-item .thumb.has-art::before{opacity:.28}
+body[data-sec="video"] #liblist .row-item .thumb{
+  box-shadow:0 18px 34px -22px #000, inset 0 0 0 1px rgba(255,255,255,.10)
+}
+body[data-sec="video"] #liblist .row-item .t{font-size:13.5px}
+
+/* ---------- books: one book is a book on a shelf, not a lost row ---------- */
+body[data-sec="books"] #liblist{
+  display:flex;flex-wrap:wrap;gap:34px;align-items:flex-end;
+  padding:16px 10px 0;border-bottom:0;box-shadow:none;
+  border-top:1px solid rgba(244,241,234,.05)
+}
+body[data-sec="books"] #liblist .row-item{
+  width:168px;flex:0 0 auto;flex-direction:column;align-items:stretch;gap:12px;position:relative
+}
+body[data-sec="books"] #liblist .row-item .thumb{
+  width:100%;height:0;padding-bottom:150%;border-radius:3px 7px 7px 3px;
+  background:linear-gradient(100deg,#2f2519 0 9px,#463829 9px 100%);
+  box-shadow:inset -1px 0 0 rgba(255,255,255,.10), 0 16px 26px -18px #000;
+  position:relative;display:flex;align-items:center;justify-content:center;font-size:22px
+}
+/* the shelf board the row stands on */
+body[data-sec="books"] #liblist::after{
+  content:"";position:absolute;left:10px;right:10px;bottom:-10px;height:2px;
+  background:linear-gradient(90deg, rgba(244,241,234,0), rgba(244,241,234,.18), rgba(244,241,234,0))
+}
+body[data-sec="books"] #liblist{position:relative;padding-bottom:12px}
+body[data-sec="books"] #liblist .rowbody{padding:0}
+body[data-sec="books"] #liblist .row-item .t{font-size:15px}
+body[data-sec="books"] #liblist .row-item .m{font-size:11px;margin-top:2px}
+body[data-sec="books"] #liblist .row-item .row-spacer{display:none}
+
+/* ---------- music: big artwork and a now-playing panel ---------- */
+body[data-sec="music"] #liblist{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:8px 0 24px
+}
+body[data-sec="music"] #liblist .row-item{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:18px;
+  padding:10px 12px;border-radius:12px
+}
+/* the first track is the record on the platter */
+body[data-sec="music"] #liblist .row-item:first-child{
+  padding:20px;border-radius:16px;margin-bottom:10px;
+  background:radial-gradient(120% 140% at 18% 10%, rgba(155,123,224,.20), rgba(155,123,224,0) 62%), #121019;
+  box-shadow:inset 0 0 0 1px rgba(155,123,224,.18)
+}
+body[data-sec="music"] #liblist .row-item:first-child .thumb{
+  width:150px;height:150px;
+  background:
+    radial-gradient(circle at 50% 50%,
+      #0d0c11 0 30%,
+      #2b2340 30% 31%,
+      #12111a 31% 54%,
+      #322a4c 54% 55%,
+      #0f0e15 55% 100%);
+  box-shadow:inset 0 0 0 1px rgba(155,123,224,.35), 0 18px 30px -20px #000
+}
+body[data-sec="music"] #liblist .row-item:first-child .t{font-size:21px;letter-spacing:-.2px}
+body[data-sec="music"] #liblist .row-item:first-child .m{font-size:12px;margin-top:6px}
+body[data-sec="music"] #liblist .row-item .thumb{width:46px;height:46px}
+body[data-sec="music"] #liblist .row-item:first-child .rowbar{display:none}
+
+/* ---------- documents: dense, but readable at arm's length ---------- */
+body[data-sec="documents"] #liblist .row-item{padding:12px 8px;gap:14px}
+body[data-sec="documents"] #liblist .row-item .thumb{
+  width:30px;height:30px;border-radius:6px;background:#171a20;font-size:12px;color:#8ea0bd
+}
+body[data-sec="documents"] #liblist .row-item .t{
+  font-family:"Inter","Segoe UI",system-ui,sans-serif;font-size:14px;letter-spacing:0
+}
+body[data-sec="documents"] #liblist .row-item .m{
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:#828b98;margin-top:2px
+}
+body[data-sec="documents"] #libtitle{font-size:12px;letter-spacing:1.2px}
+
+/* ---------- downloads: a queue that reads left to right ---------- */
+body[data-sec="downloads"] #downloads{direction:ltr;text-align:left}
+body[data-sec="downloads"] #dlHead,body[data-sec="downloads"] #dlDest,
+body[data-sec="downloads"] #dlLinkRow,body[data-sec="downloads"] #dlWhere,
+body[data-sec="downloads"] #dlList,body[data-sec="downloads"] #dlListHead{text-align:left}
+body[data-sec="downloads"] #dlInfo{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;
+  padding:12px 14px;border-radius:10px;background:#0d0f10;border:1px solid rgba(244,241,234,.07)
+}
+body[data-sec="downloads"] #dlInfo .dlthumb{width:96px;height:54px;border-radius:6px;object-fit:cover}
+body[data-sec="downloads"] #dlThumb[hidden]{display:none}
+body[data-sec="downloads"] #dlInfo .dlbody{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+body[data-sec="downloads"] #dlList .row-item{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;text-align:left
+}
+body[data-sec="downloads"] #dlList .row-item .rowbody{text-align:left}
+body[data-sec="downloads"] #dlLinkRow{direction:ltr}
+
+/* the shelf rows are flex columns: the cover is the block, the text sits under it */
+body[data-sec="books"] #liblist .row-item{display:flex;flex-direction:column;align-items:stretch;gap:12px}
+body[data-sec="books"] #liblist .row-item .thumb{flex:0 0 auto}
+body[data-sec="books"] #liblist .row-item .rowbody{flex:0 0 auto}
+
+/* a cloth-bound cover, not a brown rectangle: a board, a hinge, a foil rule */
+body[data-sec="books"] #liblist .row-item .thumb{
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.06), rgba(0,0,0,.28)),
+    linear-gradient(100deg,#3a2c1d 0 10px,#4b3a27 10px 100%);
+  box-shadow:inset 0 0 0 1px rgba(233,205,150,.16), inset -2px 0 0 rgba(0,0,0,.35),
+    0 18px 28px -20px #000;
+  font-size:26px;color:rgba(233,205,150,.55)
+}
+body[data-sec="books"] #liblist .row-item .thumb::after{
+  content:"";position:absolute;left:18px;right:14px;top:20px;height:1px;
+  background:linear-gradient(90deg, rgba(233,205,150,.45), rgba(233,205,150,0))
+}
+/* the record on the platter gets a real play mark */
+body[data-sec="music"] #liblist .row-item:first-child .thumb{font-size:22px;color:#D9C9FF}
+body[data-sec="music"] #liblist .row-item:first-child .thumb::after{
+  content:"";position:absolute;inset:0;border-radius:50%;
+  box-shadow:inset 0 0 40px -12px rgba(155,123,224,.55)
+}
+body[data-sec="music"] #liblist .row-item:first-child .thumb{position:relative}

@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('seb', {
   pickSubtitle: () => ipcRenderer.invoke('ui:pick-subtitle'),
   setFullscreen: () => ipcRenderer.invoke('ui:fullscreen'),
   listLibrary: () => ipcRenderer.invoke('ui:list-library'),
+  thumb: (file) => ipcRenderer.invoke('ui:thumb', file),
   openVideo: (file) => ipcRenderer.invoke('video:open', file),
   closeVideo: () => ipcRenderer.invoke('video:close'),
   setVideoRect: (rect) => ipcRenderer.invoke('video:rect', rect),

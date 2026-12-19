@@ -106,6 +106,8 @@ function show (name) {
     ? ({ audio: 'music', doc: 'documents', book: 'books', video: 'video' })[state.kind] || 'home'
     : (name === 'docs' ? (state.kind === 'book' ? 'books' : 'documents') : name)
   setRail(railFor)
+  // The section is the design key: each one owns its layout in styles.css.
+  document.body.dataset.sec = railFor
   // Leaving the player no longer stops the file: it keeps playing and the mini
   // player takes over until the player screen is back.
   if (name !== 'player') {
@@ -917,6 +919,16 @@ function rowItem (it, onClick) {
     d.appendChild(q)
   }
   d.onclick = onClick
+  // The poster is the film's own frame when the shell can decode one.
+  if (!state.web && window.seb.thumb) {
+    window.seb.thumb(it.file || it.url || '').then((u) => {
+      if (!u) return
+      const t = d.querySelector('.thumb')
+      if (!t) return
+      t.classList.add('has-art')
+      t.style.backgroundImage = 'url("' + u + '")'
+    }).catch(() => {})
+  }
   return d
 }
 
@@ -963,9 +975,10 @@ function renderLibrary () {
   const pool = state.items.filter((i) => kindMatch(i) && !isPrivate(i))
   const l = $('liblist')
   l.innerHTML = ''
+  const noun = (n) => n + (n === 1 ? ' file' : ' files')
   $('libcount').textContent = items.length
-    ? (items.length === pool.length ? items.length + ' files'
-      : items.length + ' of ' + pool.length + ' files')
+    ? (items.length === pool.length ? noun(items.length)
+      : items.length + ' of ' + noun(pool.length))
     : (pool.length ? 'Nothing matches “' + state.query + '”' : '')
   if (!items.length) {
     l.innerHTML = '<div class="empty">' +
@@ -2838,6 +2851,43 @@ async function verifyAllRun () {
 async function demoRun () {
   const d = state.demo
   if (!d) return
+  if (d.startsWith('sec:')) {
+    // Design proof run: open one section, let it settle, hold still for the shot.
+    const s = d.slice(4)
+    if (s === 'home') { show('home'); renderHome(); $('title').textContent = '' }
+    else if (s === 'settings') { show('settings'); $('title').textContent = 'Settings'; paintSettings() }
+    else if (s === 'podcasts') {
+      show('podcasts'); $('title').textContent = 'Podcasts'
+      try { await addFeed('https://feeds.npr.org/510289/podcast.xml') } catch (e) { console.log('SEC podcasts feed ' + e.message) }
+    } else if (s === 'downloads') {
+      await openDownloads()
+      try {
+        $('dlUrl').value = 'https://download.samplelib.com/mp4/sample-5s.mp4'
+        await dlCheck()
+        if (dlState.info) await dlGo()
+        for (let i = 0; i < 40; i++) {
+          await sleep(500)
+          await renderDlJobs()
+          const done = (dlState.jobs || []).some((j) => j.state === 'done' || j.state === 'error')
+          if (done) break
+        }
+      } catch (e) { console.log('SEC downloads ' + e.message) }
+    } else {
+      const idx = { video: 0, music: 1, books: 2, documents: 3 }[s]
+      if (idx != null) { await openMode(MODES[idx]) }
+    }
+    await sleep(1500)
+    if (s === 'video') {
+      const r = document.querySelector('#liblist .row-item')
+      const t = r && r.querySelector('.thumb')
+      if (r && t) {
+        const cs = (el) => { const c = getComputedStyle(el); return { disp: c.display, dir: c.flexDirection, w: c.width, h: c.height, pb: c.paddingBottom, bg: c.backgroundImage.slice(0, 40) } }
+        console.log('PROBE row=' + JSON.stringify(cs(r)) + ' thumb=' + JSON.stringify(cs(t)) + ' sec=' + document.body.dataset.sec)
+      } else console.log('PROBE no rows')
+    }
+    console.log('SEC ready ' + s + ' sec=' + document.body.dataset.sec)
+    return
+  }
   const find = (needle) => state.items.find((i) => i.name.toLowerCase().includes(needle.toLowerCase()))
   if (d === 'overlap') {
     for (let i = 0; i < 30 && !state.items.length; i++) await sleep(200)
