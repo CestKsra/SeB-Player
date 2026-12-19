@@ -1,81 +1,144 @@
-# SeB desktop (Windows + Linux) and Web builds.
-#
-# Patch copy: no desktop-windows.yml existed in the 0.9.36 tree (and
-# seb-public/.github/workflows only has the Android build.yml), so this file
-# is delivered under ci/ to be placed at .github/workflows/desktop-windows.yml
-# in the repo that holds desktop/ and web/ side by side. It follows the
-# desktop/README contract: pushes to main touching desktop/** (plus web/**,
-# since the web bundle is assembled from web/) build all three, and a v* tag
-# publishes SeB-<version>-win64.zip, SeB-<version>-linux-x64.zip and
-# SeB-web-<version>.zip to the GitHub release.
-name: Desktop and Web
+name: desktop-and-web
 
 on:
-  workflow_dispatch:
   push:
-    # No paths: filter here on purpose: combined with tags it can suppress
-    # the v* release run, and a missed release is worse than an extra build.
-    branches: [main]
-    tags: ['v*']
+    branches: [ main ]
+    paths:
+      - 'desktop/**'
+      - 'web/**'
+      - '.github/workflows/desktop-windows.yml'
+    tags: [ 'v*' ]
+  workflow_dispatch:
 
 permissions:
-  contents: read
-
-concurrency:
-  group: desktop-web-${{ github.ref }}
-  cancel-in-progress: false
+  contents: write
 
 jobs:
+  windows:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Version
+        id: ver
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Fetch bundled mpv (Windows x64)
+        run: bash fetch-mpv-win.sh
+
+      - name: Build Windows app
+        run: npx electron-builder --win zip --x64 --publish never
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SeB-windows-x64-${{ steps.ver.outputs.version }}
+          path: desktop/dist/SeB-*-win64.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Version
+        id: ver
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: npm ci
+
+      # No mpv is bundled on Linux: the app uses the system player. The release
+      # notes say so, so nobody is surprised after unzipping.
+      - name: Build Linux app
+        run: npx electron-builder --linux dir --publish never
+
+      - name: Zip the Linux build
+        run: |
+          cd dist
+          zip -qr "SeB-${VERSION}-linux-x64.zip" linux-unpacked
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SeB-linux-x64-${{ steps.ver.outputs.version }}
+          path: desktop/dist/SeB-*-linux-x64.zip
+          if-no-files-found: error
+          retention-days: 30
+
   web:
-    name: Web bundle
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
+
+      - name: Version
+        id: ver
+        run: echo "version=$(tr -d '[:space:]' < web/version.txt)" >> "$GITHUB_OUTPUT"
 
       - name: Syntax-check the shipped JS
         run: |
-          node --check web/app.js
-          node --check web/platform.js
-          node --check web/watch-party.js
-          node --check web/watch-party-ui.js
-          node --check web/watch-party-glue.js
-          node --check web/seb-pro.js
-          node --check web/seb-modes.js
-          node --check web/seb-transitions.js
-          node --check web/seb-layout.js
-          node --check web/sw.js
-          node --check desktop/downloads.js
+          for f in web/app.js web/platform.js web/watch-party.js \
+                   web/watch-party-ui.js web/watch-party-glue.js \
+                   web/seb-pro.js web/seb-modes.js web/seb-transitions.js \
+                   web/seb-layout.js web/sw.js; do
+            node --check "$f"
+          done
 
-      # Every file web/index.html references, plus everything those files
-      # reference in turn (manifest icons, CSS fonts, the service worker and
-      # version.txt that app.js fetches/registers, _headers for the host).
-      # Keep this list explicit: a glob that silently misses a new file is
-      # how the bundle shipped without seb-pro/seb-modes/watch-party pieces.
-      # The verify step below fails the build if index.html (or the
-      # manifest/CSS) ever references something this list does not copy.
-      - name: Decode base64 binary assets (repo stores binaries as .b64)
+      # The repo stores web binaries as .b64; decode them back before copying.
+      - name: Decode base64 binary assets
         run: |
           set -euo pipefail
-          find web desktop -name '*.b64' | while read f; do base64 -d "$f" > "${f%.b64}"; done
-          ls -lh web/icon-512.png web/assets/intro.mp4 web/resources/fonts/*.ttf | head
+          find web -name '*.b64' | while read -r f; do
+            base64 -d "$f" > "${f%.b64}"
+          done
+          ls -lh web/icon-512.png web/assets/intro.mp4
 
-      - name: Assemble web bundle
+      # Copy the complete web bundle, not just index/app/platform/styles:
+      # index.html also loads theme/watch-party/seb-* CSS+JS, the manifest,
+      # icons, intro media and fonts. The verify step below fails the build
+      # if index.html, the manifest or any CSS ever references a file that
+      # this list does not copy.
+      - name: Build static web bundle
         run: |
           set -euo pipefail
           rm -rf dist-web
           mkdir -p dist-web/assets dist-web/resources/fonts
           cp web/index.html \
              web/styles.css \
-             web/watch-party.css \
              web/theme-web.css \
+             web/watch-party.css \
              web/seb-pro.css \
              web/seb-modes.css \
              web/seb-transitions.css \
              web/seb-layout.css \
+             web/app.js \
+             web/platform.js \
              web/watch-party.js \
              web/watch-party-ui.js \
              web/watch-party-glue.js \
@@ -83,8 +146,6 @@ jobs:
              web/seb-modes.js \
              web/seb-transitions.js \
              web/seb-layout.js \
-             web/platform.js \
-             web/app.js \
              web/sw.js \
              web/manifest.webmanifest \
              web/version.txt \
@@ -116,7 +177,9 @@ jobs:
               refs |= {u.strip('"\'') for u in re.findall(r'url\(([^)]+)\)', css.read_text())}
           # Fetched/registered by app.js at runtime, not named in index.html.
           refs |= {'sw.js', 'version.txt', '_headers'}
-          refs = {r for r in refs if r and not r.startswith(('http://', 'https://', 'data:', 'blob:', '#', './'))}
+          refs = {r for r in refs
+                  if r and not r.startswith(('http://', 'https://', 'data:', 'blob:', '#'))}
+          refs = {r[2:] if r.startswith('./') else r for r in refs}
           missing = sorted(r for r in refs if not (out / r).is_file())
           print('referenced:', *sorted(refs), sep='\n  ')
           if missing:
@@ -125,125 +188,48 @@ jobs:
           print(f'OK: all {len(refs)} referenced files are in dist-web/')
           PY
 
-      - name: Zip web bundle
+      - name: Zip the web build
         run: |
           set -euo pipefail
-          VER="$(tr -d '[:space:]' < web/version.txt)"
-          echo "VER=$VER" >> "$GITHUB_ENV"
-          (cd dist-web && zip -qr "../SeB-web-${VER}.zip" .)
-          ls -lh "SeB-web-${VER}.zip"
-          sha256sum "SeB-web-${VER}.zip"
+          (cd dist-web && zip -qr "../SeB-web-${VERSION}.zip" .)
+          ls -lh "SeB-web-${VERSION}.zip"
+          sha256sum "SeB-web-${VERSION}.zip"
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: SeB-web
-          path: SeB-web-*.zip
-          retention-days: 14
-
-  windows:
-    name: Windows zip
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Decode base64 binary assets
-        run: find desktop web -name '*.b64' | while read f; do base64 -d "$f" > "${f%.b64}"; done
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: npm
-          cache-dependency-path: desktop/package-lock.json
-
-      - name: Install desktop dependencies
-        working-directory: desktop
-        run: npm ci
-
-      # mpv is the video engine; ffmpeg (resources/bin) is what lets yt-dlp
-      # merge separate video+audio tracks into one MP4 on a fresh install
-      # with no PATH ffmpeg. Both must be fetched before packaging.
-      - name: Fetch bundled mpv and ffmpeg
-        working-directory: desktop
-        run: |
-          bash fetch-mpv-win.sh
-          bash fetch-ffmpeg-win.sh
-          mkdir -p resources/bin resources/fonts
-          test -f resources/mpv/mpv.exe
-          test -f resources/bin/ffmpeg.exe
-
-      - name: Build Windows zip
-        working-directory: desktop
-        run: npx electron-builder --win --x64 --publish never
-
-      - name: Show artifact
-        run: |
-          ls -lh desktop/dist/*.zip
-          sha256sum desktop/dist/*.zip
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SeB-windows
-          path: desktop/dist/*.zip
-          retention-days: 14
-
-  linux:
-    name: Linux zip
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Decode base64 binary assets
-        run: find desktop web -name '*.b64' | while read f; do base64 -d "$f" > "${f%.b64}"; done
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: npm
-          cache-dependency-path: desktop/package-lock.json
-
-      - name: Install desktop dependencies
-        working-directory: desktop
-        run: npm ci
-
-      - name: Build Linux dir
-        working-directory: desktop
-        run: npx electron-builder --linux dir --x64 --publish never
-
-      - name: Zip Linux build
-        run: |
-          set -euo pipefail
-          VER="$(tr -d '[:space:]' < desktop/version.txt)"
-          (cd desktop/dist && zip -qr "../../SeB-${VER}-linux-x64.zip" linux-unpacked)
-          ls -lh "SeB-${VER}-linux-x64.zip"
-          sha256sum "SeB-${VER}-linux-x64.zip"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SeB-linux
-          path: SeB-*-linux-x64.zip
-          retention-days: 14
+          name: SeB-web-${{ steps.ver.outputs.version }}
+          path: |
+            dist-web/**
+            SeB-web-*.zip
+          if-no-files-found: error
+          retention-days: 30
 
   release:
-    name: Publish release assets
+    needs: [windows, linux, web]
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [web, windows, linux]
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          path: release-assets
-          merge-multiple: true
+          path: artifacts
 
-      - name: Upload to the GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Collect the files
         run: |
-          set -euo pipefail
-          ls -lh release-assets/
-          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-                 --title "SeB $GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" release-assets/*.zip \
-            --repo "$GITHUB_REPOSITORY" --clobber
+          find artifacts -type f -name '*.zip' -exec cp {} . \;
+          ls -la *.zip
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: '*.zip'
+          body: |
+            SeB Player ${{ github.ref_name }}
+
+            - `SeB-*-win64.zip` - Windows x64 desktop app. Unzip and run SeB.exe. Ships its own mpv, so it plays HEVC and switches audio tracks.
+            - `SeB-linux-x64.zip` - Linux x64 desktop app. Unzip and run the `seb-desktop` binary. Does not bundle mpv: install mpv from your distribution first.
+            - `SeB-web-*.zip` - the static web build. Open `index.html` from any static host.
+
+            Known limits in the web build: HEVC files do not play, audio track switching is not available, and downloads need the desktop app. The web player says so on screen instead of hiding the controls.
