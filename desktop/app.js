@@ -1852,10 +1852,10 @@ async function boot () {
   state.web = window.seb.platform === 'web'
   try { state.resume = (await window.seb.resumeAll()) || {} } catch (_) { state.resume = {} }
   if (state.web) {
-    $('webvideo').hidden = false
+    $('picture').classList.remove('audio-mode')
     if (window.seb.capabilities && window.seb.capabilities.folderPicker) $('pickfolder').hidden = false
   } else {
-    $('webvideo').hidden = true
+    $('picture').classList.add('audio-mode')
   }
   renderHome()
   buildKeys()

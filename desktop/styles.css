@@ -206,6 +206,9 @@ select.field{appearance:none;padding-right:10px}
 .row-item .m{direction:rtl;unicode-bidi:plaintext;text-align:start}
 .row-spacer{flex:1 1 auto}
 #picture{position:relative}
+/* the video is hidden for audio by a class on its container, never by touching
+   the media element itself */
+#picture.audio-mode #webvideo{display:none}
 #libcount{direction:ltr;text-align:right}
 
 /* ---------- stage 6: documents ---------- */

@@ -61,7 +61,7 @@
     n.volume = video.volume
     n.muted = video.muted
     n.playbackRate = video.playbackRate
-    n.className = ''
+    n.className = 'seb-ready'
     n.style.cssText = video.style.cssText
     // A <video> that is ever inserted with no source paints Chromium's
     // broken-media placeholder and keeps it for the rest of its life. Give the
