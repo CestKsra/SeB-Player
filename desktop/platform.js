@@ -20,7 +20,7 @@
   const listeners = []
   const emit = (ev) => { for (const cb of listeners) { try { cb(ev) } catch (e) { console.error(e) } } }
 
-  const video = document.getElementById('webvideo')
+  let video = document.getElementById('webvideo')
   const supported = {
     hevc: false,
     audioTracks: false,
@@ -48,8 +48,54 @@
 
   function prop (name, value) { emit({ type: 'prop', name, value }) }
 
+  // A <video> element that ever failed to load keeps Chromium's broken-media
+  // badge painted inside its own box for the rest of its life, even after a
+  // good source starts playing. Open every file on a brand-new element, so no
+  // failed state can survive into a playing picture.
+  function rebuildVideo (url) {
+    if (!video) return null
+    const n = document.createElement('video')
+    n.id = 'webvideo'
+    n.setAttribute('playsinline', '')
+    n.setAttribute('preload', 'metadata')
+    n.volume = video.volume
+    n.muted = video.muted
+    n.playbackRate = video.playbackRate
+    n.className = ''
+    n.style.cssText = video.style.cssText
+    // A <video> that is ever inserted with no source paints Chromium's
+    // broken-media placeholder and keeps it for the rest of its life. Give the
+    // new element its source before it goes into the document.
+    if (url) { n.src = url; n.load() }
+    video.replaceWith(n)
+    video = n
+    wireVideo()
+    return n
+  }
+
   function wireVideo () {
     if (!video) return
+    // Chromium paints its own placeholder inside a <video> that has no poster
+    // and no painted frame. Keep the surface invisible until a real frame
+    // exists, and never leave a black player behind if the file cannot start.
+    const hasFrame = () => video.videoWidth > 0 && video.readyState >= 2
+    const markReady = () => { if (hasFrame()) video.classList.add('seb-ready') }
+    let startTimer = 0
+    const armTimer = () => {
+      clearTimeout(startTimer)
+      startTimer = setTimeout(() => {
+        if (hasFrame()) { video.classList.add('seb-ready'); return }
+        if (!video.classList.contains('seb-ready') && video.readyState < 2) {
+          emit({ type: 'end-file', reason: 'error', error: 'this file did not start playing in the browser' })
+        }
+      }, 4000)
+    }
+    video.addEventListener('loadstart', () => { video.classList.remove('seb-ready'); armTimer() })
+    video.addEventListener('loadeddata', markReady)
+    video.addEventListener('playing', markReady)
+    video.addEventListener('timeupdate', markReady)
+    video.addEventListener('error', () => { clearTimeout(startTimer); video.classList.remove('seb-ready') })
+    video.addEventListener('emptied', () => video.classList.remove('seb-ready'))
     video.addEventListener('loadedmetadata', () => {
       current.duration = video.duration || 0
       prop('duration', current.duration)
@@ -194,9 +240,8 @@
       current.name = name
       current.key = key
       current.subs = []
+      rebuildVideo(url)
       video.querySelectorAll('track').forEach((t) => t.remove())
-      video.src = url
-      video.load()
       video.play().catch(() => {})
       return true
     },

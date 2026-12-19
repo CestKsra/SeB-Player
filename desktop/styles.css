@@ -358,3 +358,7 @@ html[data-subs="l"] #webvideo::cue { font-size: min(7vw, 42px) }
   .screen { scrollbar-width: none }
   .screen::-webkit-scrollbar { display: none }
 }
+
+/* A placeholder <img> with no src makes Chromium draw a broken-image glyph.
+   Hide any image that has no source at all instead of showing it broken. */
+img:not([src]), img[src=""], img[src="about:blank"]{display:none!important}

@@ -1,3 +1,17 @@
+
+/* Broken-image safety net: a missing or failed image is hidden instead of
+   being drawn as a broken glyph. Covers images created later, too. */
+;(function () {
+  const hide = (el) => { if (el && el.tagName === 'IMG') el.style.display = 'none' }
+  document.addEventListener('error', (e) => hide(e.target), true)
+  const sweep = () => {
+    document.querySelectorAll('img').forEach((img) => {
+      if (!img.getAttribute('src') || (img.complete && img.naturalWidth === 0)) hide(img)
+    })
+  }
+  window.addEventListener('load', sweep)
+  try { new MutationObserver(sweep).observe(document.documentElement, { childList: true, subtree: true }) } catch (_) {}
+})()
 'use strict'
 const $ = (id) => document.getElementById(id)
 
@@ -1309,7 +1323,8 @@ $('pipbtn').onclick = async () => {
     else await v.requestPictureInPicture()
   } catch (_) { toast('Picture in picture did not start for this file') }
 }
-$('webvideo').addEventListener('ended', () => { if (state.screen === 'player') onTrackEnd() })
+// the web player rebuilds its <video> for every file, so listen at the document
+document.addEventListener('ended', (e) => { if (e.target && e.target.id === 'webvideo' && state.screen === 'player') onTrackEnd() }, true)
 $('setbtn').onclick = () => { show('settings'); $('title').textContent = 'Settings'; paintSettings() }
 $('toastX').onclick = () => hideToast()
 $('bookPrev').onclick = () => { if (state.book && state.book.i > 0) { state.book.i--; renderChapter() } }
