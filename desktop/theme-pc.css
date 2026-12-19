@@ -672,7 +672,7 @@ body #hero{width:100%;max-width:none;margin-inline:0}
    column so the web build can pin it physical-left in Arabic too). */
 body #intro .gate-logo{position:absolute;top:22px;left:26px;right:auto;z-index:3}
 
-/* ---------- 0.9.49 gate layout (desktop) ----------
+/* ---------- 0.9.50 gate layout (desktop) ----------
    Same geometry as web, console card style kept: "SeB." pill pinned
    physical top-left (dot included, Arabic too), fixed-width equal cards
    so five tiles fit one row, meta wraps on two reserved lines, actions

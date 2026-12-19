@@ -1431,7 +1431,7 @@ html[dir="rtl"] .prof-toggle.on .prof-switch::after{transform:translateX(-19px)}
   .gate-meta{max-width:104px;font-size:10.5px}
 }
 
-/* ---------- 0.9.49 profile gate layout (shared web + desktop) ----------
+/* ---------- 0.9.50 profile gate layout (shared web + desktop) ----------
    One geometry for both shells; themes keep their colours/card style and
    only set tile width. Fixes: logo "SeB." pinned physical top-left with
    the dot unclipped in Arabic too, equal-height tiles (Add included),

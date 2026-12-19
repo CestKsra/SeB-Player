@@ -1,5 +1,5 @@
 'use strict'
-/* SeB modes 0.9.49 — update popup + mode identity colours:
+/* SeB modes 0.9.50 — update popup + mode identity colours:
    (1) the real update popup: the REMOTE version.txt (deployed web build,
        no-store) compared with the running build AND the seen-version in
        localStorage. Remote first, always: on desktop the same-origin
@@ -17,7 +17,7 @@
    directional glide in seb-transitions.css; modes keep their accent
    colour + shape language in seb-modes.css. */
 ;(function () {
-  var CURRENT = '0.9.49'
+  var CURRENT = '0.9.50'
   // Remote truth, in order: the deployed web build (CORS *), its public
   // domain, then the repo copy the deployment is built from.
   var REMOTE_VERSION_URLS = [

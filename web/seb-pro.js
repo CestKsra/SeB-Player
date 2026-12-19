@@ -1,5 +1,5 @@
 'use strict';
-/* SeB Pro 0.9.49: right slide menu in every mode, Discovery, Photos, My List,
+/* SeB Pro 0.9.50: right slide menu in every mode, Discovery, Photos, My List,
    smart playlists, kids, voice search, stats, and PotPlayer-beating player tools.
    Additive layer: never touches the player core; web uses <video>/WebAudio,
    desktop drives mpv properties through the existing window.seb bridge. */
@@ -266,6 +266,19 @@
 
   /* ---------- Player Pro tools ---------- */
   const img = Object.assign({ brightness: 100, contrast: 100, saturation: 100, hue: 0, sharp: 0 }, store.get('img', {}))
+  /* 0.9.50: sanitize persisted image values (clamp to slider ranges,
+     non-finite -> default) and one-time legacy reset: builds <=0.9.45
+     could persist brightness/contrast stuck at the 40 slider minimum,
+     which then survived every update (user screenshot: Brightness 40).
+     Both exactly at min = that artifact, not a deliberate grade. */
+  ;(() => {
+    const ranges = { brightness: [40, 180, 100], contrast: [40, 180, 100], saturation: [0, 220, 100], hue: [-60, 60, 0], sharp: [0, 100, 0] }
+    for (const k in ranges) { const [lo, hi, dflt] = ranges[k]; const v = Number(img[k]); img[k] = Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt }
+    if (!store.get('imgFix0950', false)) {
+      if (img.brightness === 40 && img.contrast === 40) { img.brightness = 100; img.contrast = 100 }
+      store.set('imgFix0950', true); store.set('img', img)
+    }
+  })()
   function applyImage () {
     store.set('img', img)
     const v = $('webvideo')
@@ -318,6 +331,7 @@
         <button class="pro-chip" id="proGif">🎞 GIF clip</button>
         <button class="pro-chip" id="proStatsBtn">📊 Stats overlay</button>
         <button class="pro-chip" id="proIntroBtn">⏭ Mark intro end</button>
+        <button class="pro-chip" id="proImgReset">↺ Reset image + EQ</button>
       </div><div id="proMarks"></div>`
     host.querySelectorAll('[data-img]').forEach((r) => {
       r.oninput = () => { img[r.dataset.img] = Number(r.value); r.nextElementSibling.textContent = r.value; applyImage() }
@@ -327,6 +341,7 @@
     $('proGif').onclick = makeGif
     $('proStatsBtn').onclick = toggleStats
     $('proIntroBtn').onclick = markIntro
+    $('proImgReset').onclick = () => { Object.assign(img, { brightness: 100, contrast: 100, saturation: 100, hue: 0, sharp: 0 }); applyImage(); applyEq('flat'); paintTools(); toast('Image reset to 100') }
     paintMarks()
   }
   function curKey () { const s = app().state || {}; return (s.current && (s.current.file || s.current.url || s.current.name)) || '' }
@@ -570,5 +585,5 @@
   // app.js boots async; add rail entries once it exists, retry briefly.
   let tries = 0
   const iv = setInterval(() => { addRail(); if (document.querySelector('[data-rail=discovery]') || ++tries > 20) clearInterval(iv) }, 400)
-  window.SebPro = { openDiscovery, openPhotos, setDrawer, setKids, kidsOn, checkUpdate, version: '0.9.49' }
+  window.SebPro = { openDiscovery, openPhotos, setDrawer, setKids, kidsOn, checkUpdate, version: '0.9.50' }
 })()

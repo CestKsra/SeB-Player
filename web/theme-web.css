@@ -695,7 +695,7 @@ body.web .gate-logo{position:fixed;top:calc(20px + env(safe-area-inset-top));ins
 body.web .gate-profile,body.web .gate-profiles>.gate-add{width:clamp(104px,12.5vw,156px)}
 body.web .gate-profiles{gap:clamp(14px,2.4vw,28px)}
 
-/* ---------- 0.9.49 gate layout (web) ----------
+/* ---------- 0.9.50 gate layout (web) ----------
    Balanced equal tiles, Add is a dashed avatar + label like every other
    tile (not a tall dashed box), actions one centred group, and the whole
    gate fits a 390px phone with no scrollbar. */
