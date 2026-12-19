@@ -172,6 +172,10 @@ body{
 
 /* ---------- stage 4: shared library ---------- */
 #webvideo{width:100%;height:100%;object-fit:contain;background:#000;display:block}
+/* The browser draws its cue at the bottom of the video box, so leave the box a
+   little room: without it the last line of a subtitle meets the controls. */
+#picture{padding-bottom:38px}
+#picture.audio-mode{padding-bottom:0}
 .field{
   background:var(--card);border:1px solid var(--line);color:var(--text);
   border-radius:9px;padding:7px 10px;font-size:12px;font-family:inherit;outline:none
@@ -353,13 +357,26 @@ select.field{appearance:none;padding-right:10px}
 @media (min-width: 900px) {
   #home, #settings, #library, #downloads { width:100%; max-width:1080px; margin-inline:auto }
 }
+/* The bundled subtitle fonts, so a browser without Noto Sans still draws every
+   script the way the desktop app does. */
+@font-face{font-family:"SebSans";src:url("resources/fonts/NotoSans-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"SebSans";src:url("resources/fonts/NotoSans-Medium.ttf") format("truetype");font-weight:500;font-display:swap}
+@font-face{font-family:"SebArabic";src:url("resources/fonts/NotoSansArabic-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"SebArabic";src:url("resources/fonts/NotoSansArabic-Medium.ttf") format("truetype");font-weight:500;font-display:swap}
+@font-face{font-family:"SebHebrew";src:url("resources/fonts/NotoSansHebrew-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"SebHebrew";src:url("resources/fonts/NotoSansHebrew-Medium.ttf") format("truetype");font-weight:500;font-display:swap}
+@font-face{font-family:"SebThai";src:url("resources/fonts/NotoSansThai-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"SebThai";src:url("resources/fonts/NotoSansThai-Medium.ttf") format("truetype");font-weight:500;font-display:swap}
+@font-face{font-family:"SebDeva";src:url("resources/fonts/NotoSansDevanagari-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"SebDeva";src:url("resources/fonts/NotoSansDevanagari-Medium.ttf") format("truetype");font-weight:500;font-display:swap}
+
 /* Subtitles: a phone screen is small, so the default cue size is small.
    The player's SUB menu still offers S, M and L. */
 #webvideo::cue {
   font-size: min(3.6vw, 20px); line-height: 1.45;
   background: var(--cue-bg, transparent);
   text-shadow: var(--cue-shadow, 0 1px 2px rgba(0,0,0,.95));
-  font-family: "Noto Sans", "Noto Sans Arabic", "Noto Sans Hebrew", "Noto Sans Thai", "Noto Sans Devanagari", system-ui, sans-serif;
+  font-family: "SebSans", "SebArabic", "SebHebrew", "SebThai", "SebDeva", "Noto Sans", system-ui, sans-serif;
   font-weight: 500
 }
 html[data-subs="m"] #webvideo::cue { font-size: min(5vw, 30px) }

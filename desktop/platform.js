@@ -67,7 +67,13 @@
     // broken-media placeholder and keeps it for the rest of its life. Give the
     // new element its source before it goes into the document.
     if (url) { n.src = url; n.load() }
+    // A subtitle file attached before a rebuild belongs to the file, not to the
+    // element that happened to hold it: carry the tracks over and keep the
+    // visible one showing, or a track switch would silently drop the cue.
+    const wasShowing = video.textTracks && [...video.textTracks].some((t) => t.mode === 'showing')
+    for (const tr of [...video.querySelectorAll('track')]) n.appendChild(tr.cloneNode(true))
     video.replaceWith(n)
+    if (wasShowing && n.textTracks && n.textTracks[0]) n.textTracks[0].mode = 'showing'
     video = n
     wireVideo()
     return n
