@@ -192,7 +192,13 @@ function renderLibrary () {
 async function openMode (m) {
   if (m.key === 'video' || m.key === 'music' || m.key === 'documents' || m.key === 'books') {
     state.kind = m.key === 'music' ? 'audio' : (m.key === 'documents' ? 'doc' : (m.key === 'books' ? 'book' : 'video'))
-    const lib = await window.seb.listLibrary()
+    let lib
+    if (state.web && state.demoUrl) {
+      const man = await (await fetch(state.demoUrl)).json()
+      lib = { root: 'demo', items: man.map((x) => ({ file: x.url, url: x.url, name: x.name, size: 0 })) }
+    } else {
+      lib = await window.seb.listLibrary()
+    }
     state.items = lib.items; state.root = lib.root
     const tag = m.key === 'music' ? 'MUSIC — ' : m.key === 'documents' ? 'DOCUMENTS — ' : m.key === 'books' ? 'BOOKS — ' : 'VIDEO — '
     $('libtitle').textContent = tag + folderName(lib.root)
@@ -520,6 +526,11 @@ async function renderChapter () {
 
 async function docBlob (it) {
   if (it.file instanceof Blob) return it.file // browser: the picked File
+  if (it.url) { // browser: the file's own URL, whether it was picked or served
+    const res = await fetch(it.url)
+    if (!res.ok) throw new Error('could not read this file')
+    return await res.blob()
+  }
   const r = await window.seb.docBytes(it.file) // desktop: main reads it
   if (!r || !r.ok) throw new Error(r ? r.error : 'read failed')
   const bin = atob(r.base64)
@@ -1153,7 +1164,7 @@ async function verifyRun (kind) {
     const it = state.items.find((i) => /\.epub$/i.test(i.name))
     if (!it) return chk('books: file in library', false)
     await openBook(it); await sleep(1200)
-    chk('books: opens', !!(state.book && state.book.chapters.length), 'chapters=' + (state.book ? state.book.chapters.length : 0))
+    chk('books: opens', !!(state.book && state.book.chapters.length), 'chapters=' + (state.book ? state.book.chapters.length : 0) + ' text=' + String($('docText').textContent).slice(0, 140).replace(/\s+/g, ' '))
     const first = $('bookPos').textContent
     click('bookNext'); await sleep(900)
     chk('books: next chapter', $('bookPos').textContent !== first, first + ' -> ' + $('bookPos').textContent)
@@ -1354,6 +1365,7 @@ async function demoRun () {
 
 async function boot () {
   state.demo = window.seb.demo || ''
+  state.demoUrl = window.seb.demoUrl || ''
   state.web = window.seb.platform === 'web'
   try { state.resume = (await window.seb.resumeAll()) || {} } catch (_) { state.resume = {} }
   if (state.web) {
