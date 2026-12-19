@@ -6,6 +6,8 @@ const demoArg = process.argv.find((a) => a.startsWith('--seb-demo='))
 contextBridge.exposeInMainWorld('seb', {
   demo: demoArg ? demoArg.split('=')[1] : '',
   platform: process.platform,
+  version: () => ipcRenderer.invoke('app:version'),
+  openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
   pickVideo: () => ipcRenderer.invoke('ui:pick-video'),
   pickSubtitle: () => ipcRenderer.invoke('ui:pick-subtitle'),
   setFullscreen: () => ipcRenderer.invoke('ui:fullscreen'),
