@@ -91,7 +91,7 @@ function folderName (p) {
 
 const PROFILE_KEY = 'seb.profile.v1'
 const ACCENTS = { amber: '#D9A441', blue: '#5B84D6', green: '#63B27A', rose: '#D97A9B' }
-const PROFILE_DEFAULTS = { name: 'شهاب', theme: 'dark', accent: 'amber', speed: 1, resume: true }
+const PROFILE_DEFAULTS = { name: '', theme: 'dark', accent: 'amber', speed: 1, resume: true }
 
 function loadProfile () {
   try { return Object.assign({}, PROFILE_DEFAULTS, JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}') || {}) } catch (_) { return Object.assign({}, PROFILE_DEFAULTS) }
@@ -1623,7 +1623,7 @@ async function verifyRun (kind) {
     }
     chip('setSpeed', '1').click(); await sleep(200)
     chip('setTheme', 'dark').click(); chip('setAccent', 'amber').click()
-    $('setName').value = 'شهاب'; $('setName').dispatchEvent(new Event('input', { bubbles: true }))
+    $('setName').value = ''; $('setName').dispatchEvent(new Event('input', { bubbles: true }))
     await sleep(300)
     return
   }
