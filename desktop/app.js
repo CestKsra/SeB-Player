@@ -1112,7 +1112,13 @@ function showError (raw) {
   const map = state.web ? ERROR_MAP_WEB : ERROR_MAP
   const m = map.find((x) => x.re.test(detail)) || { title: 'Playback stopped', hint: state.web ? 'This browser stopped playing the file.' : 'mpv ended this file with an error.' }
   $('errTitle').textContent = m.title
-  $('errHint').textContent = m.hint
+  // The one thing the browser cannot do here, said plainly: an HEVC file needs
+  // a decoder the browser may not have, and the desktop build has one.
+  const looksHevc = state.web && /hvc1|hev1|hevc|h\.?265/i.test(detail + ' ' + (state.current ? state.current.name : ''))
+  $('errHint').textContent = looksHevc
+    ? m.hint + ' If this file is HEVC (H.265), the browser has no decoder for it; the desktop build plays it.'
+    : m.hint
+  $('errDesktop').hidden = !(state.web && (looksHevc || /not supported|cannot play|no decoder/i.test(m.title + ' ' + m.hint)))
   $('errFile').textContent = state.current ? state.current.name : ''
   $('errDetail').textContent = detail
   state.lastError = detail
@@ -1297,6 +1303,11 @@ $('bookTheme').onclick = () => {
 }
 $('errRetry').onclick = () => { if (state.current) play(state.current) }
 $('errBack').onclick = () => { show('library'); $('title').textContent = 'Video' }
+$('errDesktop').onclick = () => {
+  const url = 'https://github.com/CestKsra/SeB-Player/releases'
+  if (window.seb.openExternal) window.seb.openExternal(url)
+  else window.open(url, '_blank', 'noopener')
+}
 
 // seek bar: click, drag, release
 const trackEl = $('track')
@@ -1515,6 +1526,14 @@ async function verifyRun (kind) {
     } else chk('pwa: service worker supported', false)
     return
   }
+  if (kind === 'unsupported') {
+    const bad = state.items.find((i) => /corrupt/i.test(i.name || ''))
+    if (!bad) return chk('unsupported: test file in library', false)
+    await play(bad); await sleep(3500)
+    chk('unsupported: error card shown', $('card').hidden === false, $('errTitle').textContent + ' · ' + $('errDetail').textContent.slice(0, 60))
+    chk('unsupported: desktop build offered', $('errDesktop').hidden === false, $('errHint').textContent.slice(0, 90))
+    return
+  }
   if (kind === 'sync') {
     show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(300)
     state.sync.url = location.origin + '/sync'
@@ -1627,6 +1646,7 @@ async function demoRun () {
     if (kind === 'books') { await openMode(MODES[2]); await sleep(400) }
     if (kind === 'docs') { await openMode(MODES[3]); await sleep(400) }
     if (kind === 'settings') { /* no library needed */ }
+    if (kind === 'unsupported') { await openMode(MODES[0]); await sleep(400) }
     await verifyRun(kind)
     console.log('VERIFY done ' + kind)
     return
