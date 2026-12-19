@@ -183,6 +183,9 @@ function createUi () {
   uiWin.on('closed', () => { if (mpv) mpv.stop(); uiWin = null })
 }
 
+ipcMain.handle('app:version', () => app.getVersion())
+ipcMain.handle('app:open-external', (_e, url) => shell.openExternal(String(url)))
+
 ipcMain.handle('ui:list-library', () => {
   const root = libraryRoot()
   const items = scan(root, 2)
