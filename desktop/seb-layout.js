@@ -192,5 +192,5 @@
   }).observe(document.body, { attributes: true, attributeFilter: ['data-sec'] })
 
   decorate(); logoDots(); syncDrawer(); guardAmbient()
-  window.SebLayout = { version: '0.9.45-layout', decorate: decorate, ambientAllowed: ambientAllowed }
+  window.SebLayout = { version: '0.9.46-layout', decorate: decorate, ambientAllowed: ambientAllowed }
 })()

@@ -1,5 +1,10 @@
 /* ==========================================================================
-   SeB motion 0.9.45 — "dynamic glide", shared by web + desktop.
+   SeB motion 0.9.46 — "dynamic glide", shared by web + desktop.
+   0.9.46 ghost-overlap fix (same as the phone video): no entrance
+   starts below opacity .82, screens/sheets/drawers are opaque so
+   nothing shows through from behind, children never stagger while
+   a screen glide is running, slides are shorter (12px / 220ms),
+   and reduced-motion / motion-off is fully instant.
    Replaces the heavy 0.9.42 layer: the full-screen 3D card flip
    (rotateY edge-on), the colour-wave overlay and the ghost clone are
    deleted, along with every backdrop-filter blur, animated
@@ -18,33 +23,66 @@
   --seb-ease:cubic-bezier(.22,1,.36,1);
   --seb-spring:cubic-bezier(.22,1,.36,1);
   --seb-press:160ms;
-  --seb-screen:300ms;
+  --seb-screen:220ms;
+  /* Shorter slide everywhere --slide is used (drawer, pro screens,
+     more sheet, Watch Party enter): 300ms -> 220ms. */
+  --slide:220ms;
+  /* Opaque drawer/tab panel (was rgba(18,17,20,.97) in seb-pro.css:
+     the screen behind ghosted through it while it slid). */
+  --pro-panel:#121114;
 }
 
 /* ---------- 1. screen / mode change: one directional glide ----------
-   Shared-axis: the arriving screen slides 28px from the side its
-   section sits on (sign set by show(), flipped in RTL), fades and
-   settles from scale .985. The leaving screen hides instantly — no
-   clone, no second animation stacked on top. */
+   Shared-axis: the arriving screen slides 12px from the side its
+   section sits on (sign set by show(), flipped in RTL) and settles
+   from scale .995, never below opacity .88. The leaving screen
+   hides instantly — no clone, no second animation stacked on top.
+   The screen itself is opaque: at .88 the ambient body gradient /
+   hero video used to show through and read as a ghost of the old
+   screen (the phone-video overlap). */
 @keyframes sebGlideIn{
-  from{opacity:0;transform:translateX(calc(28px * var(--seb-sign,1))) scale(.985)}
+  from{opacity:.88;transform:translateX(calc(12px * var(--seb-sign,1))) scale(.995)}
   to{opacity:1;transform:none}
 }
-/* The old base slide in styles.css must not stack under the glide. */
+/* The old base slide in styles.css / theme-*.css must not stack
+   under the glide, and every screen paints its own opaque ground. */
+#app .screen{background:var(--bg)}
 #app .screen:not([hidden]){animation:none}
+/* Discovery / Photos are full screens too: same opaque glide, not
+   seb-pro.css proUp from opacity 0 with staggered cards on top. */
+.pro-screen{background:#0d0d0f;animation:sebGlideIn var(--seb-screen) var(--seb-glide) both}
+/* No child stagger during a screen transition: while the glide
+   runs, every staggered child inside the arriving screen is still
+   and fully opaque. (SebTrans.stagger also refuses to set delays
+   while a screen is busy; this covers children rendered just
+   before show() added the glide class.) Stagger outside a screen
+   transition — first paint, a list rebuilt in place — is kept. */
+#app .screen.seb-glide-in .mode,#app .screen.seb-glide-in .stat,
+#app .screen.seb-glide-in .hero-kicker,#app .screen.seb-glide-in .hero-title,
+#app .screen.seb-glide-in .hero-sub,#app .screen.seb-glide-in .hero-actions,
+#app .screen.seb-glide-in .hello,#app .screen.seb-glide-in #hero,
+#app .screen.seb-glide-in .row-item,
+#app .screen.seb-glide-in .pro-card,#app .screen.seb-glide-in .pro-item{
+  animation:none!important;animation-delay:0ms!important;
+}
+/* Library rows: styles.css rowIn started at opacity 0 with nth-child
+   delays up to 90ms — that stacked under the glide. Same entrance,
+   floored, no built-in delay (SebTrans.stagger may still add a
+   capped inline delay when no screen transition is running). */
+#app .list .row-item{animation:sebChildIn 200ms var(--seb-glide) both;animation-delay:0ms}
 #app .screen.seb-glide-in:not([hidden]){
   animation:sebGlideIn var(--seb-screen) var(--seb-glide) both;
 }
 /* The player never transforms: its picture rect is mirrored to a
    native window on desktop. Fade only, controls rise 8px. */
-@keyframes sebFadeIn{from{opacity:0}to{opacity:1}}
-@keyframes sebControlsUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes sebFadeIn{from{opacity:.88}to{opacity:1}}
+@keyframes sebControlsUp{from{opacity:.9;transform:translateY(6px)}to{opacity:1;transform:none}}
 #app #player.seb-glide-in:not([hidden]){animation:sebFadeIn 240ms var(--seb-glide) both}
 #player.seb-glide-in #controls{animation:sebControlsUp 260ms var(--seb-glide) both}
 #player.seb-glide-in #stage{animation:sebFadeIn 260ms var(--seb-glide) both}
 
 /* Header title/brand arrive with the screen (small, same beat). */
-@keyframes sebTitleIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@keyframes sebTitleIn{from{opacity:.9;transform:translateY(4px)}to{opacity:1;transform:none}}
 #title.seb-title-in,#brand.seb-title-in{animation:sebTitleIn 200ms var(--seb-glide) both}
 
 /* ---------- 2. accent / theme helpers (driven by seb-transitions.js) */
@@ -112,24 +150,21 @@ html[dir="rtl"]{--seb-nudge:-1}
 
 /* ---------- 4. dialogs, sheets, menus: slide + fade, flat ---------- */
 @keyframes sebSheetIn{
-  from{opacity:0;transform:translateY(10px) scale(.99)}
+  from{opacity:.92;transform:translateY(6px) scale(.995)}
   to{opacity:1;transform:none}
 }
 #pinDlg:not([hidden]),#tutorial:not([hidden]){animation:sebFadeIn 200ms var(--seb-glide) both}
 #pinDlg .pin-card,#tutorial .tut-card{animation:sebSheetIn 240ms var(--seb-glide) both}
 @keyframes sebMenuIn{
-  from{opacity:0;transform:translateY(5px) scale(.99)}
+  from{opacity:.92;transform:translateY(4px) scale(.995)}
   to{opacity:1;transform:none}
 }
 .menu:not([hidden]),#shortcuts:not([hidden]){animation:sebMenuIn 200ms var(--seb-glide) both}
-@keyframes sebChildIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
-.menu .menu-item{animation:sebChildIn 220ms var(--seb-glide) both}
-.menu .menu-item:nth-child(2){animation-delay:15ms}
-.menu .menu-item:nth-child(3){animation-delay:30ms}
-.menu .menu-item:nth-child(4){animation-delay:45ms}
-.menu .menu-item:nth-child(5){animation-delay:60ms}
-.menu .menu-item:nth-child(6){animation-delay:75ms}
-.menu .menu-item:nth-child(n+7){animation-delay:90ms}
+@keyframes sebChildIn{from{opacity:.9;transform:translateY(5px)}to{opacity:1;transform:none}}
+/* Menu items do not stagger inside the menu's own entrance: parent
+   fade x child fade is exactly the ghost stacking being removed.
+   The menu moves once, its items are simply there. */
+.menu .menu-item{animation:none}
 .menu-item{transition:background-color 160ms var(--seb-glide),transform 160ms var(--seb-glide)}
 @media (hover:hover){ .menu-item:hover{transform:translateX(calc(3px * var(--seb-nudge,1)))} }
 #menuHost:not([hidden]){animation:sebFadeIn 180ms var(--seb-glide) both}
@@ -140,10 +175,11 @@ html[dir="rtl"]{--seb-nudge:-1}
 #seekhint:not([hidden]){animation:sebTitleIn 160ms var(--seb-glide) both}
 
 /* ---------- toast slides in, slides out ---------- */
-@keyframes sebToastIn{from{opacity:0;transform:translateY(9px) scale(.99)}to{opacity:1;transform:none}}
-@keyframes sebToastOut{to{opacity:0;transform:translateY(7px) scale(.995)}}
-#toast:not([hidden]){animation:sebToastIn 240ms var(--seb-glide) both}
-#toast.seb-leaving{animation:sebToastOut 180ms var(--seb-glide) both}
+@keyframes sebToastIn{from{opacity:.92;transform:translateY(6px) scale(.995)}to{opacity:1;transform:none}}
+/* Exit also floors at .82; hideToast() then sets hidden (210ms). */
+@keyframes sebToastOut{to{opacity:.82;transform:translateY(5px) scale(.998)}}
+#toast:not([hidden]){animation:sebToastIn 200ms var(--seb-glide) both}
+#toast.seb-leaving{animation:sebToastOut 160ms var(--seb-glide) both}
 
 /* ---------- search + fields: focus ring, no lift shadow anim ------ */
 .field{transition:border-color 180ms var(--seb-glide),background-color 180ms var(--seb-glide)}
@@ -176,8 +212,11 @@ html[dir="rtl"]{--seb-nudge:-1}
 .stats .stat:nth-child(2){animation-delay:30ms}
 .stats .stat:nth-child(3){animation-delay:60ms}
 .stats .stat:nth-child(4){animation-delay:90ms}
-.hero-kicker,.hero-title,.hero-sub,.hero-actions{animation:sebChildIn 300ms var(--seb-glide) both}
-.hero-title{animation-delay:30ms}.hero-sub{animation-delay:60ms}.hero-actions{animation-delay:90ms}
+/* #app prefix is load-bearing: theme-web.css body.web .hero-* sets
+   webHeroIn from opacity 0 with delays and would win on specificity. */
+#app .hero-kicker,#app .hero-title,#app .hero-sub,#app .hero-actions{animation:sebChildIn 240ms var(--seb-glide) both}
+#app .hero-title{animation-delay:30ms}#app .hero-sub{animation-delay:60ms}#app .hero-actions{animation-delay:90ms}
+#app #hero{animation:sebChildIn 220ms var(--seb-glide) both}
 .hello{animation:sebChildIn 240ms var(--seb-glide) both}
 
 /* ---------- library rows: capped stagger set inline by SebTrans ---- */
@@ -205,16 +244,16 @@ html[dir="rtl"]{--seb-nudge:-1}
 #playpause:active{transform:scale(.94)}
 
 /* ---------- now playing / drop ------------------------------------- */
-@keyframes sebNpIn{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
-#nowplaying:not([hidden]) .np-icon{animation:sebNpIn 260ms var(--seb-glide) both}
-#nowplaying:not([hidden]) .np-title{animation:sebChildIn 260ms 30ms var(--seb-glide) both}
-#nowplaying:not([hidden]) .np-meta{animation:sebChildIn 260ms 60ms var(--seb-glide) both}
-@keyframes sebDropIn{from{opacity:0;transform:scale(.99)}to{opacity:1;transform:none}}
+@keyframes sebNpIn{from{opacity:.9;transform:scale(.99)}to{opacity:1;transform:none}}
+#nowplaying:not([hidden]) .np-icon{animation:sebNpIn 220ms var(--seb-glide) both}
+#nowplaying:not([hidden]) .np-title{animation:sebChildIn 220ms var(--seb-glide) both}
+#nowplaying:not([hidden]) .np-meta{animation:sebChildIn 220ms var(--seb-glide) both}
+@keyframes sebDropIn{from{opacity:.92;transform:scale(.995)}to{opacity:1;transform:none}}
 body.dropping::after{animation:sebDropIn 180ms var(--seb-glide) both}
 
 /* ---------- reader page change: short directional slide ------------ */
 @keyframes sebPageIn{
-  from{opacity:.3;transform:translateX(calc(10px * var(--seb-nudge,1)))}
+  from{opacity:.88;transform:translateX(calc(6px * var(--seb-nudge,1)))}
   to{opacity:1;transform:none}
 }
 #docFrame.turn,#docText.turn{animation:sebPageIn 220ms var(--seb-glide) both}
@@ -224,28 +263,46 @@ body.dropping::after{animation:sebDropIn 180ms var(--seb-glide) both}
 .gate-profile{transition:transform 220ms var(--seb-glide),color 200ms var(--seb-glide),
   opacity 220ms var(--seb-glide)}
 .gate-profile:active{transform:scale(.98)}
-#intro.seb-picking .gate-profile:not(.seb-picked){opacity:.5;transform:scale(.98)}
+#intro.seb-picking .gate-profile:not(.seb-picked){opacity:.82;transform:scale(.98)}
 #intro.seb-picking .gate-profile.seb-picked{transform:scale(1.04);color:#fff;z-index:2}
-.gate-actions,.gate-foot{animation:sebChildIn 280ms 60ms var(--seb-glide) both}
-.gate-foot{animation-delay:90ms}
+.gate-actions,.gate-foot{animation:sebChildIn 240ms var(--seb-glide) both}
 #brand,.rail-logo{transition:transform 220ms var(--seb-glide),color 240ms var(--seb-glide)}
 @media (hover:hover){ #brand:hover,.rail-logo:hover{transform:scale(1.03)} }
 
-/* ---------- right menu (pro drawer) items stagger in --------------- */
-#proDrawer.on .pro-btn,#proDrawer.on .pro-item{animation:sebDrawerItem 240ms var(--seb-glide) both}
-@keyframes sebDrawerItem{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
-#proDrawer.on .pro-grid .pro-btn:nth-child(2){animation-delay:15ms}
-#proDrawer.on .pro-grid .pro-btn:nth-child(3){animation-delay:30ms}
-#proDrawer.on .pro-grid .pro-btn:nth-child(4){animation-delay:45ms}
-#proDrawer.on .pro-grid .pro-btn:nth-child(5){animation-delay:60ms}
-#proDrawer.on .pro-grid .pro-btn:nth-child(6){animation-delay:75ms}
-#proDrawer.on .pro-grid .pro-btn:nth-child(n+7){animation-delay:90ms}
-.pro-card:nth-child(2){animation-delay:15ms}.pro-card:nth-child(3){animation-delay:30ms}
-.pro-card:nth-child(4){animation-delay:45ms}.pro-card:nth-child(5){animation-delay:60ms}
-.pro-card:nth-child(6){animation-delay:75ms}.pro-card:nth-child(n+7){animation-delay:90ms}
-.pro-item:nth-child(2){animation-delay:15ms}.pro-item:nth-child(3){animation-delay:30ms}
-.pro-item:nth-child(4){animation-delay:45ms}.pro-item:nth-child(n+5){animation-delay:60ms}
-.pro-screen .pro-top{animation:sebChildIn 260ms var(--seb-glide) both}
+/* ---------- right menu (pro drawer): one slide, no item stagger ---
+   The drawer slides once (220ms, opaque panel above); its buttons
+   and items do not fade/stagger inside it — that double fade over
+   a translucent panel was the ghost behind the drawer. Same for
+   Discovery/Photos cards and the pro-screen header: the screen
+   glide is the one motion. */
+#proDrawer.on .pro-btn,#proDrawer.on .pro-item{animation:none}
+@keyframes sebDrawerItem{from{opacity:.9;transform:translateX(6px)}to{opacity:1;transform:none}}
+.pro-card,.pro-item,.pro-photos figure{animation:none}
+.pro-screen .pro-top{animation:none}
+
+/* ---------- opaque sheets / drawers / panels -----------------------
+   No translucent surface over live content: the screen behind must
+   not ghost through a sheet, drawer, menu or panel while it moves.
+   (Scrims stay translucent on purpose — dimming is their job — but
+   the sheet/card on top of a scrim is solid.) !important beats the
+   theme-*.css color-mix(...,96%,transparent) tab bar / mini player. */
+#proDrawer,#proTab{background:#121114!important}
+.menu,#shortcuts,#mini,#tabbar,.pin-card,.tut-card,#toast{background:var(--card)!important}
+.wp-panel{background:#0d0d0f!important}
+#proViewer{background:#050507!important;animation:sebFadeIn 200ms var(--seb-glide) both}
+#proSkip{animation:sebSheetIn 200ms var(--seb-glide) both}
+/* Mini player + profile editor are sheets too: styles.css miniIn /
+   profEdIn started at opacity 0 / .4 over the live screen. */
+#mini:not([hidden]){animation:sebSheetIn 200ms var(--seb-glide) both}
+#mini.leaving{animation:sebToastOut 160ms var(--seb-glide) both}
+.prof-ed-card{background:var(--card);animation:sebSheetIn 220ms var(--seb-glide) both}
+/* Profile gate: theme gateIn/webGateIn/pcBeat faded every child in
+   from opacity 0 with stagger delays, stacked under the language/
+   profile dip. One floored entrance, no delays. body #intro prefix
+   matches/beats both themes' specificity; this file loads later. */
+body #intro .intro-body.gate,body #intro .gate-logo,body #intro .gate-title,
+body #intro .gate-sub,body #intro .gate-profiles,body #intro .gate-profile{
+  animation:sebChildIn 240ms var(--seb-glide) both;animation-delay:0ms}
 
 /* ---------- Watch Party: press feel only, panel keeps its beats ---- */
 .wp-panel{transform-origin:50% 100%}
@@ -257,14 +314,19 @@ body.dropping::after{animation:sebDropIn 180ms var(--seb-glide) both}
 #mini{transform-origin:100% 100%}
 #mini .icon:active{transform:scale(.94)}
 
-/* ---------- motion off / reduced motion: instant, everywhere ------- */
+/* ---------- motion off / reduced motion: instant, everywhere -------
+   Not "very fast": no animation, no transition, no slide, on any
+   element — screens, sheets, drawer (incl. its visibility delay in
+   seb-layout.css) and children all land in their final state. */
+body.no-motion *,body.no-motion *::before,body.no-motion *::after,
+body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="off"] *::after{
+  animation:none!important;transition:none!important;scroll-behavior:auto!important}
 body.no-motion .seb-ring,body.no-motion .seb-veil,
 body[data-motion="off"] .seb-ring,body[data-motion="off"] .seb-veil{display:none!important}
+body.no-motion #proDrawer,body[data-motion="off"] #proDrawer{transition:none!important}
 @media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;
+    scroll-behavior:auto!important}
   .seb-ring,.seb-veil{display:none!important}
-  #app .screen.seb-glide-in:not([hidden]),#modes .mode,.stats .stat,
-  .hero-kicker,.hero-title,.hero-sub,.hero-actions,.menu:not([hidden]),
-  #toast:not([hidden]),#pinDlg .pin-card,#tutorial .tut-card,
-  .gate-actions,.gate-foot{animation:none!important}
-  .track .fill,.mini-bar i,.rowbar i{transition:none!important}
+  #proDrawer{transition:none!important}
 }

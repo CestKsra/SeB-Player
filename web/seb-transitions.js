@@ -1,19 +1,25 @@
 'use strict'
-/* SeB motion 0.9.45 — "dynamic glide", shared by web + desktop.
+/* SeB motion 0.9.46 — "dynamic glide", shared by web + desktop.
+   0.9.46 ghost-overlap fix: the language/profile dip floors at
+   opacity .88 (was .25 — the old text ghosted through the new),
+   slides 6px instead of 12px, and stagger() refuses to animate
+   children while any screen transition is running.
    The heavy 0.9.42 effects are gone: no full-screen 3D flip (the shell
    never goes edge-on), no colour-wave overlay sweeping the screen, no
    frozen ghost clone of the leaving screen. What replaced them:
    - mode/screen change: ONE directional shared-axis glide in
-     seb-transitions.css (.seb-glide-in, 300ms, RTL-aware sign from
+     seb-transitions.css (.seb-glide-in, 220ms, RTL-aware sign from
      show()); the leaving screen hides instantly, so rapid switching
      always lands on the latest screen with no ghost left behind.
-   - language / profile change: quick crossfade + 12px directional
-     slide of the visible screen, text/RTL swap at the midpoint.
+   - language / profile change: shallow dip to opacity .88 + 6px
+     directional slide of the visible screen, text/RTL swap at the
+     midpoint. Never a deep fade: at .25 the outgoing language
+     showed through the incoming one as a ghost.
    - accent colour: variables swap instantly and only accent-coloured
      elements transition their colour (240ms, CSS); a small ring
      expands from the tapped swatch. No overlay crosses the screen.
    - theme: the old background colour is held as ONE solid, static
-     layer that only fades its opacity (240ms) while the new theme
+     layer that only fades its opacity (180ms) while the new theme
      swaps underneath — a single composited layer, no repaint of the
      UI per frame, unlike transitioning colours on every element.
    Everything animates transform/opacity only (plus colour on small
@@ -44,14 +50,14 @@
   /* Screen-transition clock: staggered children may only run when no
      screen glide is in flight (balanced-motion rule, no stacking). */
   var screenBusyUntil = 0
-  function markScreen (ms) { screenBusyUntil = Date.now() + (ms || 300) }
+  function markScreen (ms) { screenBusyUntil = Date.now() + (ms || 220) }
   function screenBusy () { return Date.now() < screenBusyUntil }
 
-  /* ---------- language / profile: crossfade + 12px slide ----------
+  /* ---------- language / profile: shallow dip + 6px slide ----------
      Only the visible screen moves (never the player picture: if the
-     player is up, fade only). Latest call wins: an interrupted swap
+     player is up, dip only). Latest call wins: an interrupted swap
      is applied immediately before the new one starts, so text can
-     never end up half-swapped. Total 280ms. */
+     never end up half-swapped. Total 220ms, opacity floor .88. */
   var glideState = null
   function glideTarget () {
     var intro = document.getElementById('intro')
@@ -70,16 +76,16 @@
     }
     var cur = { swap: swap, swapped: false, anims: [], el: el }
     glideState = cur
-    markScreen(280)
+    markScreen(220)
     var sign = rtl() ? -1 : 1
     var isPlayer = el.id === 'player'
     el.style.willChange = 'transform, opacity'
     var out = el.animate([
       { transform: 'translateX(0) scale(1)', opacity: 1 },
-      { transform: isPlayer ? 'none' : 'translateX(' + (-12 * sign) + 'px) scale(.992)', opacity: 0.25 }
-    ], { duration: 120, easing: 'cubic-bezier(.4,0,.7,.2)', fill: 'forwards' })
+      { transform: isPlayer ? 'none' : 'translateX(' + (-6 * sign) + 'px) scale(.998)', opacity: 0.88 }
+    ], { duration: 90, easing: 'cubic-bezier(.4,0,.7,.2)', fill: 'forwards' })
     cur.anims.push(out)
-    try { await Promise.race([out.finished, sleep(180)]) } catch (_) {}
+    try { await Promise.race([out.finished, sleep(140)]) } catch (_) {}
     if (glideState !== cur) return
     cur.swapped = true
     if (swap) swap()
@@ -90,11 +96,11 @@
     el2.style.willChange = 'transform, opacity'
     var sign2 = rtl() ? -1 : 1
     var back = el2.animate([
-      { transform: el2.id === 'player' ? 'none' : 'translateX(' + (12 * sign2) + 'px) scale(.992)', opacity: 0.25 },
+      { transform: el2.id === 'player' ? 'none' : 'translateX(' + (6 * sign2) + 'px) scale(.998)', opacity: 0.88 },
       { transform: 'translateX(0) scale(1)', opacity: 1 }
-    ], { duration: 160, easing: GLIDE, fill: 'forwards' })
+    ], { duration: 130, easing: GLIDE, fill: 'forwards' })
     cur.anims.push(back)
-    try { await Promise.race([back.finished, sleep(220)]) } catch (_) {}
+    try { await Promise.race([back.finished, sleep(180)]) } catch (_) {}
     if (glideState !== cur) return
     glideState = null
     cur.anims.forEach(function (a) { try { a.cancel() } catch (_) {} })
@@ -172,10 +178,10 @@
     ring(opts.sourceEl, opts.ringColor)
     var anim = el.animate([
       { opacity: 1 }, { opacity: 0 }
-    ], { duration: 240, easing: GLIDE, fill: 'forwards' })
+    ], { duration: 180, easing: GLIDE, fill: 'forwards' })
     var done = function () { if (veilEl === el) veilEl = null; el.remove() }
     anim.finished.then(done).catch(done)
-    setTimeout(done, 340)
+    setTimeout(done, 280)
   }
 
   /* ---------- small things ---------- */
@@ -186,14 +192,21 @@
       { transform: 'scale(1)' }, { transform: 'scale(1.035)' }, { transform: 'scale(1)' }
     ], { duration: 180, easing: GLIDE })
   }
-  /* Capped stagger, and only when no screen glide is running: during
-     a mode switch the glide is the one motion, children stay still. */
+  /* Capped stagger, and only when no screen transition is running:
+     during a mode switch / language dip the glide is the one motion
+     and children get NO entrance animation at all (not just a zero
+     delay — a floored fade stacked on the glide still ghosts).
+     The .seb-glide-in check covers a render that lands after show()
+     started the glide but before markScreen's clock matters; the
+     CSS kill rule in seb-transitions.css covers the reverse order. */
   function stagger (host, selector, cap) {
     if (!host) return
     var kids = host.querySelectorAll(selector)
-    var run = motionOn() && !screenBusy()
+    var run = motionOn() && !screenBusy() &&
+      !document.querySelector('.screen.seb-glide-in')
     var n = Math.min(kids.length, cap || 7)
     kids.forEach(function (k, i) {
+      k.style.animation = run ? '' : 'none'
       k.style.animationDelay = run && i < n ? Math.min(i * 15, 90) + 'ms' : '0ms'
     })
   }

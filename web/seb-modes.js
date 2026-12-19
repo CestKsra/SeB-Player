@@ -1,17 +1,17 @@
 'use strict'
-/* SeB modes 0.9.45 — update popup + mode identity colours:
+/* SeB modes 0.9.46 — update popup + mode identity colours:
    (1) the real update popup: fetched version.txt (same origin, no-store)
        compared with the running build AND the seen-version in
        localStorage; desktop/file origins fall back to the GitHub latest
        release tag. Manual check never fakes "up to date": it reports
        exactly what the fetch said, or that it could not check.
-   Per-mode entrance keyframes were removed in 0.9.45: they stacked a
+   Per-mode entrance keyframes were removed in 0.9.45, finished in 0.9.46: they stacked a
    second animation (clip-path/filter/rotateY) on top of the screen
    transition and read as lag. The one screen motion is now the
    directional glide in seb-transitions.css; modes keep their accent
    colour + shape language in seb-modes.css. */
 ;(function () {
-  var CURRENT = '0.9.45'
+  var CURRENT = '0.9.46'
   var RELEASES_API = 'https://api.github.com/repos/CestKsra/SeB-Player/releases/latest'
   var RELEASES_PAGE = 'https://github.com/CestKsra/SeB-Player/releases'
 

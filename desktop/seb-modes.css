@@ -1,9 +1,12 @@
-/* SeB modes 0.9.45 — per-mode identity: accent colour + shape language.
+/* SeB modes 0.9.46 — per-mode identity: accent colour + shape language.
+   0.9.46 ghost-overlap fix: entrances floor at opacity .9, the More
+   sheet is opaque, and Discovery/Photos cards no longer stagger
+   inside their screen's glide (see seb-transitions.css).
    The per-mode entrance keyframes (clip-path sweeps, filter blur,
    rotateY page, sparkle) are deleted: they stacked on top of the
    screen transition and caused the lag Shehab filmed. The single
    screen motion is the directional glide in seb-transitions.css.
-   Discovery/Photos keep a capped transform/opacity stagger only.
+   Discovery/Photos cards no longer stagger inside the screen glide.
    Motion off / reduced-motion kill it below. */
 :root{--mode-accent:#e8a33d}
 body[data-sec="home"]{--mode-accent:#e8a33d}
@@ -17,14 +20,14 @@ body[data-sec="discovery"]{--mode-accent:#e8c15a}
 body[data-sec="photos"]{--mode-accent:#e08aa8}
 body[data-sec="settings"]{--mode-accent:#c9c2b4}
 
-/* Discovery / Photos overlay cards: capped stagger (delays in
-   seb-transitions.css, max 90ms), transform/opacity only. */
-#proDiscover:not([hidden]) .pro-card{animation:modeRise 260ms cubic-bezier(.22,1,.36,1) both}
-#proDiscover:not([hidden]) .pro-shelf h3{animation:modeRise 240ms cubic-bezier(.22,1,.36,1) both}
-#proPhotos:not([hidden]) .pro-photos figure{animation:modeZoom 260ms cubic-bezier(.22,1,.36,1) both}
-@keyframes modeRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@keyframes modeZoom{from{opacity:0;transform:scale(.975)}to{opacity:1;transform:none}}
-@keyframes modeFade{from{opacity:0}to{opacity:1}}
+/* Discovery / Photos: the pro-screen glide (seb-transitions.css) is
+   the one motion — cards/figures/shelf heads do not stagger or fade
+   inside it. That stacking is what ghosted on the phone video. */
+#proDiscover:not([hidden]) .pro-card,#proDiscover:not([hidden]) .pro-shelf h3,
+#proPhotos:not([hidden]) .pro-photos figure{animation:none}
+@keyframes modeRise{from{opacity:.9;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes modeZoom{from{opacity:.92;transform:scale(.99)}to{opacity:1;transform:none}}
+@keyframes modeFade{from{opacity:.92}to{opacity:1}}
 /* mode shape language (kept from 0.9.37) */
 body[data-sec="music"] .row-item .thumb{border-radius:50%}
 body[data-sec="books"] .row-item .thumb{border-radius:4px 10px 10px 4px}
@@ -46,7 +49,10 @@ body[data-sec="photos"] .row-item .thumb{border-radius:18px}
 #moreSheet .more-scrim{position:absolute;inset:0;background:rgba(5,5,8,.62)}
 #moreSheet .more-card{position:absolute;left:10px;right:10px;bottom:calc(var(--tabbar-h,62px) + 14px + env(safe-area-inset-bottom));
   display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px;border-radius:20px;
-  background:color-mix(in srgb,var(--card) 96%,transparent);border:1px solid var(--line);
+  /* Opaque sheet: was color-mix(var(--card) 96%,transparent) fading
+     in from opacity 0 — the screen ghosted through it. Solid card,
+     floored fade, shorter slide. The scrim behind stays a dimmer. */
+  background:var(--card);border:1px solid var(--line);
   box-shadow:0 24px 60px -24px rgba(0,0,0,.85);animation:modeFade var(--slide,240ms) ease both}
 #moreSheet .more-item{display:flex;flex-direction:column;align-items:center;gap:6px;min-height:72px;justify-content:center;
   background:rgba(255,255,255,.04);border:1px solid transparent;border-radius:14px;color:var(--ink,#eee);
@@ -78,9 +84,13 @@ body.pro-kids #setbtn,body.pro-kids #modes .mode:has(.dot-downloads){display:non
 #sebUpdatePop button.primary{background:var(--mode-accent);color:#171207;font-weight:700}
 #sebUpdatePop button:focus-visible{outline:2px solid var(--mode-accent);outline-offset:2px}
 
+/* Reduced motion / motion off: instant, everywhere (full kill
+   switch also in seb-transitions.css; repeated so this layer and
+   the update popup / More sheet hold on their own). */
 @media (prefers-reduced-motion:reduce){
-  #proDiscover:not([hidden]) .pro-card,#proPhotos:not([hidden]) .pro-photos figure,
-  #sebUpdatePop,#sebUpdatePop .card{animation:none!important}
+  *,*::before,*::after{animation:none!important;transition:none!important;
+    scroll-behavior:auto!important}
 }
-body.no-motion #proDiscover .pro-card,body.no-motion #proPhotos .pro-photos figure,
-body[data-motion="off"] #proDiscover .pro-card,body[data-motion="off"] #proPhotos .pro-photos figure{animation:none!important}
+body.no-motion *,body.no-motion *::before,body.no-motion *::after,
+body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="off"] *::after{
+  animation:none!important;transition:none!important;scroll-behavior:auto!important}

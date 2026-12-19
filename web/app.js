@@ -93,7 +93,7 @@ function show (name) {
   const prev = state.screen
   state.screen = name
   syncHeroVideo()
-  // Dynamic glide (0.9.45): the leaving screen hides instantly and the
+  // Dynamic glide (0.9.46): the leaving screen hides instantly and the
   // arriving one glides in (below) — one motion, no ghost clone, no 3D
   // flip. Rapid switching always lands on the latest screen and
   // playback/mini/party are untouched. Player arrival is fade-only
@@ -122,9 +122,9 @@ function show (name) {
       void el.offsetWidth // one read to restart the CSS glide, never in a loop
       if (prev !== name && window.SebTrans && SebTrans.motionOn()) {
         el.classList.add('seb-glide-in')
-        SebTrans.markScreen(300)
+        SebTrans.markScreen(220)
         clearTimeout(el._sebGlideTimer)
-        el._sebGlideTimer = setTimeout(() => el.classList.remove('seb-glide-in'), 340)
+        el._sebGlideTimer = setTimeout(() => el.classList.remove('seb-glide-in'), 260)
       }
       if (prev !== name) {
         const tEl = $(name === 'home' ? 'brand' : 'title')
@@ -1521,7 +1521,7 @@ async function syncPull () {
   }
 }
 
-const SEB_VERSION = '0.9.45'
+const SEB_VERSION = '0.9.46'
 async function readVersion () {
   try { if (window.seb.version) return await window.seb.version() } catch (_) {}
   try { const r = await fetch('version.txt'); const v=(await r.text()).trim(); if(v) return v } catch (_) {}
@@ -1686,7 +1686,7 @@ function wireSettings () {
           // Accent: variables swap now, accent-coloured elements
           // transition their colour, a ring expands from the swatch.
           // Theme: old background held as one fading solid layer.
-          // No overlay ever sweeps the screen (0.9.45).
+          // No overlay ever sweeps the screen (0.9.46).
           paintSettings()
           if (fx.kind === 'theme') {
             SebTrans.themeChange(() => { applyProfile(); paintSettings() },
