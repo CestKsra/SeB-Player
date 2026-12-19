@@ -450,4 +450,36 @@ if (shotArg) {
     } catch (e) { console.log('SHOT FAILED: ' + e.message) }
   }, delay)
 }
+// Frame harness (proof runs only): --seb-frames=<dir> captures this window on
+// a fixed cadence with a wall-clock name per frame, so an animation can be
+// replayed frame by frame and each frame matched to the moment it shows.
+// Not part of the shipped UI.
+const framesArg = process.argv.find((a) => a.startsWith('--seb-frames='))
+if (framesArg) {
+  const dir = framesArg.split('=')[1]
+  const num = (flag, dflt) => {
+    const a = process.argv.find((x) => x.startsWith(flag + '='))
+    return a ? Number(a.split('=')[1]) : dflt
+  }
+  const every = num('--seb-frames-every', 40)
+  const total = num('--seb-frames-ms', 4000)
+  const start = num('--seb-frames-start', 1200)
+  try { fs.mkdirSync(dir, { recursive: true }) } catch (_) {}
+  let n = 0
+  let stopAt = 0
+  const tick = async () => {
+    if (!uiWin || uiWin.isDestroyed()) { if (Date.now() < stopAt) setTimeout(tick, every); return }
+    try {
+      const shot = await uiWin.webContents.capturePage()
+      const img = shot.getSize().width > 640 ? shot.resize({ width: 640 }) : shot
+      const ts = Date.now()
+      fs.writeFileSync(dir + '/' + String(ts) + '.png', img.toPNG())
+      fs.appendFileSync(dir + '/index.txt', ts + ' ' + n + '\n')
+      n++
+    } catch (e) { console.log('FRAME FAILED: ' + e.message) }
+    if (Date.now() < stopAt) setTimeout(tick, every)
+    else console.log('FRAMES: ' + n + ' in ' + dir)
+  }
+  setTimeout(() => { stopAt = Date.now() + total; tick() }, start)
+}
 app.on('window-all-closed', () => { if (mpv) mpv.stop(); app.quit() })

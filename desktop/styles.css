@@ -2,8 +2,11 @@
   --bg:#0D0D0F; --card:#1C1A17; --card2:#262320; --line:#2E2A25;
   --text:#F4F1EA; --muted:#AAA49B; --amber:#D9A441;
   --video:#D98A6A; --audio:#9B7BE0; --docs:#5B84D6; --books:#63B27A;
-  /* One motion scale for the whole desktop shell: press, panel, screen. */
+  /* One motion scale for the whole desktop shell: press, panel, screen.
+     --slide is the screen-change beat, in the band where a person can see it;
+     --spring settles a pressed surface back without wobbling. */
   --t1:120ms; --t2:180ms; --t3:280ms; --ease:cubic-bezier(.2,.7,.2,1);
+  --slide:240ms; --ease-slide:cubic-bezier(.22,.9,.24,1); --spring:cubic-bezier(.34,1.26,.64,1);
 }
 html[data-theme="sepia"]{--bg:#171310;--card:#241E18;--card2:#2E2721;--line:#3A322A;--text:#F1E7D0;--muted:#B7A992}
 html[data-theme="light"]{--bg:#F6F4EF;--card:#FFFFFF;--card2:#F0ECE3;--line:#DCD5C8;--text:#1D1A16;--muted:#6B6357}
@@ -307,14 +310,21 @@ select.field{appearance:none;padding-right:10px}
    Short, small, and one direction only: nothing bounces, nothing loops, and
    nothing animates under the video while a file is playing. */
 @keyframes screenIn{from{opacity:0}to{opacity:1}}
-@keyframes screenRise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+/* A screen arrives from the side it belongs to on the rail: the new screen
+   slides in a short distance while it fades, so the switch reads as movement
+   rather than a swap. data-dir is set in show(). */
+@keyframes screenInL{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+@keyframes screenInR{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
 @keyframes rowIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes popIn{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
 
-.screen:not([hidden]){animation:screenRise .18s ease-out both}
+.screen:not([hidden]){animation:screenInL var(--slide) var(--ease-slide) both}
+.screen:not([hidden])[data-dir="r"]{animation-name:screenInR}
+.screen:not([hidden])[data-dir="flat"]{animation-name:screenIn;animation-duration:var(--t2)}
 /* The player only fades: its picture rect is mirrored to a native window, and
-   a moving transform would pull that window out of place for a frame. */
-#player.screen:not([hidden]){animation:screenIn .16s ease-out both}
+   a moving transform would pull that window out of place for a frame. It gets
+   the full slide duration so the fade is a transition you can see, not 3 frames. */
+#player.screen:not([hidden]){animation:screenIn var(--slide) var(--ease-slide) both}
 
 .list .row-item{animation:rowIn .2s ease-out both}
 .list .row-item:nth-child(1){animation-delay:0ms}
@@ -326,9 +336,13 @@ select.field{appearance:none;padding-right:10px}
 .list .row-item:nth-child(7){animation-delay:96ms}
 .list .row-item:nth-child(n+8){animation-delay:112ms}
 
-.mode{transition:background var(--t2) var(--ease),border-color var(--t2) var(--ease),transform var(--t1) var(--ease)}
+/* A card is a physical thing: it lifts on hover, compresses under the press,
+   and settles back on the spring when you let go. */
+.mode{transition:background var(--t2) var(--ease),border-color var(--t2) var(--ease),transform 240ms var(--spring)}
 .mode:hover{transform:translateY(-2px)}
-.mode:active{transform:translateY(0) scale(.99)}
+.mode:active{transform:translateY(0) scale(.978);transition-duration:var(--t1);transition-timing-function:var(--ease)}
+.row-item{transition:background var(--t2) var(--ease),border-color var(--t2) var(--ease),transform 200ms var(--spring)}
+.row-item:active{transform:scale(.994)}
 
 .menu{animation:popIn .14s ease-out both;transform-origin:top right}
 #toast{animation:popIn .16s ease-out both}
@@ -411,8 +425,6 @@ body::before{
 }
 #app{position:relative;z-index:1}
 
-.screen:not([hidden]){animation:sebIn .22s cubic-bezier(.2,.7,.3,1) both}
-@keyframes sebIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 
 @media (min-width:1024px){
   #app{
@@ -484,7 +496,14 @@ body::before{
 @keyframes menuIn{from{opacity:0;transform:translateY(-4px) scale(.985)}to{opacity:1;transform:none}}
 .menu:not([hidden]),#shortcuts:not([hidden]){animation:menuIn .14s cubic-bezier(.2,.7,.3,1) both;transform-origin:top right}
 #controls{transition:opacity var(--t2) var(--ease),transform var(--t2) var(--ease)}
-#card:not([hidden]){animation:cardIn .2s cubic-bezier(.2,.7,.3,1) both}
+#card:not([hidden]){animation:cardIn 220ms var(--ease-slide) both}
+@keyframes miniIn{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes miniOut{to{opacity:0;transform:translateY(10px) scale(.97)}}
+/* The mini player is the same object as the player bar, so it arrives from the
+   bottom edge it lives on and leaves the same way. */
+#mini:not([hidden]){animation:miniIn 220ms var(--ease-slide) both}
+#mini.leaving{animation:miniOut 170ms var(--ease) both}
+#controls.hidden-controls{opacity:0;transform:translateY(14px);pointer-events:none}
 .row-item,.mode,.chip,.ghost,.icon{will-change:auto}
 body.dropping::after{
   content:"Drop to play · several files to queue · a folder to queue · a subtitle to attach";
@@ -506,9 +525,30 @@ body.dropping::after{
 #intro[data-intro-theme="2"] .intro-bg{filter:hue-rotate(38deg) saturate(.95)}
 .intro-veil{position:absolute;inset:0;
   background:radial-gradient(120% 90% at 50% 45%,rgba(8,8,10,.06) 0%,rgba(8,8,10,.52) 62%,rgba(8,8,10,.88) 100%)}
-.intro-body{position:relative;z-index:2;width:min(620px,88vw);text-align:center;
-  animation:introIn .5s var(--ease) both}
-#intro.no-motion .intro-body{animation:none}
+.intro-body{position:relative;z-index:2;width:min(620px,88vw);text-align:center}
+/* The gate comes in on beats: the film first, then the wordmark, then the three
+   points one after another, then the buttons. Leaving is a door opening. */
+@keyframes filmIn{from{opacity:0;transform:scale(1.045)}to{opacity:1;transform:none}}
+@keyframes beatIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes doorOut{to{opacity:0;transform:scale(1.03)}}
+@keyframes veilOut{to{opacity:0}}
+#intro .intro-bg{animation:filmIn 1100ms ease-out both}
+#intro .intro-veil{animation:fadeIn 900ms ease-out both}
+#intro .intro-mark,#intro .intro-title,#intro .intro-sub,
+#intro .intro-point,#intro .intro-actions,#intro .intro-foot{animation:beatIn .46s var(--ease-slide) both}
+#intro .intro-mark{animation-delay:160ms}
+#intro .intro-title{animation-delay:250ms}
+#intro .intro-sub{animation-delay:330ms}
+#intro .intro-point:nth-child(1){animation-delay:430ms}
+#intro .intro-point:nth-child(2){animation-delay:520ms}
+#intro .intro-point:nth-child(3){animation-delay:610ms}
+#intro .intro-actions{animation-delay:720ms}
+#intro .intro-foot{animation-delay:800ms}
+#intro.leaving .intro-body{animation:doorOut 300ms var(--ease) both}
+#intro.leaving .intro-bg,#intro.leaving .intro-veil{animation:veilOut 300ms var(--ease) both}
+#intro.no-motion .intro-body,#intro.no-motion .intro-bg,#intro.no-motion .intro-veil{animation:none}
+#intro.no-motion .intro-mark,#intro.no-motion .intro-title,#intro.no-motion .intro-sub,
+#intro.no-motion .intro-point,#intro.no-motion .intro-actions,#intro.no-motion .intro-foot{animation:none}
 @keyframes introIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .intro-mark{font-size:15px;font-weight:700;letter-spacing:.24em;color:var(--amber);text-transform:uppercase}
 .intro-title{font-size:34px;font-weight:600;letter-spacing:-.5px;margin:14px 0 10px;line-height:1.15}
@@ -702,8 +742,13 @@ body.web #bar{background:transparent}
 .only-web,#intro:not(.web) .intro-web,#intro:not(.web) .intro-mark em{display:none}
 #intro.web .only-desktop{display:none}
 #intro.web .only-web{display:inline}
-#intro.web{background:radial-gradient(1200px 700px at 50% -10%,#17140f 0%,#0B0B0D 60%)}
-#intro.web .intro-bg,#intro.web .intro-veil{display:none}
+/* The web gate is the same gate: same film, framed for the window it opens in,
+   with the dock under it. The orbs were a stand-in for the film and are gone,
+   so nothing warm sits at the edge of a phone screen. */
+#intro.web{background:#0B0B0D}
+#intro.web .intro-bg{display:block}
+#intro.web .intro-orb{display:none}
+#intro.web .intro-veil{background:radial-gradient(120% 90% at 50% 45%,rgba(8,8,10,.10) 0%,rgba(8,8,10,.55) 60%,rgba(8,8,10,.90) 100%)}
 .intro-web{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .intro-orb{position:absolute;width:520px;height:520px;border-radius:50%;filter:blur(70px);opacity:.5}
 .intro-orb-a{background:radial-gradient(circle,var(--amber) 0%,transparent 70%);left:-140px;top:-160px;
@@ -735,7 +780,7 @@ body.web .hello{margin-top:16px;line-height:1.5}
    390: the rail becomes a bottom bar, the tour and the gate size to the
    viewport, and nothing is allowed to be wider than the screen. */
 html,body{max-width:100%;overflow-x:hidden}
-.tut-card{width:min(520px,calc(100vw - 28px));max-height:calc(100vh - 40px);overflow:auto;
+.tut-card{transition:transform 240ms var(--ease-slide),opacity 200ms var(--ease);width:min(520px,calc(100vw - 28px));max-height:calc(100vh - 40px);overflow:auto;
   background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;
   text-align:start;animation:introIn .22s var(--ease) both}
 .tut-text,.tut-title{overflow-wrap:anywhere}

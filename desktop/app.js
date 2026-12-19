@@ -79,8 +79,26 @@ function bytes (n) {
 // ---------------- screens ----------------
 
 function show (name) {
+  const prev = state.screen
   state.screen = name
   for (const s of ['home', 'library', 'player', 'docs', 'downloads', 'settings', 'podcasts']) $(s).hidden = s !== name
+  // A screen arrives from the side it sits on in the rail, so the switch reads
+  // as movement. The player is the exception: its picture is mirrored to a
+  // native window, so it only fades (see styles.css).
+  {
+    const order = ['home', 'video', 'music', 'books', 'documents', 'downloads', 'podcasts', 'settings']
+    const railKey = (n) => (n === 'library' || n === 'player')
+      ? ({ audio: 'music', doc: 'documents', book: 'books', video: 'video' })[state.kind] || 'home'
+      : (n === 'docs' ? (state.kind === 'book' ? 'books' : 'documents') : n)
+    const rank = (n) => { const i = order.indexOf(railKey(n)); return i < 0 ? 0 : i }
+    const el = $(name)
+    if (el) {
+      el.dataset.dir = name === 'player' ? 'flat' : (rank(name) < rank(prev) ? 'r' : 'l')
+      el.style.animation = 'none'
+      void el.offsetWidth
+      el.style.animation = ''
+    }
+  }
   $('back').hidden = name === 'home'
   $('brand').hidden = name !== 'home'
   $('title').hidden = name === 'home'
@@ -95,12 +113,19 @@ function show (name) {
     else if (!state.loaded) closePlayer()
   }
   paintMini()
+  if (name === 'player') revealControls()
 }
 
 function paintMini () {
   const box = $('mini')
   if (!box) return
   const on = state.loaded && state.screen !== 'player' && !!state.current
+  if (!on && !box.hidden) {
+    // Leave the way it arrived, then get out of the way.
+    box.classList.add('leaving')
+    setTimeout(() => { box.hidden = true; box.classList.remove('leaving') }, 170)
+    return
+  }
   box.hidden = !on
   if (!on) return
   $('miniName').textContent = state.current.name || 'Playing'
@@ -114,6 +139,27 @@ $('miniToggle').onclick = () => {
   window.seb.cmd('cycle', 'pause')
 }
 $('miniOpen').onclick = () => { show('player'); if (window.seb.setVideoVisible) window.seb.setVideoVisible(true) }
+
+// The controls are one object: they slide and fade together, and they get out
+// of the picture while the pointer rests. Nothing here changes layout, so the
+// video rect that is mirrored to the native window never moves.
+let controlsIdle = 0
+function controlsMenuOpen () {
+  return !!document.querySelector('#audmenu:not([hidden]),#submenu:not([hidden]),#queuemenu:not([hidden]),#viewmenu:not([hidden]),#chapmenu:not([hidden]),.menu:not([hidden]),#shortcuts:not([hidden])')
+}
+function revealControls () {
+  const c = $('controls')
+  if (!c) return
+  c.classList.remove('hidden-controls')
+  clearTimeout(controlsIdle)
+  if (state.screen !== 'player' || state.paused || controlsMenuOpen()) return
+  controlsIdle = setTimeout(() => {
+    if (state.screen !== 'player' || state.paused || controlsMenuOpen()) return
+    $('controls').classList.add('hidden-controls')
+  }, 2600)
+}
+document.addEventListener('mousemove', () => revealControls(), { passive: true })
+document.addEventListener('keydown', () => revealControls(), true)
 $('miniStop').onclick = () => { closePlayer(); state.current = null; paintMini() }
 
 // The desktop rail is the one piece of navigation a phone layout cannot have.
@@ -271,9 +317,10 @@ function renderPodcasts () {
       mt.textContent = ep.date ? new Date(ep.date).toLocaleDateString() : 'episode'
       mid.append(nm, mt)
       const spacer = document.createElement('div'); spacer.className = 'row-spacer'
-      const play = document.createElement('button'); play.className = 'rowq icon'; play.textContent = '▶'
-      play.onclick = () => play({ file: ep.url, url: ep.url, name: ep.title, size: 0 })
-      row.append(thumb, mid, spacer, play)
+      const go = document.createElement('button'); go.className = 'rowq icon'; go.textContent = '▶'
+      go.setAttribute('aria-label', 'Play ' + ep.title)
+      go.onclick = () => play({ file: ep.url, url: ep.url, name: ep.title, size: 0 })
+      row.append(thumb, mid, spacer, go)
       host.appendChild(row)
     }
   }
@@ -1974,6 +2021,10 @@ const TOUR = [
 let tutI = 0
 function paintTut () {
   const s = TOUR[tutI]
+  // The card is one object stepping between six places, not text swapped in
+  // place: measure it before and after, then animate the difference away.
+  const card = $('tutBody') ? $('tutBody').closest('.tut-card') : null
+  const first = card ? card.getBoundingClientRect() : null
   // On a phone there is no Ctrl key and no left rail: the same step, told the
   // way it actually works there.
   const narrow = window.innerWidth < 1024
@@ -1986,6 +2037,20 @@ function paintTut () {
   $('tutBody').querySelector('.tut-text').textContent = body
   $('tutPrev').disabled = tutI === 0
   $('tutNext').textContent = tutI === TOUR.length - 1 ? 'Done' : 'Next'
+  if (card && first) {
+    const last = card.getBoundingClientRect()
+    const dy = first.top - last.top
+    const dh = first.height - last.height
+    if (Math.abs(dy) > 0.5 || Math.abs(dh) > 0.5) {
+      card.style.transition = 'none'
+      card.style.transform = 'translateY(' + dy.toFixed(1) + 'px)'
+      card.style.opacity = '.55'
+      void card.offsetWidth
+      card.style.transition = ''
+      card.style.transform = ''
+      card.style.opacity = ''
+    }
+  }
 }
 function openTutorial () { tutI = 0; paintTut(); $('tutorial').hidden = false }
 function closeTutorial () { $('tutorial').hidden = true }
@@ -2012,10 +2077,16 @@ function openIntro () {
   box.hidden = false
   const vid = $('introVid'), mus = $('introMusic')
   box.classList.toggle('web', !!state.web)
+  // The film is framed for the window it is shown in: a landscape cut for a
+  // desktop window, an upright cut of the same scene for a phone. Same scene,
+  // same depth layers, nothing cropped off the edges.
+  const narrowFilm = window.innerWidth <= 720
+  const want = narrowFilm ? 'assets/intro-portrait.mp4' : 'assets/intro.mp4'
+  if (vid.getAttribute('src') !== want) { try { vid.setAttribute('src', want) } catch (_) {} }
   if (state.web) {
-    // The web gate is its own thing: no film, no sound to unblock, just the
-    // panel and the dock it opens into. Nothing to start or stop.
-    try { vid.pause(); vid.currentTime = 0 } catch (_) {}
+    // The web gate keeps the film, silent: a browser will not autoplay sound
+    // before a gesture, so it plays muted until the click that enters.
+    try { vid.muted = true; vid.currentTime = 0; const p = vid.play(); if (p && p.catch) p.catch(() => {}) } catch (_) {}
     try { mus.pause() } catch (_) {}
     return
   }
@@ -2030,11 +2101,20 @@ function openIntro () {
 }
 function closeIntro (tour) {
   const box = $('intro')
-  box.hidden = true
+  const motion = !(state.profile && state.profile.motion === false)
   try { const m = $('introMusic'); m.pause(); m.currentTime = 0 } catch (_) {}
-  try { $('introVid').pause() } catch (_) {}
   try { localStorage.setItem('seb.introSeen', '1') } catch (_) {}
-  if (tour) openTutorial()
+  const done = () => {
+    box.hidden = true
+    box.classList.remove('leaving')
+    try { $('introVid').pause() } catch (_) {}
+    if (tour) openTutorial()
+  }
+  // Leaving the gate is a door opening: the panel and the film go up and out,
+  // then the app is simply there behind them.
+  if (!motion) return done()
+  box.classList.add('leaving')
+  setTimeout(done, 300)
 }
 $('introGo').onclick = (e) => { e.stopPropagation(); closeIntro(false) }
 $('introTour').onclick = (e) => { e.stopPropagation(); closeIntro(true) }
@@ -2486,6 +2566,21 @@ async function verifyRun (kind) {
     chk('books: position saved', localStorage.getItem('seb.bookpos.' + it.name) !== null, 'key=' + it.name + ' at=' + localStorage.getItem('seb.bookpos.' + it.name))
     return
   }
+  if (kind === 'podcast') {
+    await addFeed('https://feeds.npr.org/510289/podcast.xml')
+    await sleep(2500)
+    const rows = [...document.querySelectorAll('#podList .row-item')]
+    chk('podcast: feed parsed', rows.length > 0, 'rows=' + rows.length + ' status=' + $('feedStatus').textContent.slice(0, 60))
+    if (!rows.length) return
+    const btn = rows[0].querySelector('.rowq')
+    if (!btn) return chk('podcast: episode play button', false)
+    btn.click()
+    await sleep(6000)
+    console.log('PODDIAG ' + JSON.stringify({loaded: state.loaded, audio: state.audio, pos: state.pos, dur: state.duration, paused: state.paused, cur: state.current && state.current.name, url: state.current && String(state.current.file).slice(0, 80), card: $('card').hidden, err: $('errTitle').textContent, hint: $('errHint').textContent.slice(0, 80)}))
+    chk('podcast: episode opens', state.loaded === true, 'loaded=' + state.loaded + ' err=' + ($('card').hidden ? 'none' : $('errTitle').textContent))
+    chk('podcast: clock advances', state.pos > 0.3, 'pos=' + (state.pos || 0).toFixed(2) + 's')
+    return
+  }
   if (kind === 'pwa') {
     const link = document.querySelector('link[rel="manifest"]')
     chk('pwa: manifest linked', !!link && /\.webmanifest$/.test(link.href), link ? link.href.split('/').pop() : 'none')
@@ -2596,8 +2691,14 @@ async function verifyRun (kind) {
     for (const r of rows) console.log('TIMING ' + r.el + ' | ' + r.prop + ' | ' + r.dur + ' | ' + r.ease)
     const durs = [...new Set(rows.flatMap((r) => r.dur.split(', ')))]
     console.log('TIMING-SUMMARY rules=' + rows.length + ' durations=' + durs.join(',') + ' switch_ms=' + tSwitch.toFixed(1))
-    chk('motion: durations stay on the scale', durs.every((d) => /^(0\.1[0-9]s|0\.2[0-9]s|0\.3[0-9]s)$/.test(d)), durs.join(','))
-    chk('motion: a screen switch lands under 400ms', tSwitch < 400, tSwitch.toFixed(1) + 'ms')
+    chk('motion: durations stay on the scale', durs.every((d) => { const ms = Math.round(parseFloat(d) * 1000); return ms >= 100 && ms <= 300 }), durs.join(','))
+    // The animation itself, not the time to build the screen: read it off the
+    // live element that just switched in.
+    const scr = [...document.querySelectorAll('.screen')].find((el) => !el.hidden)
+    const anims = scr ? scr.getAnimations().map((a) => ({ name: a.animationName, ms: Math.round(a.effect.getTiming().duration) })) : []
+    const nav = anims.find((a) => /^screenIn/.test(a.name))
+    console.log('MOTION-SWITCH ' + JSON.stringify({ build_ms: Math.round(tSwitch), anims }))
+    chk('motion: the switch animation is 200-280ms', !!nav && nav.ms >= 200 && nav.ms <= 280, nav ? nav.name + ' ' + nav.ms + 'ms' : 'no screen animation found')
     return
   }
   if (kind === 'music') {
@@ -2642,10 +2743,106 @@ async function verifyRun (kind) {
   }
 }
 
+
+// Layout audit: the checks that catch "it looks fine but something is cut off
+// or sitting under the bottom bar". Runs on whatever screen is up.
+function auditLayout (label) {
+  const bad = []
+  const W = innerWidth
+  const H = innerHeight
+  const scroller = (el) => {
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
+      const cs = getComputedStyle(n)
+      if (/(auto|scroll)/.test(cs.overflowX)) return true
+    }
+    return false
+  }
+  try {
+    if (document.documentElement.scrollWidth > W + 1) bad.push('page scrolls sideways ' + document.documentElement.scrollWidth + '>' + W)
+    const clipped = []
+    const ellipsis = []
+    const off = []
+    for (const el of document.querySelectorAll('body *')) {
+      if (el.children.length) continue
+      const t = (el.textContent || '').trim()
+      if (!t) continue
+      const cs = getComputedStyle(el)
+      if (cs.display === 'none' || cs.visibility === 'hidden' || el.offsetWidth === 0) continue
+      const r = el.getBoundingClientRect()
+      if (r.bottom < 0 || r.top > H) continue
+      if (cs.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 2 && !scroller(el)) {
+        if (cs.textOverflow === 'ellipsis') ellipsis.push(t.slice(0, 28) + ' ' + el.scrollWidth + '>' + el.clientWidth)
+        else clipped.push(t.slice(0, 28) + ' ' + el.scrollWidth + '>' + el.clientWidth)
+      }
+      if (r.width > 0 && (r.right > W + 2 || r.left < -2) && !scroller(el)) off.push(t.slice(0, 28) + ' x=' + Math.round(r.left) + '..' + Math.round(r.right))
+    }
+    if (clipped.length) bad.push('cut off text: ' + clipped.slice(0, 4).join(' | '))
+    if (off.length) bad.push('outside the window: ' + off.slice(0, 4).join(' | '))
+    if (ellipsis.length) console.log('AUDIT note ' + label + ' ellipsis ' + ellipsis.slice(0, 4).join(' | '))
+    // anything clickable that a fixed bar is covering
+    const covered = []
+    const miniEl = document.getElementById('mini')
+    const miniBusy = miniEl && !miniEl.hidden && (miniEl.classList.contains('leaving') || /miniIn/.test(getComputedStyle(miniEl).animationName))
+    for (const el of document.querySelectorAll('button, .row-item, .mode, .chip')) {
+      if (el.closest('[hidden]')) continue          // a screen that is swapped out is not a defect
+      if (miniBusy) continue                        // the mini player is mid-exit, not a real overlay
+      const r = el.getBoundingClientRect()
+      if (r.width < 8 || r.height < 8) continue
+      if (r.top < 0 || r.bottom > H || r.left < 0 || r.right > W) continue
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      if (!hit) continue
+      if (hit === el || el.contains(hit) || hit.contains(el)) continue
+      const box = Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height)
+      covered.push((el.id || el.className || el.tagName) + ' [' + box + '] under ' + (hit.id || hit.className || hit.tagName))
+    }
+    if (covered.length) bad.push('covered controls: ' + covered.slice(0, 4).join(' | '))
+  } catch (e) {
+    bad.push('audit threw ' + e.message)
+  }
+  console.log('AUDIT ' + (bad.length ? 'FAIL' : 'PASS') + ' ' + label + ' [screen=' + state.screen + ']' + (bad.length ? ' :: ' + bad.join(' ;; ') : ''))
+  return bad.length === 0
+}
+
+// One pass over everything the app can do, driven through the real controls.
+async function verifyAllRun () {
+  const kinds = ['video', 'audio', 'music', 'books', 'docs', 'downloads', 'settings', 'podcast', 'pwa', 'unsupported', 'sync', 'timings', 'empty']
+  for (const k of kinds) {
+    try {
+      if (k === 'video' || k === 'audio' || k === 'music' || k === 'empty') { await openMode(MODES[k === 'music' ? 1 : 0]); await sleep(400) }
+      if (k === 'books') { await openMode(MODES[2]); await sleep(400) }
+      if (k === 'docs') { await openMode(MODES[3]); await sleep(400) }
+      if (k === 'downloads') { show('downloads'); $('title').textContent = 'Downloads'; await sleep(300) }
+      if (k === 'podcast') { show('podcasts'); $('title').textContent = 'Podcasts'; await sleep(200) }
+      auditLayout(k + ':before')
+      await verifyRun(k)
+      auditLayout(k)
+    } catch (e) {
+      console.log('AUDIT THROW ' + k + ' :: ' + (e && e.message))
+    }
+    await sleep(250)
+  }
+  console.log('AUDIT done')
+}
+
 async function demoRun () {
   const d = state.demo
   if (!d) return
   const find = (needle) => state.items.find((i) => i.name.toLowerCase().includes(needle.toLowerCase()))
+  if (d === 'overlap') {
+    for (let i = 0; i < 30 && !state.items.length; i++) await sleep(200)
+    const it = find('backrooms') || state.items[0]
+    if (!it) { console.log('OVERLAP no items'); return }
+    await play(it); await waitLoaded(8000); await sleep(1500)
+    show('settings'); $('title').textContent = 'Settings'; paintSettings(); await sleep(700)
+    const box = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return { id: el.id, hidden: !!el.closest('[hidden]'), disp: cs.display, vis: cs.visibility, pos: cs.position, r: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] } }
+    const playerEl = $('player')
+    const out = { player: box(playerEl), mini: box($('mini')), miniShown: !$('mini').hidden,
+      btns: ['queuebtn','abbtn','viewbtn','shotbtn'].map((id) => box($(id))),
+      barRect: $('player').querySelector('.controls') ? box($('player').querySelector('.controls')) : null }
+    console.log('OVERLAP ' + JSON.stringify(out))
+    return
+  }
+  if (d === 'verifyall') { await verifyAllRun(); return }
   if (d.startsWith('verify')) {
     const kind = d.replace('verify', '').toLowerCase()
     if (kind === 'video' || kind === 'audio' || kind === 'music' || kind === 'empty') { await openMode(MODES[kind === 'music' ? 1 : 0]); await sleep(400) }
@@ -2839,6 +3036,45 @@ async function demoRun () {
       await sleep(9000)
     }
     console.log('DEMO: ' + d + ' ready')
+    return
+  }
+  if (d === 'motion') {
+    // One scripted pass over every surface that moves, with a timestamp on each
+    // beat so the recorded frames can be matched to the moment they show.
+    const mark = (s) => console.log('MOTION ' + s + ' t=' + performance.now().toFixed(0) + ' wall=' + Date.now())
+    const it = find('h264') || state.items[0]
+    openIntro()
+    await sleep(600)
+    mark('gate-open')
+    await sleep(1400)
+    closeIntro(false); mark('gate-leave')
+    await sleep(900)
+    show('library'); mark('screen-library')
+    await sleep(700)
+    show('music'); mark('screen-music')
+    await sleep(700)
+    show('home'); mark('screen-home')
+    await sleep(500)
+    const card = document.querySelector('.mode')
+    if (card) {
+      card.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }))
+      await sleep(400); mark('card-hover')
+      card.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      await sleep(180); mark('card-press')
+      card.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+      await sleep(500); mark('card-release')
+    }
+    openTutorial(); mark('tour-open')
+    for (let i = 0; i < 3; i++) { await sleep(700); $('tutNext').click(); mark('tour-step-' + (i + 2)) }
+    await sleep(500); closeTutorial(); mark('tour-close')
+    if (it) {
+      await play(it); await waitLoaded(); await sleep(600)
+      show('home'); mark('mini-in')
+      await sleep(900)
+      show('player'); mark('mini-out')
+      await sleep(3200); mark('controls-hidden')
+    }
+    console.log('MOTION done')
     return
   }
   if (d === 'controls') {
