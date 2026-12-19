@@ -1482,7 +1482,10 @@ async function play (it) {
   setTimeout(() => applySubStyle(), 300)
   $('queuebtn').textContent = state.userQueue.length ? 'QUEUE ' + state.userQueue.length : 'QUEUE'
   $('subbtn').hidden = audio
-  $('audbtn').hidden = audio
+  // A browser reports no audio tracks at all, so on the web the chip would open
+  // an empty menu and talk about mpv. Only offer it when there is a real choice.
+  const audTracks = state.tracks.filter((t) => t.type === 'audio').length
+  $('audbtn').hidden = audio || (state.web && audTracks < 2)
   $('npTitle').textContent = it.name
   $('npMeta').textContent = audio ? 'audio · ' + bytes(it.size) : ''
   if (window.seb.setVideoVisible) window.seb.setVideoVisible(!audio)
@@ -2497,6 +2500,7 @@ async function verifyRun (kind) {
     chk('video: speed chip', state.speed !== s0, s0 + 'x -> ' + state.speed + 'x')
     const subs = state.tracks.filter((t) => t.type === 'sub')
     chk('video: subtitle sidecar found', subs.length > 0, 'subs=' + subs.length + ' name=' + (subs[0] ? subs[0].title : ''))
+    if (state.web) chk('web: audio chip hidden when there is only one track', $('audbtn').hidden === true, 'hidden=' + $('audbtn').hidden)
     if (subs.length) {
       const sub0 = state.sid
       click('subbtn'); await sleep(500)
@@ -2842,6 +2846,7 @@ async function demoRun () {
     console.log('OVERLAP ' + JSON.stringify(out))
     return
   }
+  if (d === 'home') { show('home'); renderHome(); $('title').textContent = ''; await sleep(900); return }
   if (d === 'verifyall') { await verifyAllRun(); return }
   if (d.startsWith('verify')) {
     const kind = d.replace('verify', '').toLowerCase()

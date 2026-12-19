@@ -441,6 +441,14 @@ if (shotArg) {
   const delay = dArg ? Number(dArg.split('=')[1]) : 6000
   setTimeout(async () => {
     try {
+      // SEB_SHOT_CONTENT captures the window content 1:1 (no screen scaling),
+      // which is what a phone-width shot needs to be honest about its size.
+      if (process.env.SEB_SHOT_CONTENT === '1' && uiWin && !uiWin.isDestroyed()) {
+        const img = await uiWin.webContents.capturePage()
+        fs.writeFileSync(out, img.toPNG())
+        console.log('SHOT: ' + out + ' ' + JSON.stringify(img.getSize()))
+        return
+      }
       const sources = await desktopCapturer.getSources({
         types: ['screen'], thumbnailSize: { width: 1280, height: 800 }
       })
