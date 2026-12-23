@@ -1479,3 +1479,51 @@ body #intro .gate-foot{margin-top:14px;text-align:center}
   body #intro .gate-profile .gate-name{min-height:2.6em}
   body #intro .gate-profile .gate-last{min-height:2.7em}
 }
+
+/* ---------- 0.9.51 player chrome: overlay + one-hide fullscreen ----------
+   The controls bar overlays the player bottom instead of taking a layout
+   row, and the top bar + rail/tabbar hide together with it after the same
+   3s idle (body.chrome-hidden, app.js revealControls). While chrome is up
+   the picture leaves a measured strip (--controls-h, + tabbar on phones)
+   so the desktop native video window mirrored to #picture never paints
+   over the bar; chrome hidden collapses every strip and the picture is
+   full-bleed. Menus/shortcuts/toast/party overlay above the bar instead
+   of shrinking the stage. */
+#player{position:relative;padding:0}
+#stage{box-sizing:border-box;padding-bottom:var(--controls-h,76px);
+  transition:padding-bottom var(--t2) var(--ease)}
+body.chrome-hidden #stage{padding-bottom:0}
+#player #controls{position:absolute;left:0;right:0;bottom:0;z-index:35;
+  background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--bg) 94%,transparent) 42%);
+  border-top:0;transition:opacity var(--t2) var(--ease),transform var(--t2) var(--ease),bottom var(--t2) var(--ease)}
+#menuHost,#shortcuts{position:absolute;left:0;right:0;bottom:var(--controls-h,76px);z-index:34}
+#toast{position:absolute;left:18px;bottom:calc(var(--controls-h,76px) + 10px);z-index:36;margin:0}
+#partyHost{bottom:calc(var(--controls-h,76px) + 12px)}
+#bar,#rail,#tabbar{transition:opacity var(--t2) var(--ease),transform var(--t2) var(--ease),height var(--t2) var(--ease)}
+body.chrome-hidden #bar,body.chrome-hidden #rail,body.chrome-hidden #tabbar,body.chrome-hidden #proTab{
+  opacity:0;visibility:hidden;pointer-events:none}
+body.chrome-hidden #tabbar{transform:translateY(110%)}
+@media (max-width:1023px){
+  #player{padding-bottom:0}
+  #stage{padding-bottom:calc(var(--controls-h,76px) + var(--tabbar-h,62px))}
+  body.chrome-hidden #stage{padding-bottom:0}
+  #player #controls{bottom:var(--tabbar-h,62px)}
+  body.chrome-hidden #player #controls{bottom:0}
+  #menuHost,#shortcuts{bottom:calc(var(--controls-h,76px) + var(--tabbar-h,62px))}
+  #toast{bottom:calc(var(--controls-h,76px) + var(--tabbar-h,62px) + 10px)}
+  #partyHost{bottom:calc(var(--controls-h,76px) + var(--tabbar-h,62px) + 12px)}
+  /* body.web included: theme-web.css loads after this file and its
+     body.web #bar height otherwise wins, leaving a 58px empty band
+     above the picture instead of full-bleed (audit 0.9.51). */
+  body.chrome-hidden #bar,body.web.chrome-hidden #bar{height:0;min-height:0;padding-top:0;padding-bottom:0;overflow:hidden}
+}
+@media (min-width:1024px){
+  /* Desktop shell: rail column + top bar row collapse with the chrome. */
+  body.chrome-hidden #app{grid-template-columns:0 minmax(0,1fr)}
+  body.chrome-hidden #bar{height:0;min-height:0;padding-top:0;padding-bottom:0;overflow:hidden}
+  /* Web shell: rail+bar share the top nav row; collapse the row and the
+     player top padding that clears it. */
+  body.web.chrome-hidden #app{grid-template-columns:minmax(0,1fr);grid-template-rows:0 minmax(0,1fr)}
+  body.web.chrome-hidden #player{padding-top:0}
+}
+body.chrome-hidden #player,body.chrome-hidden #player *{cursor:none!important}

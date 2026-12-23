@@ -146,6 +146,9 @@ function show (name) {
   // Leaving the player no longer stops the file: it keeps playing and the mini
   // player takes over until the player screen is back.
   if (name !== 'player') {
+    document.body.classList.remove('chrome-hidden')
+    const cc = $('controls'); if (cc) cc.classList.remove('hidden-controls')
+    const pp = $('player'); if (pp) pp.classList.remove('controls-hidden')
     if (state.loaded && !state.audio) { if (window.seb.setVideoVisible) window.seb.setVideoVisible(false) }
     else if (!state.loaded) closePlayer()
   }
@@ -197,7 +200,19 @@ $('miniOpen').onclick = () => { show('player'); if (window.seb.setVideoVisible) 
 const CONTROLS_HIDE_MS = 3000
 let controlsIdle = 0
 function controlsMenuOpen () {
-  return !!document.querySelector('#audmenu:not([hidden]),#submenu:not([hidden]),#queuemenu:not([hidden]),#viewmenu:not([hidden]),#chapmenu:not([hidden]),.menu:not([hidden]),#shortcuts:not([hidden])')
+  // Watch Party panel included: hiding the chrome (and cursor) while the
+  // party panel/chat is open would strand it over a cursor-less picture.
+  return !!document.querySelector('#audmenu:not([hidden]),#submenu:not([hidden]),#queuemenu:not([hidden]),#viewmenu:not([hidden]),#chapmenu:not([hidden]),.menu:not([hidden]),#shortcuts:not([hidden]),.wp-panel:not([hidden])')
+}
+// The controls bar overlays the player (styles.css 0.9.51); its measured
+// height reserves the strip the picture leaves for it while chrome is up,
+// so the desktop native video window (mirrored to #picture) never paints
+// over the bar. Chrome hidden -> strip collapses -> picture is full-bleed.
+function measureControls () {
+  const c = $('controls')
+  if (!c || c.classList.contains('hidden-controls')) return
+  const h = Math.round(c.getBoundingClientRect().height)
+  if (h) document.documentElement.style.setProperty('--controls-h', h + 'px')
 }
 function controlsCanHide () {
   return state.screen === 'player' && state.loaded && !state.paused &&
@@ -207,8 +222,10 @@ function revealControls () {
   const c = $('controls')
   if (!c) return
   c.classList.remove('hidden-controls')
+  document.body.classList.remove('chrome-hidden')
   const p = $('player')
   if (p) p.classList.remove('controls-hidden')
+  measureControls()
   clearTimeout(controlsIdle)
   if (!controlsCanHide()) return
   controlsIdle = setTimeout(() => {
@@ -216,6 +233,9 @@ function revealControls () {
     // inside the 3s must cancel the hide, not just delay the scheduling.
     if (!controlsCanHide()) return
     $('controls').classList.add('hidden-controls')
+    // Top bar + rail/tabbar go with the controls: one chrome, one hide,
+    // so the picture reads fullscreen instead of framed by app furniture.
+    document.body.classList.add('chrome-hidden')
     const pl = $('player')
     if (pl) pl.classList.add('controls-hidden')
   }, CONTROLS_HIDE_MS)
@@ -224,6 +244,7 @@ document.addEventListener('mousemove', () => revealControls(), { passive: true }
 document.addEventListener('pointerdown', () => revealControls(), { passive: true })
 document.addEventListener('touchstart', () => revealControls(), { passive: true })
 document.addEventListener('keydown', () => revealControls(), true)
+window.addEventListener('resize', () => measureControls())
 $('miniStop').onclick = () => { closePlayer(); state.current = null; paintMini() }
 
 // The desktop rail is the one piece of navigation a phone layout cannot have.
@@ -1381,8 +1402,9 @@ function paintChips (hostId, value) {
 
 const SYNC_KEY = 'seb.sync.v1'
 
-// The sync worker this build ships pointed at, so a fresh install only needs the key.
-const SYNC_DEFAULT_URL = 'https://seb-sync.shehabem60.workers.dev'
+// No default sync endpoint ships in the public build: enter your own
+// sync worker URL + key in Settings (existing saved sync settings are kept).
+const SYNC_DEFAULT_URL = ''
 function loadSync () {
   try { return Object.assign({ url: SYNC_DEFAULT_URL, key: '', rev: 0, last: '' }, JSON.parse(localStorage.getItem(SYNC_KEY) || '{}') || {}) } catch (_) { return { url: SYNC_DEFAULT_URL, key: '', rev: 0, last: '' } }
 }
@@ -1542,7 +1564,7 @@ async function syncPull () {
   }
 }
 
-const SEB_VERSION = '0.9.50'
+const SEB_VERSION = '0.9.51'
 async function readVersion () {
   try { if (window.seb.version) return await window.seb.version() } catch (_) {}
   try { const r = await fetch('version.txt'); const v=(await r.text()).trim(); if(v) return v } catch (_) {}
@@ -3480,7 +3502,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 't' || k === 'T') { togglePin(); return }
   if (k === 'q' || k === 'Q') { $('queuemenu').hidden ? openQueueMenu() : closeMenus(); return }
   if (k === '?') { toggleKeys(); return }
-  if (k === 'Escape') { if (!$('shortcuts').hidden) toggleKeys(false); return }
+  if (k === 'Escape') { if (!$('shortcuts').hidden) toggleKeys(false); else closeMenus(); return }
   if (/^[0-9]$/.test(k) && state.duration) { seekTo((state.duration / 1000) * (Number(k) / 10)); return }
 })
 
@@ -3620,7 +3642,7 @@ $('bookTheme').onclick = () => {
 $('errRetry').onclick = () => { if (state.current) play(state.current) }
 $('errBack').onclick = () => { show('library'); $('title').textContent = 'Video' }
 $('errDesktop').onclick = () => {
-  const url = 'https://github.com/CestKsra/SeB-Player/releases'
+  const url = 'https://seb-downloads.ksracave.workers.dev/'
   if (window.seb.openExternal) window.seb.openExternal(url)
   else window.open(url, '_blank', 'noopener')
 }
@@ -3750,7 +3772,8 @@ window.seb.onMpv((ev) => {
     if (ev.reason === 'error') {
       // Stay on the error card. Never fall through to onTrackEnd: a corrupt
       // file must not silently skip to whatever is next in the queue.
-      state.errorShown = true
+      // showError owns errorShown: pre-setting it here made showError
+      // early-return and the card never appeared (audit 0.9.51).
       showError(ev.error || 'mpv reported an error while opening the file')
     } else if (ev.reason === 'eof' && !state.errorShown) onTrackEnd()
   }

@@ -1,7 +1,7 @@
 /* SeB Pro layer 0.9.46 — right slide menu, Discovery, Photos, PotPlayer-beating tools.
    Glide drawer + capped stagger; solid opaque panel #121114 at source (0.9.50: was rgba .97 here, only made opaque by seb-transitions.css override — a stale/mixed SW cache brought the ghost back), no backdrop blur (lag). */
 :root{--pro-ease:cubic-bezier(.22,1,.36,1);--pro-ease2:cubic-bezier(.22,1,.36,1);--pro-panel:#121114;--pro-line:rgba(255,255,255,.1)}
-#proTab{position:fixed;top:50%;right:0;transform:translateY(-50%);z-index:940;border:1px solid var(--pro-line);border-right:0;background:var(--pro-panel);color:#f5efe4;padding:14px 8px;border-radius:16px 0 0 16px;writing-mode:vertical-rl;font:600 12px/1 system-ui;letter-spacing:.14em;cursor:pointer;transition:transform 220ms var(--pro-ease),background-color .2s}
+#proTab{position:fixed;top:50%;right:0;transform:translateY(-50%);z-index:940;border:1px solid var(--pro-line);border-right:0;background:var(--pro-panel);color:#f5efe4;padding:14px 8px;border-radius:16px 0 0 16px;writing-mode:vertical-rl;font:600 12px/1 system-ui;letter-spacing:.14em;cursor:pointer;transition:transform 220ms var(--pro-ease),background-color .2s,opacity .2s,visibility .2s}
 #proTab:hover{transform:translateY(-50%) translateX(-3px);background:rgba(217,164,65,.22)}
 #proScrim{position:fixed;inset:0;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .3s;z-index:941}
 #proScrim.on{opacity:1;pointer-events:auto}
@@ -58,3 +58,7 @@ body.pro-kids{--accent:#ffb703}
 @media (max-width:640px){#proDrawer{width:92vw}#proTab{padding:11px 6px}.pro-cards{grid-auto-columns:128px}}
 @media (prefers-reduced-motion:reduce){#proDrawer,#proTab,.pro-card,.pro-item,.pro-screen{transition:none;animation:none}}
 body[data-motion=off] #proDrawer,body[data-motion=off] .pro-card{transition:none;animation:none}
+/* Light theme: the pro layer follows it instead of staying dark. */
+html[data-theme="light"] .pro-screen{background:#f6f4ef;color:#1c1a16}
+html[data-theme="light"] #proDrawer,html[data-theme="light"] #proTab{background:#fbf9f4;color:#1c1a16}
+html[data-theme="light"] .pro-btn,html[data-theme="light"] .pro-item,html[data-theme="light"] .pro-chip,html[data-theme="light"] .pro-search{background:rgba(28,26,22,.06)}

@@ -50,3 +50,4 @@ wave are gone, everywhere. New motion system, balanced and calm:
   12.5px / 12px phone), shorter log (140px / 96px), smaller input and
   buttons. Phone input text stays 16px so iOS does not zoom the shell.
 
+Local build only — not published. Real-device trial pending.

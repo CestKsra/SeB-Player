@@ -1,5 +1,5 @@
 'use strict'
-/* SeB modes 0.9.50 — update popup + mode identity colours:
+/* SeB modes 0.9.51 — update popup + mode identity colours:
    (1) the real update popup: the REMOTE version.txt (deployed web build,
        no-store) compared with the running build AND the seen-version in
        localStorage. Remote first, always: on desktop the same-origin
@@ -17,12 +17,15 @@
    directional glide in seb-transitions.css; modes keep their accent
    colour + shape language in seb-modes.css. */
 ;(function () {
-  var CURRENT = '0.9.50'
-  // Remote truth, in order: the deployed web build (CORS *), its public
-  // domain, then the repo copy the deployment is built from.
+  var CURRENT = '0.9.51'
+  // Remote truth: the deployed web build (CORS *) and the repo copy the
+  // deployment is built from. seb.ksra.me is deliberately NOT consulted
+  // until it serves the current build again: it is stuck on 0.9.45 (Pages
+  // project in another account), and a stale source must never answer
+  // for the update check. All sources are queried and the MAX version
+  // wins, so one lagging mirror cannot mask a newer build either.
   var REMOTE_VERSION_URLS = [
     'https://seb-player-web.ksracave.workers.dev/version.txt',
-    'https://seb.ksra.me/version.txt',
     'https://raw.githubusercontent.com/CestKsra/SeB-Player/main/web/version.txt'
   ]
   // Desktop updates by downloading the newer source zip, never by reload
@@ -124,10 +127,14 @@
     // it can only ever say "current", which is exactly the bug this
     // ordering fixes. A source that errors, times out or answers junk
     // (e.g. an HTML error page) falls through to the next one.
-    for (var i = 0; i < REMOTE_VERSION_URLS.length; i++) {
-      var v = await fetchVersion(REMOTE_VERSION_URLS[i])
-      if (v) return { version: v, source: REMOTE_VERSION_URLS[i] }
+    var answers = await Promise.all(REMOTE_VERSION_URLS.map(async function (url) {
+      return { version: await fetchVersion(url), source: url }
+    }))
+    var best = null
+    for (var i = 0; i < answers.length; i++) {
+      if (answers[i].version && (!best || cmp(answers[i].version, best.version) > 0)) best = answers[i]
     }
+    if (best) return best
     // Web only, last resort: the origin is the deployment, so its
     // version.txt is still a real answer when every remote host is down.
     if (!isDesktop()) {

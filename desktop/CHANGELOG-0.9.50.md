@@ -30,10 +30,8 @@ inside the drawer) and the brightness default in code was already
 - Shared files byte-identical between web/ and desktop/
   (seb-pro.js, seb-pro.css diffed clean).
 - NOT phone/browser-trialled; local build only, not published,
-  not pushed. seb.ksra.me still serves 0.9.45 until the Pages
-  project in the Shehabem60@gmail.com Cloudflare account is
-  deployed to (connected connector account is iksra.me@gmail.com,
-  which has no Pages projects).
+  not pushed. seb.ksra.me still serves 0.9.45 until its Pages
+  project (in a separate Cloudflare account) is deployed to.
 
 Version bumped to 0.9.50 everywhere (version.txt, app, pro, modes,
 layout, transitions, service-worker cache, desktop package.json).

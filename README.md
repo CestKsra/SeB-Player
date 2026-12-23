@@ -11,8 +11,8 @@ offline-first home. No account, no SeB backend for your library, and
 built to stay smooth even on weak phones.
 
 [![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-D9A441?style=for-the-badge&labelColor=141311)](LICENSE)
-[![Android](https://img.shields.io/badge/Android-3.26_(code196)-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=141311)](#download)
-[![Desktop & Web](https://img.shields.io/badge/Desktop_%26_Web-0.9.50-D9A441?style=for-the-badge&labelColor=141311)](#download)
+[![Android](https://img.shields.io/badge/Android-3.28_(code198)-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=141311)](#download)
+[![Desktop & Web](https://img.shields.io/badge/Desktop_%26_Web-0.9.51-D9A441?style=for-the-badge&labelColor=141311)](#download)
 [![Downloads](https://img.shields.io/badge/Downloads-Cloudflare-D9A441?style=for-the-badge&logo=cloudflare&logoColor=white&labelColor=141311)](https://seb-downloads.ksracave.workers.dev/)
 
 **[▶ Open the live Web version](https://seb-player-web.ksracave.workers.dev)** ·
@@ -29,11 +29,11 @@ All downloads are served from **Cloudflare**:
 
 | Build | Download | For | Size |
 |---|---|---|---:|
-| Android `arm64-v8a` 3.26 (code196) | [**SeBPlayer-v3.26-code196-arm64-v8a.apk**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-v3.26-code196-arm64-v8a.apk) | Most modern 64-bit phones — **start here** | 80.4 MiB |
-| Android `armeabi-v7a` 3.26 (code196) | [**SeBPlayer-v3.26-code196-armeabi-v7a.apk**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-v3.26-code196-armeabi-v7a.apk) | Older 32-bit phones | 68.7 MiB |
-| Android patch 195 → 196 | [**SeBPlayer-patch-195-196.vcdiff**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-patch-195-196.vcdiff) | Small delta update used by the in-app updater | 14.4 MiB |
-| Web 0.9.50 source | [**SeB-Web-0.9.50-src.zip**](https://seb-downloads.ksracave.workers.dev/SeB-Web-0.9.50-src.zip) | Web/PWA — also [live in your browser](https://seb-player-web.ksracave.workers.dev) | 2.6 MiB |
-| Desktop 0.9.50 source | [**SeB-Desktop-0.9.50-src.zip**](https://seb-downloads.ksracave.workers.dev/SeB-Desktop-0.9.50-src.zip) | Windows + Linux (Electron) | 2.6 MiB |
+| Android `arm64-v8a` 3.28 (code198) | [**SeBPlayer-v3.28-code198-arm64-v8a.apk**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-v3.28-code198-arm64-v8a.apk) | Most modern 64-bit phones — **start here** | 80.4 MiB |
+| Android `armeabi-v7a` 3.28 (code198) | [**SeBPlayer-v3.28-code198-armeabi-v7a.apk**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-v3.28-code198-armeabi-v7a.apk) | Older 32-bit phones | 68.7 MiB |
+| Android patch 197 → 198 | [**SeBPlayer-patch-197-198.vcdiff**](https://seb-downloads.ksracave.workers.dev/SeBPlayer-patch-197-198.vcdiff) | Small delta update used by the in-app updater | 14.3 MiB |
+| Web 0.9.51 source | [**SeB-Web-0.9.51-src.zip**](https://seb-downloads.ksracave.workers.dev/SeB-Web-0.9.51-src.zip) | Web/PWA — also [live in your browser](https://seb-player-web.ksracave.workers.dev) | 2.6 MiB |
+| Desktop 0.9.51 source | [**SeB-Desktop-0.9.51-src.zip**](https://seb-downloads.ksracave.workers.dev/SeB-Desktop-0.9.51-src.zip) | Windows + Linux (Electron) | 2.6 MiB |
 
 Download index: <https://seb-downloads.ksracave.workers.dev/> ·
 In-app update manifest: <https://seb-updates.ksracave.workers.dev/update.json>
@@ -45,11 +45,11 @@ uninstall first.
 SHA-256 checksums:
 
 ```text
-d92ff391840a95cb8256436d6e178c2b78735d129693db2a6c73d144a86f3b65  SeBPlayer-v3.26-code196-arm64-v8a.apk
-54dd07ecc333bdb847e2fc38ce377ac10a95d53533eddfeefd6d29bd9fc9dde6  SeBPlayer-v3.26-code196-armeabi-v7a.apk
-3ec98f37c9b0dcf64eda6ae6aed5899cda57b250a7d324c5c8c1e2ee1e6e563a  SeBPlayer-patch-195-196.vcdiff
-5411d5ada4f6bcb65149a9a71b7b9126736099accac86c117030a2eb018d5097  SeB-Web-0.9.50-src.zip
-0d3b2f9a169aee96616140bf67662fd351db89c2f2ed7a4ec8a2ac1004a1c303  SeB-Desktop-0.9.50-src.zip
+a5d157a35fa197e9461186842c4e4d3c9dd591e9ff15c490e7d81d721eef14cb  SeBPlayer-v3.28-code198-arm64-v8a.apk
+5c9882b2ea05ecdfa339e6f38c0a284896dcfba1d1ffbcd03027a18544d0399e  SeBPlayer-v3.28-code198-armeabi-v7a.apk
+4e3448687030aeb4ca9bfda8855e4a42b2123799917c62c392961f0b3f6d26bf  SeBPlayer-patch-197-198.vcdiff
+c54538a5962cbe3e1f6192d58e638e82db35b4568c801b26542eed5fa2a490ef  SeB-Web-0.9.51-src.zip
+af7f27d5d4c0066e854c6ba1b726b975e7069462152ff361f1ff1491a4a871ba  SeB-Desktop-0.9.51-src.zip
 ```
 
 > The custom domain `seb.ksra.me` is still being migrated to the
@@ -100,9 +100,9 @@ sites.
 
 | Platform | Version | Notes |
 |---|---|---|
-| Android 8.0+ | 3.26 (code196) | `arm64-v8a` and `armeabi-v7a` APKs above |
-| Windows / Linux | Desktop 0.9.50 | Electron app, source in [`desktop/`](desktop/) |
-| Web (PWA) | Web 0.9.50 | Source in [`web/`](web/), [live here](https://seb-player-web.ksracave.workers.dev) |
+| Android 8.0+ | 3.28 (code198) | `arm64-v8a` and `armeabi-v7a` APKs above |
+| Windows / Linux | Desktop 0.9.51 | Electron app, source in [`desktop/`](desktop/) |
+| Web (PWA) | Web 0.9.51 | Source in [`web/`](web/), [live here](https://seb-player-web.ksracave.workers.dev) |
 
 Known Web limits: HEVC files do not play in the browser, audio-track
 switching is unavailable, and downloads need the desktop app. The

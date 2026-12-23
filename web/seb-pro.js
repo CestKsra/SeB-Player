@@ -1,5 +1,5 @@
 'use strict';
-/* SeB Pro 0.9.50: right slide menu in every mode, Discovery, Photos, My List,
+/* SeB Pro 0.9.51: right slide menu in every mode, Discovery, Photos, My List,
    smart playlists, kids, voice search, stats, and PotPlayer-beating player tools.
    Additive layer: never touches the player core; web uses <video>/WebAudio,
    desktop drives mpv properties through the existing window.seb bridge. */
@@ -98,7 +98,7 @@
   document.addEventListener('keydown', (e) => {
     const tag = (e.target && e.target.tagName) || ''
     if (/input|textarea|select/i.test(tag)) return
-    if (e.key === 'Escape') { setDrawer(false); hideScreen('proDiscover'); hideScreen('proPhotos'); $('proViewer').hidden = true }
+    if (e.key === 'Escape') { setDrawer(false); hideScreen('proDiscover'); hideScreen('proPhotos'); const pv = $('proViewer'); if (pv) pv.hidden = true }
     if ((e.key === 'm' || e.key === 'M') && !(app().state && app().state.screen === 'player')) setDrawer(!drawerOpen)
   })
 
@@ -428,6 +428,23 @@
       document.body.dataset.sec = secBeforePro || 'home'
     }
   }
+  // Discovery/Photos are fixed overlays above the shell: navigating
+  // anywhere else (rail, phone tabs, More sheet, settings gear, drawer
+  // actions) must put them away, or they cover the destination screen
+  // and trap navigation behind their own back button (audit 0.9.51).
+  document.addEventListener('click', (e) => {
+    const nav = e.target.closest && e.target.closest('#rail .rail-item,#tabbar .tab,#moreSheet .more-item,#setbtn')
+    if (nav) {
+      if (nav.dataset.rail !== 'discovery' && nav.dataset.rail !== 'photos') {
+        hideScreen('proDiscover'); hideScreen('proPhotos')
+      }
+      return
+    }
+    const act = e.target.closest && e.target.closest('#proDrawer [data-act]')
+    if (act && act.dataset.act !== 'discover' && act.dataset.act !== 'photos') {
+      hideScreen('proDiscover'); hideScreen('proPhotos')
+    }
+  }, true)
   const discCache = {}
   async function fetchJson (url) {
     if (discCache[url]) return discCache[url]
@@ -437,7 +454,7 @@
   const GENRES = ['All', 'Action', 'Comedy', 'Drama', 'Horror', 'Romance', 'Sci-Fi', 'Animation', 'Crime', 'Thriller']
   async function openDiscovery (query) {
     if (kidsOn()) { toast(t('kidsBlocked')); return }
-    setDrawer(false)
+    setDrawer(false); hideScreen('proPhotos')
     const el = screen('proDiscover', t('discovery')); el.hidden = false
     el.querySelector('h1').textContent = t('discovery')
     el.querySelector('.pro-search').placeholder = t('searchPh')
@@ -499,7 +516,7 @@
   /* ---------- Photos ---------- */
   let photoUrls = []
   function openPhotos () {
-    setDrawer(false)
+    setDrawer(false); hideScreen('proDiscover')
     const el = screen('proPhotos', t('photos')); el.hidden = false
     el.querySelector('h1').textContent = t('photos')
     enterProScreen('photos')
@@ -560,12 +577,11 @@
     mk('discovery', '✨', isAr() ? 'اكتشاف' : 'Discovery', () => openDiscovery())
     mk('photos', '🖼', isAr() ? 'صور' : 'Photos', () => openPhotos())
     paintChrome()
+    // wireTabs rebuilds the phone tabs against the rail as it now is,
+    // More-sheet closing included. Do not rewire tab clicks here: an
+    // earlier loop replaced them with bare src.click() and the More
+    // sheet stayed open over the destination (audit 0.9.51).
     if (app().wireTabs) app().wireTabs()
-    // re-wire tab clicks for new items (wireTabs clones rail buttons)
-    document.querySelectorAll('#tabbar .tab').forEach((t) => {
-      const src = rail.querySelector(`[data-rail="${t.dataset.rail}"]`)
-      if (src) t.onclick = () => src.click()
-    })
   }
   document.addEventListener('keydown', (e) => {
     if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return
@@ -585,5 +601,5 @@
   // app.js boots async; add rail entries once it exists, retry briefly.
   let tries = 0
   const iv = setInterval(() => { addRail(); if (document.querySelector('[data-rail=discovery]') || ++tries > 20) clearInterval(iv) }, 400)
-  window.SebPro = { openDiscovery, openPhotos, setDrawer, setKids, kidsOn, checkUpdate, version: '0.9.50' }
+  window.SebPro = { openDiscovery, openPhotos, setDrawer, setKids, kidsOn, checkUpdate, version: '0.9.51' }
 })()
