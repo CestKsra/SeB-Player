@@ -54,11 +54,7 @@
       "target": [
         "dir"
       ],
-      "icon": "icon-512.png",
-      "depends": [
-        "mpv",
-        "ffmpeg"
-      ]
+      "icon": "icon-512.png"
     }
   }
 }
